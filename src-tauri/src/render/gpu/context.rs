@@ -192,22 +192,43 @@ fn decode_gpu_for(context: &GpuContext) -> DecodeGpu {
     }
     let adapter = adapter_label(&context.adapter);
     let lean = crate::decode::gpu_fallback::has_failed(&adapter);
-    let opened = open_device(
-        &context.adapter,
-        "Decode Device",
-        wgpu::Features::empty(),
-        &context.limits,
-        if lean {
-            wgpu::MemoryHints::MemoryUsage
-        } else {
-            wgpu::MemoryHints::Performance
-        },
-        &DECODE_DEVICE_LOST,
-    );
-    let (device, queue) = opened.unwrap_or_else(|e| {
-        log::warn!("Decoding on the display queue: {}", e);
+
+    // BUG-2026-11-28-33/36 (v200/v310): the Maleoon driver crashes when a
+    // SECOND wgpu device is created on the same adapter — SIGSEGV in
+    // create_bind_group_layout inside Device::new (the zero-init buffer's
+    // bind group layout). On v200 (Mate 80) this killed the startup decode
+    // pre-warming (fixed by removing the thread); on v310 (Pura 90 Pro) it
+    // killed the LAZY decode initialization at runtime (93 min into a
+    // session, 20:44:00 "Device init, apimode" → SIGSEGV in 17 ms).
+    // Fix: on OHOS, NEVER create a separate decode device. Share the main
+    // GPU context's device and queue for both rendering AND decoding.
+    #[cfg(target_env = "ohos")]
+    let (device, queue) = {
+        let _ = lean;
+        log::info!(
+            "OHOS: sharing the display device for decoding (no separate decode GPU — Maleoon driver limitation)"
+        );
         (Arc::clone(&context.device), Arc::clone(&context.queue))
-    });
+    };
+    #[cfg(not(target_env = "ohos"))]
+    let (device, queue) = {
+        let opened = open_device(
+            &context.adapter,
+            "Decode Device",
+            wgpu::Features::empty(),
+            &context.limits,
+            if lean {
+                wgpu::MemoryHints::MemoryUsage
+            } else {
+                wgpu::MemoryHints::Performance
+            },
+            &DECODE_DEVICE_LOST,
+        );
+        opened.unwrap_or_else(|e| {
+            log::warn!("Decoding on the display queue: {}", e);
+            (Arc::clone(&context.device), Arc::clone(&context.queue))
+        })
+    };
     let gpu = DecodeGpu {
         device,
         queue,
