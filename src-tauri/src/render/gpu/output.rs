@@ -24,6 +24,12 @@ pub fn process_and_get_dynamic_image(
     request: RenderRequest,
     caller_id: &str,
 ) -> Result<DynamicImage, String> {
+    // BUG-2026-11-28-36 (v310/Pura 90 Pro): SIGSEGV in the Maleoon driver
+    // during rendering after ~93 min with only 722 MB free system memory.
+    // The driver's internal command buffer / descriptor pool degrades under
+    // sustained memory pressure. Proactively evict GPU caches and log when
+    // system memory is critically low, giving the driver breathing room.
+    check_memory_pressure(state);
     process_and_get_dynamic_image_inner(
         context,
         state,
@@ -78,6 +84,51 @@ pub fn process_and_get_dynamic_image_with_analytics(
         analytics_config,
     )
 }
+
+/// BUG-2026-11-28-36 (v310/Pura 90 Pro): check system memory pressure and
+/// proactively evict GPU image caches when critically low. The Maleoon
+/// driver's internal structures degrade under sustained memory pressure,
+/// eventually SIGSEGV during rendering (fault registers hold wgpu resource
+/// label bytes, same family as BUG-25/26/33). Evicting our caches frees
+/// GPU and system memory, giving the driver breathing room.
+///
+/// Threshold: 1 GB available (the crash device had 722 MB free at crash
+/// time; 1 GB gives us a safety margin). On OHOS we read /proc/meminfo
+/// MemAvailable (kB); on desktop this is a no-op (desktop OSes handle
+/// memory pressure much better and the crash family is Maleoon-specific).
+#[cfg(target_env = "ohos")]
+fn check_memory_pressure(state: &tauri::State<AppState>) {
+    let available_kb: u64 = match std::fs::read_to_string("/proc/meminfo") {
+        Ok(text) => text
+            .lines()
+            .find_map(|line| {
+                let rest = line.strip_prefix("MemAvailable:")?;
+                rest.trim().trim_end_matches(" kB").parse().ok()
+            })
+            .unwrap_or(u64::MAX),
+        Err(_) => return,
+    };
+    let threshold_kb: u64 = 1_048_576; // 1 GB
+    if available_kb < threshold_kb {
+        log::warn!(
+            "[gpu-mem-pressure] MemAvailable {} MB < {} MB threshold — evicting GPU caches",
+            available_kb / 1024,
+            threshold_kb / 1024
+        );
+        for target in PreviewTarget::ALL {
+            let cache = state.gpu_image_cache_for(target);
+            if let Ok(mut guard) = cache.lock() {
+                if let Some(cache) = guard.as_mut() {
+                    cache.entries.clear();
+                    cache.sources.clear();
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(target_env = "ohos"))]
+fn check_memory_pressure(_state: &tauri::State<AppState>) {}
 
 #[allow(clippy::too_many_arguments)]
 fn process_and_get_dynamic_image_inner(
