@@ -1233,6 +1233,16 @@ impl GpuProcessor {
         let layout = layout.clone();
         let specialized_pipelines = Arc::clone(&self.pipelines.specialized_pipelines);
         std::thread::spawn(move || {
+            // BUG-2026-11-28-25/26 audit: this background thread creates
+            // compute pipelines (vkCreateComputePipelines + internal
+            // descriptor set layouts) concurrently with any other GPU work
+            // the user triggers (warmup, processor recreation, decode
+            // initialization). The Maleoon driver's descriptor-layout
+            // container is not thread-safe; serialize through
+            // GPU_OBJECT_CREATION like every other creation burst.
+            let _guard = crate::render::gpu::context::GPU_OBJECT_CREATION
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             let mut constants = vec![("FEATURES", features as f64)];
             if precision.is_high() {
                 constants.push(("HIGH_PRECISION_OUTPUT", 1.0));
