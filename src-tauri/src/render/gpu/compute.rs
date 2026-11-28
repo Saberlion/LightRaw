@@ -249,6 +249,11 @@ impl ComputePipelines {
         }
     }
 
+    // Only called from the background decode/compute warming thread, which
+    // is desktop-only (cfg(not(target_env = "ohos"))) — see context.rs:506.
+    // On OHOS the compute pipelines initialize lazily on first use instead,
+    // so `warm` is dead code there and must be silenced for -D warnings.
+    #[cfg_attr(target_env = "ohos", allow(dead_code))]
     pub fn warm(&self, device: &wgpu::Device) {
         for group in Group::ALL {
             self.compiled(device, group);
