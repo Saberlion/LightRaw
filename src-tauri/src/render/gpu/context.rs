@@ -357,6 +357,21 @@ pub fn get_or_init_gpu_context(
     #[cfg(target_env = "ohos")]
     {
         instance_desc.flags |= wgpu::InstanceFlags::DISCARD_HAL_LABELS;
+        // Vulkan validation layer (ASAN alternative): instrument every Vulkan
+        // API call through the Khronos validation layer. This catches invalid
+        // pointers, wrong struct sizes, missing required fields, and other
+        // API misuse BEFORE the data reaches the Maleoon driver — the exact
+        // class of error that could be triggering driver crashes.
+        // Enable via RAPIDRAW_GPU_VALIDATION=1 env var (off by default for
+        // performance; on by default in debug builds).
+        if std::env::var("RAPIDRAW_GPU_VALIDATION").is_ok_and(|v| v == "1" || v == "true")
+            || cfg!(debug_assertions)
+        {
+            instance_desc.flags |= wgpu::InstanceFlags::VALIDATION;
+            log::info!(
+                "[gpu-validation] Vulkan validation layer ENABLED (catches invalid API calls before the driver)"
+            );
+        }
     }
 
     #[cfg(target_os = "windows")]
