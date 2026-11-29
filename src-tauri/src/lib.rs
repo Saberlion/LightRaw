@@ -538,6 +538,49 @@ pub fn run() {
 
             #[cfg(target_env = "ohos")]
             {
+                // BUG-2026-11-29 (v200/Mate 80, release build): the warmup
+                // thread's FIRST device creation crashed when it coincided with
+                // the system's GameService/GameNearby/APS initialization — the
+                // first-frame gate ensures the webview compositor has settled,
+                // NOT the system's GPU performance services. The v200 driver
+                // loads these services during vkCreateDevice and dereferences
+                // a NULL pointer when the GameService SA returns error code 7.
+                //
+                // DIRECT FIX: create the GPU context HERE on the MAIN thread,
+                // where all OHOS SystemAbility connections have completed (the
+                // setup callback runs after onWindowStageCreate → all SAs are
+                // registered). The GameService is guaranteed to be available
+                // because the app lifecycle has already connected to it. The
+                // warmup thread below then only compiles pipelines using this
+                // already-created context — no device creation in a background
+                // thread, no system service race.
+                {
+                    let state = app.state::<AppState>();
+                    let main_handle = app.handle().clone();
+                    // Create the GPU context on the main thread. The first-frame
+                    // gate still applies (wait_for_gpu_window) to avoid racing
+                    // the ArkWeb compositor — but now on the main thread, where
+                    // system services are settled.
+                    match render::gpu::context::get_or_init_gpu_context(&state, &main_handle) {
+                        Ok(context) => {
+                            let info = context.adapter.get_info();
+                            log::info!(
+                                "[main-thread-gpu-init] adapter: {} driver: {} — context created on main thread",
+                                info.name, info.driver
+                            );
+                        }
+                        Err(e) => {
+                            log::warn!(
+                                "[main-thread-gpu-init] failed (will lazy-init on first use): {}",
+                                e
+                            );
+                        }
+                    }
+                }
+            }
+
+            #[cfg(target_env = "ohos")]
+            {
                 // Pipeline warmup: the Maleoon Vulkan driver takes ~11s to
                 // compile the five compute pipelines on a cold cache (first
                 // launch or after a WGSL change, 2026-10-05) — that used to
@@ -553,14 +596,12 @@ pub fn run() {
                 // once instead of crash-looping, and the backend itself is
                 // left untouched (the engine still compiles on demand).
                 //
-                // Since 2026-11-26 the warmup additionally WAITS for the
-                // webview's first stable frame before touching the GPU driver
-                // (BUG-2026-11-25-29): on Mate 80 (Maleoon 920/v200) the
-                // device creation inside warmup raced the ArkWeb compositor's
-                // GLES startup burst in the shared driver and crashed the
-                // process ~2s after launch. The frontend reports first-frame
-                // stability via the `webview_first_frame_stable` command; the
-                // wait is bounded so a missing signal only delays the warmup.
+                // NOTE: since the GPU context is now created on the MAIN thread
+                // (see block above), this warmup thread only compiles pipelines
+                // using the cached context — it does NOT create a new device.
+                // The first-frame wait is kept for the pipeline compilation
+                // (compiling while the compositor bursts can still race the
+                // driver's shader compiler).
                 let warmup_handle = app.handle().clone();
                 std::thread::Builder::new()
                     .name("pipeline-warmup".into())

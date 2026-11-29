@@ -1950,6 +1950,18 @@ pub fn warm_up_pipelines(
     let _guard = crate::render::gpu::context::GPU_OBJECT_CREATION
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    // NOTE: since the GPU context is now created on the MAIN thread (lib.rs
+    // setup callback, before this warmup thread is spawned), this call to
+    // get_or_init_gpu_context returns the cached context without creating a
+    // new device. The only work done here is pipeline compilation using the
+    // existing device — no vkCreateDevice, no system service race.
+    //
+    // If the main-thread init failed (returned Err), the context will be
+    // None and this call will attempt to create it here — the fallback path.
+    // This is acceptable because:
+    // 1. The main-thread init rarely fails (system services are settled)
+    // 2. If it does fail, the warmup retry gives a second chance
+    // 3. The crash flag (sticky) prevents crash-looping even if this fails
     // 256x256 keeps the throwaway textures tiny; pipeline creation is
     // dimension-independent.
     GpuProcessor::new(context, 256, 256)?;
