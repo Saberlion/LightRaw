@@ -21,6 +21,7 @@
 #   powershell ... -File scripts\build-ohos.ps1 -SkipBuild                # re-inject ORT only
 #   powershell ... -File scripts\build-ohos.ps1 -Release                  # release profile (AppGallery submission)
 #   powershell ... -File scripts\build-ohos.ps1 -Release -ModelsDir D:\models  # bundle models from a custom dir
+#   powershell ... -File scripts\build-ohos.ps1 -Release -Lto fat        # release with the manifest's fat LTO (AGC submission)
 #   powershell ... -File scripts\build-ohos.ps1 -ExtraArgs @('--','--features','tethering')  # passthrough
 param(
   [int]$TimeoutSec = 1800,
@@ -34,7 +35,13 @@ param(
   [switch]$SkipOrtBuild,         # do not build ONNX Runtime from source (use an existing libs/ohos/<abi>/libonnxruntime.so)
   [switch]$RebuildOrt,           # force a clean ONNX Runtime source build
   [switch]$ResetHvigor,          # kill hvigor daemons first; default is to REUSE the warm daemon (~20-25 s faster per build). Use when a build hangs on a stale daemon.
-  [switch]$NoTethering           # build without the tethering feature (default ON since the phone Connect tab needs it; docs/OHOS_USB_TETHERING_PLAN.md)
+  [switch]$NoTethering,          # build without the tethering feature (default ON since the phone Connect tab needs it; docs/OHOS_USB_TETHERING_PLAN.md)
+  [ValidateSet('thin', 'fat')]
+  [string]$Lto = 'thin'          # release-profile LTO override (CARGO_PROFILE_RELEASE_LTO). Default 'thin': ThinLTO
+                                  # partitions + codegens in parallel, cutting minutes off every -Release link vs the
+                                  # fat `lto = true` in Cargo.toml at ~1-2% runtime cost. Pass -Lto fat to restore the
+                                  # manifest fat LTO (AGC submission builds). The default debug build uses the dev
+                                  # profile, which never LTOs - the setting only applies to -Release runs.
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Split-Path -Parent $PSScriptRoot)
@@ -283,14 +290,41 @@ if ((Test-Path $genEtsEntry) -and (Test-Path $genEtsPages)) {
 
 # ---------- 3. build (single cargo stage; cargo/ohrs/hvigor failures all surface via exit code) ----------
 if (-not $SkipBuild) {
+  # Release-profile LTO override (default thin): Cargo.toml pins fat `lto = true` +
+  # codegen-units = 1, which merges the whole dependency tree (tauri + wgpu + rawler +
+  # tokenizers + ort) into ONE module that is codegen'd serially - the dominant cost of
+  # every -Release link. CARGO_PROFILE_RELEASE_LTO=thin switches the release profile to
+  # ThinLTO: cross-crate optimization is largely retained while codegen runs in parallel
+  # across ThinLTO partitions. The env var propagates to BOTH cargo stages the tauri CLI
+  # spawns (its own cargo stage and ohrs, which must also receive --release below), and
+  # is inert for the default debug build (dev profile has no LTO). -Lto fat restores
+  # the Cargo.toml manifest value for AGC submission builds.
+  $env:CARGO_PROFILE_RELEASE_LTO = $Lto
+  # ThinLTO partitions on its own but still honors the manifest's codegen-units=1,
+  # which serializes the app crate's codegen; relax it only in thin mode so -Lto fat
+  # keeps the exact manifest profile (CGU=1) for AGC submissions.
+  if ($Lto -eq 'thin') { $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16' }
+  if ($Release) { Write-Host "release profile LTO: $Lto (CARGO_PROFILE_RELEASE_LTO; -Lto fat restores the manifest fat LTO)" }
   # Release needs the runner passthrough: the tauri CLI's own cargo stage
   # follows -d/--debug, but the ohrs stage (which places the .so that hvigor
   # packages) defaults to dev unless it receives --release via `--` args.
-  # Tethering rides the same `--` passthrough (single separator per path).
+  #
+  # Feature consistency across BOTH cargo passes (fix, 2026-11-29): the tauri CLI
+  # runs its own "initial build to initialize plugins" first, whose features come
+  # from -f/--features BEFORE the separator; the hvigor-side ws-callback pass then
+  # reads the `--`-passthrough args. Feeding tethering only after `--` made the
+  # two passes compile DIFFERENT units ([default] vs [default,tethering]): the app
+  # crate (the single biggest compile in the tree) was built twice per run and each
+  # pass left the other's fingerprint stale, so neither cache ever survived to the
+  # next build (fingerprint evidence: lib-lightraw.json features alternated between
+  # builds while the [default] unit dir kept vanishing). -f before the separator
+  # aligns the initial pass with the `--`-passthrough; cargo merges duplicate
+  # --features flags, so both spellings can coexist.
+  $featureArgs = if ($NoTethering) { @() } else { @('-f', 'tethering') }
   if ($Release) {
-    $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-t', $Target, '--', '--release') + $ExtraArgs
+    $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-t', $Target) + $featureArgs + @('--', '--release') + $ExtraArgs
   } else {
-    $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-d', '-t', $Target) + $ExtraArgs + @('--')
+    $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-d', '-t', $Target) + $featureArgs + $ExtraArgs + @('--')
   }
   if (-not $NoTethering) { $buildArgs += @('--features', 'tethering') }
   Invoke-Stage -Name 'ohos-build' -Cmd ($buildArgs -join ' ') -StageTimeoutSec $TimeoutSec
