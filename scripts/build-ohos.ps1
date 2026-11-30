@@ -280,7 +280,8 @@ if ((Test-Path $genEtsEntry) -and (Test-Path $genEtsPages)) {
   foreach ($pair in @(
       @{ src = "$ohosBridge\module.template.json5";     dst = $genModule },
       @{ src = "$ohosBridge\EntryAbility.template.ets"; dst = "$genEtsEntry\EntryAbility.ets" },
-      @{ src = "$ohosBridge\Index-page.template.ets";   dst = "$genEtsPages\Index.ets" }
+      @{ src = "$ohosBridge\Index-page.template.ets";   dst = "$genEtsPages\Index.ets" },
+      @{ src = "$ohosBridge\hvigorfile.template.ts";    dst = "$repo\src-tauri\gen\ohos\entry\hvigorfile.ts" }
     )) {
     if (-not (Test-Path $pair.src)) { Fail "missing tracked bridge source: $($pair.src)" }
     Copy-Item $pair.src $pair.dst -Force
@@ -320,9 +321,14 @@ if (-not $SkipBuild) {
   # builds while the [default] unit dir kept vanishing). -f before the separator
   # aligns the initial pass with the `--`-passthrough; cargo merges duplicate
   # --features flags, so both spellings can coexist.
+  # Release: hvigorfile.ts (synced from src-tauri/ohos/hvigorfile.template.ts) reads
+  # LIGHTRAW_BUILD_MODE and forwards --release to dev-eco-studio-script itself, so the
+  # old `-- --release` passthrough is no longer needed - keeping BOTH would duplicate
+  # the flag. The CLI's own cargo pass already resolves Release from the absence of -d.
+  $env:LIGHTRAW_BUILD_MODE = if ($Release) { 'release' } else { 'debug' }
   $featureArgs = if ($NoTethering) { @() } else { @('-f', 'tethering') }
   if ($Release) {
-    $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-t', $Target) + $featureArgs + @('--', '--release') + $ExtraArgs
+    $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-t', $Target) + $featureArgs + @('--') + $ExtraArgs
   } else {
     $buildArgs = @('cargo', 'tauri', 'ohos', 'build', '-d', '-t', $Target) + $featureArgs + $ExtraArgs + @('--')
   }
@@ -510,18 +516,12 @@ try {
   # Debug builds deliberately bundle NOTHING: every model then loads via the
   # download/sideload path (app-data models dir), which keeps dev iteration
   # fast and dev HAPs small.
-  # Entries are STORED (NoCompression): onnx weights barely deflate anyway,
-  # and uncompressed entries keep a future mmap/getRawFd zero-copy load open.
-  # AGC note: a later re-pack may deflate these entries; the runtime reader
-  # handles both. The HAP code-signing digest covers the entries, so bundle
-  # integrity rides on the package signature plus the pinned sha256 checks
-  # in download_and_verify_model.
-  #
-  # Machine-local provisioning dir (gitignored, same channel as ORT/CANN):
-  #   src-tauri\libs\ohos\models\<filename>   (default; override with -ModelsDir)
-  # High-frequency set = the one-click mask family (Subject/Sky/Face/Depth,
-  # ~445 MB raw). Heavy or low-frequency models (BiRefNet, ESAM3 text
-  # encoder, CLIP, denoise, LaMa, normal) stay on the download path.
+  # Bundled models are DEFLATED (2026-11-30, measured: 681.1 -> 536.2 MB, -21.3%;
+  # lama_fp32w.om alone -41%). The old NoCompression note ("keeps a future
+  # mmap/getRawFd load open") described a reader path that never shipped -
+  # read_bundled_model loads bytes into memory either way, and the zip reader
+  # inflates transparently. First use of a feature pays a one-off inflate
+  # (~1-2 s for the largest model on a phone CPU).
   $releaseModels = @(
     'sam_vit_b_01ec64_encoder.onnx',         # 100.3 MB  Subject masking (SAM)
     'sam_vit_b_01ec64_decoder.onnx',         #   8.8 MB
@@ -560,7 +560,7 @@ try {
         if ($old) { $old.Delete() }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
           $zip, $modelSrc, "resources/rawfile/models/$model",
-          [IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+          [IO.Compression.CompressionLevel]::Optimal) | Out-Null
         $bundled++
         Write-Host "model bundled into HAP rawfile: $model"
       } else {
@@ -576,7 +576,7 @@ try {
         if ($old) { $old.Delete() }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
           $zip, $modelSrc, "resources/rawfile/models/$model",
-          [IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+          [IO.Compression.CompressionLevel]::Optimal) | Out-Null
         $npuBundled++
         Write-Host "NPU model bundled into HAP rawfile: $model"
       } else {
