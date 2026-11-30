@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
+import { AnimatePresence } from 'framer-motion';
 
 import Slider from '../../ui/Slider';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
@@ -8,6 +9,9 @@ import AdjustmentSliderResetProvider from '../../adjustments/AdjustmentSliderRes
 import { PhoneInspectorGroupBar } from './PhoneInspectorGroupBar';
 import { PHONE_SLIDER_TRACKS } from './adjustments/tracks';
 import { getPhoneToolGroup, PhoneSliderTool, PhoneTool, PhoneToolGroupDef } from './groups';
+import PhoneHslSheet from '../panels/PhoneHslSheet';
+import PhoneGradingSheet from '../panels/PhoneGradingSheet';
+import PhoneInfoSheet from '../panels/PhoneInfoSheet';
 import { Panel, PhoneToolGroup } from '../../../types/ui';
 import { useUIStore } from '../../../store/useUIStore';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
@@ -354,6 +358,7 @@ function ToolContent({
 }) {
   const { t } = useTranslation();
   const selectedImage = useEditorStore((state) => state.selectedImage);
+  const setUI = useUIStore((state) => state.setUI);
 
   if (!selectedImage) {
     return (
@@ -367,6 +372,21 @@ function ToolContent({
     // pb-21 clears the last content row past the floating group bar (same
     // pattern as the phone tab shell's tab pages).
     return <div className="min-h-40 pb-21">{renderPanel(tool.panel)}</div>;
+  }
+  if (tool.kind === 'sheet') {
+    // The sheet opens automatically on tool selection; this card is the
+    // re-open affordance after the sheet was dismissed.
+    return (
+      <div className="flex min-h-24 items-center justify-center py-2">
+        <button
+          type="button"
+          className="h-11 rounded-full bg-surface px-6 text-sm font-medium text-text-primary transition-colors active:bg-card-active select-none"
+          onClick={() => setUI({ phoneSheet: tool.sheet })}
+        >
+          {t(tool.labelKey)}
+        </button>
+      </div>
+    );
   }
   if (tool.kind === 'section') {
     return (
@@ -395,10 +415,20 @@ function ToolContent({
  */
 export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, onTapGroup }: PhoneInspectorProps) {
   const phoneInspector = useUIStore((state) => state.phoneInspector);
+  const phoneSheet = useUIStore((state) => state.phoneSheet);
   const setUI = useUIStore((state) => state.setUI);
 
   const group = getPhoneToolGroup(phoneInspector.group);
   const tool = group.tools.find((candidate) => candidate.id === phoneInspector.tool) ?? group.tools[0];
+
+  // Selecting a sheet tool opens its sheet (rail tap or group default). The
+  // effect only reacts to tool changes, so closing the sheet leaves the tool
+  // parked on its re-open card until the user switches tools.
+  useEffect(() => {
+    if (tool.kind === 'sheet') {
+      setUI({ phoneSheet: tool.sheet });
+    }
+  }, [tool, setUI]);
 
   const selectTool = useCallback(
     (id: string) => {
@@ -406,6 +436,8 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
     },
     [setUI],
   );
+
+  const closeSheet = useCallback(() => setUI({ phoneSheet: null }), [setUI]);
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
@@ -425,6 +457,11 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
       <div className="shrink-0 px-1 pt-1 pb-1.5">
         <PhoneInspectorGroupBar activeGroup={group.id} onTapGroup={onTapGroup} />
       </div>
+      <AnimatePresence>
+        {phoneSheet === 'hsl' && <PhoneHslSheet key="hsl" onClose={closeSheet} />}
+        {phoneSheet === 'grading' && <PhoneGradingSheet key="grading" onClose={closeSheet} />}
+        {phoneSheet === 'photoInfo' && <PhoneInfoSheet key="photoInfo" onClose={closeSheet} />}
+      </AnimatePresence>
     </div>
   );
 }

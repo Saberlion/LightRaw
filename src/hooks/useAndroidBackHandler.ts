@@ -75,6 +75,13 @@ export function useAndroidBackHandler() {
         ui.setUI({ collageModalState: { isOpen: false, sourceImages: [] } });
         return;
       }
+      // Phone editor bottom sheet (P2 §4.1): same overlay chain as the modals
+      // above — back closes the sheet before full-screen or editor exit.
+      if (ui.phoneSheet) {
+        console.info('[ohos-back] -> close phone sheet');
+        ui.setUI({ phoneSheet: null });
+        return;
+      }
 
       // Full-screen preview is the topmost overlay state: every other exit is
       // keyboard-only (F/Esc) or lives in the toolbar it hides, neither of

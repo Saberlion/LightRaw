@@ -1946,6 +1946,9 @@
   "phone": {
     "inspector": {
       "moreTools": "Další úpravy"
+    },
+    "sheet": {
+      "close": "Zavřít"
     }
   },
   "settings": {

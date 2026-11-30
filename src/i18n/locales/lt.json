@@ -1986,6 +1986,9 @@
   "phone": {
     "inspector": {
       "moreTools": "Daugiau reguliavimų"
+    },
+    "sheet": {
+      "close": "Uždaryti"
     }
   },
   "settings": {

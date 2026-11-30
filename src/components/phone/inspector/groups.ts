@@ -59,7 +59,15 @@ export interface PhonePanelTool {
   panel: Panel;
 }
 
-export type PhoneTool = PhoneSliderTool | PhoneWbTool | PhoneSectionTool | PhonePanelTool;
+export interface PhoneSheetTool {
+  kind: 'sheet';
+  id: string;
+  labelKey: ParseKeys;
+  /** Bottom sheet opened when the tool is selected (P2 §4). */
+  sheet: 'hsl' | 'grading' | 'photoInfo';
+}
+
+export type PhoneTool = PhoneSliderTool | PhoneWbTool | PhoneSectionTool | PhonePanelTool | PhoneSheetTool;
 
 export interface PhoneToolGroupDef {
   id: PhoneToolGroup;
@@ -164,6 +172,8 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         step: 1,
       },
       { kind: 'slider', id: 'hue', labelKey: 'adjustments.color.hue', key: 'hue', min: -180, max: 180, step: 1 },
+      { kind: 'sheet', id: 'hsl', labelKey: 'adjustments.color.colorMixer', sheet: 'hsl' },
+      { kind: 'sheet', id: 'grading', labelKey: 'adjustments.color.colorGrading', sheet: 'grading' },
       { kind: 'section', id: 'color-all', labelKey: 'phone.inspector.moreTools', section: 'color' },
     ],
   },
@@ -293,7 +303,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'info',
     labelKey: 'editor.switcher.tooltips.info',
     icon: Info,
-    tools: [{ kind: 'panel', id: 'info', labelKey: 'editor.switcher.tooltips.info', panel: Panel.Metadata }],
+    tools: [{ kind: 'sheet', id: 'info', labelKey: 'editor.switcher.tooltips.info', sheet: 'photoInfo' }],
   },
   {
     id: 'ai',

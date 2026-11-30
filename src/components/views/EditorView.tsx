@@ -154,7 +154,8 @@ export default function EditorView({
     }
     setCompactPanelCollapsed(false);
     if (id !== phoneInspectorGroup) {
-      setUI({ phoneInspector: { group: id, tool: defaultToolFor(id) } });
+      // Group switches close any open sheet — a sheet belongs to its tool.
+      setUI({ phoneInspector: { group: id, tool: defaultToolFor(id) }, phoneSheet: null });
     }
   };
 

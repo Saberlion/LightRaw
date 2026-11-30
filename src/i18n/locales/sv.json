@@ -1957,6 +1957,9 @@
   "phone": {
     "inspector": {
       "moreTools": "Fler justeringar"
+    },
+    "sheet": {
+      "close": "Stäng"
     }
   },
   "settings": {

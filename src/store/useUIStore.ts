@@ -11,7 +11,7 @@ import {
   MergePreview,
   MergeSettings,
 } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, CollapsibleSectionsState, PhoneTab, PhoneInspectorState } from '../types/ui';
+import { Panel, UiVisibility, PanelRegion, CollapsibleSectionsState, PhoneTab, PhoneInspectorState, PhoneSheet } from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import { pickCropGeometry } from '../utils/adjustments';
@@ -324,6 +324,9 @@ export interface UIState {
   // Phone editor inspector selection (docs/HARMONYOS_PHONE_UI_P2.md §3.2):
   // active group + tool. Not persisted — cold starts open the light group.
   phoneInspector: PhoneInspectorState;
+  // Phone editor bottom sheet (P2 §4): at most one sheet open; closed by the
+  // back-gesture chain before any other navigation.
+  phoneSheet: PhoneSheet;
 
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -401,6 +404,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isSettingsOpen: false,
   phoneTab: 'gallery',
   phoneInspector: { group: 'light', tool: 'exposure' },
+  phoneSheet: null,
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,

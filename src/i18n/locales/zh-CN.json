@@ -1855,6 +1855,9 @@
   "phone": {
     "inspector": {
       "moreTools": "更多调整"
+    },
+    "sheet": {
+      "close": "关闭"
     }
   },
   "settings": {

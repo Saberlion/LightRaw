@@ -1904,6 +1904,9 @@
   "phone": {
     "inspector": {
       "moreTools": "Més ajustos"
+    },
+    "sheet": {
+      "close": "Tancar"
     }
   },
   "settings": {

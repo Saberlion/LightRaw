@@ -1862,6 +1862,9 @@
   "phone": {
     "inspector": {
       "moreTools": "Meer aanpassingen"
+    },
+    "sheet": {
+      "close": "Sluiten"
     }
   },
   "settings": {

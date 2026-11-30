@@ -1904,6 +1904,9 @@
   "phone": {
     "inspector": {
       "moreTools": "Mais ajustes"
+    },
+    "sheet": {
+      "close": "Fechar"
     }
   },
   "settings": {
