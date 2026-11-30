@@ -12,6 +12,7 @@ import { getPhoneToolGroup, PhoneSliderTool, PhoneTool, PhoneToolGroupDef } from
 import PhoneHslSheet from '../panels/PhoneHslSheet';
 import PhoneGradingSheet from '../panels/PhoneGradingSheet';
 import PhoneInfoSheet from '../panels/PhoneInfoSheet';
+import PhoneMasks from '../panels/PhoneMasks';
 import { Panel, PhoneToolGroup } from '../../../types/ui';
 import { useUIStore } from '../../../store/useUIStore';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
@@ -387,6 +388,11 @@ function ToolContent({
         </button>
       </div>
     );
+  }
+  if (tool.kind === 'masks') {
+    // Phone-owned mask surface (P2 §5): cards, ops chips and the creation
+    // rails; same stores as the desktop panel, no shared-component edits.
+    return <PhoneMasks />;
   }
   if (tool.kind === 'section') {
     return (

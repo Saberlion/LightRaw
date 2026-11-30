@@ -67,7 +67,19 @@ export interface PhoneSheetTool {
   sheet: 'hsl' | 'grading' | 'photoInfo';
 }
 
-export type PhoneTool = PhoneSliderTool | PhoneWbTool | PhoneSectionTool | PhonePanelTool | PhoneSheetTool;
+export interface PhoneMasksTool {
+  kind: 'masks';
+  id: string;
+  labelKey: ParseKeys;
+}
+
+export type PhoneTool =
+  | PhoneSliderTool
+  | PhoneWbTool
+  | PhoneSectionTool
+  | PhonePanelTool
+  | PhoneSheetTool
+  | PhoneMasksTool;
 
 export interface PhoneToolGroupDef {
   id: PhoneToolGroup;
@@ -291,7 +303,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'mask',
     labelKey: 'editor.switcher.tooltips.masks',
     icon: Layers,
-    tools: [{ kind: 'panel', id: 'masks', labelKey: 'editor.switcher.tooltips.masks', panel: Panel.Masks }],
+    tools: [{ kind: 'masks', id: 'masks', labelKey: 'editor.switcher.tooltips.masks' }],
   },
   {
     id: 'crop',
