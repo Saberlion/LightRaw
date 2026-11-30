@@ -10,6 +10,8 @@ import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
 import PhoneInspector from '../phone/inspector/PhoneInspector';
 import { defaultToolFor } from '../phone/inspector/groups';
+import PhoneScopes from '../phone/PhoneScopes';
+import PhoneFilmstrip from '../phone/PhoneFilmstrip';
 
 import { useEditorStore } from '../../store/useEditorStore';
 import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
@@ -261,6 +263,19 @@ export default function EditorView({
     <div className={clsx('flex grow h-full min-h-0', layoutMode === 'compact' ? 'flex-col gap-2' : 'flex-col')}>
       <div className={clsx('relative flex-1 flex flex-col min-w-0', layoutMode === 'compact' && 'min-h-0')}>
         {editorNode}
+        {layoutMode === 'compact' && (
+          <>
+            <PhoneScopes />
+            <PhoneFilmstrip
+              imageList={sortedImageList}
+              selectedPath={selectedImage?.path}
+              rating={imageRatings[selectedImage?.path || ''] || 0}
+              onImageSelect={(path) => handleImageClick(path, {} as React.MouseEvent)}
+              onRate={(path, rating) => handleRate(rating, [path])}
+              onRequestThumbnails={requestThumbnails}
+            />
+          </>
+        )}
         <AnimatePresence>
           {isFilmstripInSidePanel && isDraggingFilmstrip && <FilmstripDropzone height={bottomPanelHeight} />}
         </AnimatePresence>

@@ -327,6 +327,9 @@ export interface UIState {
   // Phone editor bottom sheet (P2 §4): at most one sheet open; closed by the
   // back-gesture chain before any other navigation.
   phoneSheet: PhoneSheet;
+  // Phone editor filmstrip drawer (P2 §7): transient canvas overlay for
+  // switching/rating images without leaving the editor.
+  phoneFilmstripOpen: boolean;
 
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -405,6 +408,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   phoneTab: 'gallery',
   phoneInspector: { group: 'light', tool: 'exposure' },
   phoneSheet: null,
+  phoneFilmstripOpen: false,
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,

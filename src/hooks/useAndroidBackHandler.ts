@@ -82,6 +82,12 @@ export function useAndroidBackHandler() {
         ui.setUI({ phoneSheet: null });
         return;
       }
+      // Phone filmstrip drawer (P2 §7): closes before editor exit too.
+      if (ui.phoneFilmstripOpen) {
+        console.info('[ohos-back] -> close phone filmstrip');
+        ui.setUI({ phoneFilmstripOpen: false });
+        return;
+      }
 
       // Full-screen preview is the topmost overlay state: every other exit is
       // keyboard-only (F/Esc) or lives in the toolbar it hides, neither of
