@@ -8,3 +8,5 @@
 
 # Local dependency overrides
 /.cargo/config.toml
+
+/target-asan/
