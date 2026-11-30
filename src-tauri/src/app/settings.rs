@@ -942,6 +942,15 @@ impl Default for AppSettings {
             use_wgpu_renderer: Some(false),
             #[cfg(not(any(target_os = "linux", target_os = "android")))]
             use_wgpu_renderer: Some(true),
+            // NPU-first on OpenHarmony (2026-11-30): the denoise chain
+            // (side-loaded/bundled CANN .om -> MindSpore .ms -> ORT CPU)
+            // degrades gracefully per SoC, so kirinx90 devices engage the
+            // NPU out of the box and everything else falls back to ORT
+            // automatically. Every other platform keeps the CPU backend -
+            // the NPU gate in ai::models is cfg(target_env = "ohos") only.
+            #[cfg(target_env = "ohos")]
+            ai_denoise_backend: Some("npu".to_string()),
+            #[cfg(not(target_env = "ohos"))]
             ai_denoise_backend: Some("cpu".to_string()),
             editor_neutral_grey_bg: Some(false),
             canvas_input_mode: Some("mouse".to_string()),
