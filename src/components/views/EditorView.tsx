@@ -8,7 +8,8 @@ import { useDroppable } from '@dnd-kit/core';
 import Editor from '../panel/Editor';
 import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
-import { MobilePanelSwitcher } from '../panel/PanelSwitcher';
+import PhoneInspector from '../phone/inspector/PhoneInspector';
+import { defaultToolFor } from '../phone/inspector/groups';
 
 import { useEditorStore } from '../../store/useEditorStore';
 import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
@@ -93,7 +94,6 @@ export default function EditorView({
   handlePasteAdjustments,
   handleRate,
   handleZoomChange,
-  handlePanelSelect,
   requestThumbnails,
   renderAppPanel,
 }: EditorViewProps) {
@@ -108,7 +108,6 @@ export default function EditorView({
     isInstantTransition,
     uiVisibility,
     bottomPanelHeight,
-    activePanel,
     isFilmstripInSidePanel,
     isDraggingFilmstrip,
     setUI,
@@ -118,7 +117,6 @@ export default function EditorView({
       isInstantTransition: state.isInstantTransition,
       uiVisibility: state.uiVisibility,
       bottomPanelHeight: state.bottomPanelHeight,
-      activePanel: state.activePanel,
       isFilmstripInSidePanel: layoutMode === 'full' && isFilmstripDocked(state),
       isDraggingFilmstrip: state.activeLayoutDragItem === Panel.Filmstrip,
       setUI: state.setUI,
@@ -141,19 +139,24 @@ export default function EditorView({
     })),
   );
 
-  // Phone sheet: the tool strip is always visible; the panel body collapses
-  // when the active tool is tapped again (see MobilePanelSwitcher below).
+  // Phone sheet (P2 §3): the group strip is always visible; the inspector body
+  // collapses when the active group is tapped again. Group tap semantics:
+  // tapping the open group collapses the sheet, tapping another group switches
+  // and keeps the sheet open.
   const [isCompactPanelCollapsed, setCompactPanelCollapsed] = useState(false);
-  const isCompactSheetOpen = !!activePanel && !isCompactPanelCollapsed;
+  const isCompactSheetOpen = !isCompactPanelCollapsed;
 
-  // Re-open the sheet when the active panel changes by adjusting state during
-  // render. Doing it in an effect would leave the sheet collapsed for the first
-  // painted frame, then snap it open.
-  const [lastActivePanel, setLastActivePanel] = useState(activePanel);
-  if (lastActivePanel !== activePanel) {
-    setLastActivePanel(activePanel);
+  const phoneInspectorGroup = useUIStore((state) => state.phoneInspector.group);
+  const handlePhoneGroupTap = (id: typeof phoneInspectorGroup) => {
+    if (id === phoneInspectorGroup && !isCompactPanelCollapsed) {
+      setCompactPanelCollapsed(true);
+      return;
+    }
     setCompactPanelCollapsed(false);
-  }
+    if (id !== phoneInspectorGroup) {
+      setUI({ phoneInspector: { group: id, tool: defaultToolFor(id) } });
+    }
+  };
 
   const editorNode = (
     <Editor
@@ -244,40 +247,12 @@ export default function EditorView({
             showHandle
           />
         )}
-        <div className="min-h-0 flex-1 overflow-hidden relative">
-          <AnimatePresence mode="wait">
-            {isCompactSheetOpen && (
-              <motion.div
-                key={activePanel}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.15 }}
-                className="absolute inset-0 overflow-y-auto custom-scrollbar"
-              >
-                {renderAppPanel(activePanel, { compact: true })}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-        <MobilePanelSwitcher
-          activePanel={activePanel}
-          variant="labeled"
-          onPanelSelect={(id) => {
-            // Tapping the open tool collapses the sheet back to the strip so
-            // the canvas gets the whole screen (same affordance as the tablet
-            // rail). The rating / copy / paste row only lives in the collapsed
-            // state, which keeps the bottom chrome to a single bar while
-            // editing.
-            if (id === activePanel && !isCompactPanelCollapsed) {
-              setCompactPanelCollapsed(true);
-              return;
-            }
-            setCompactPanelCollapsed(false);
-            handlePanelSelect(id);
-          }}
+        <PhoneInspector
+          isCollapsed={isCompactPanelCollapsed}
+          onTapGroup={handlePhoneGroupTap}
+          bottomBar={editorBottomBarComponent}
+          renderPanel={renderAppPanel}
         />
-        {!isCompactSheetOpen && <div className="shrink-0 border-t border-surface">{editorBottomBarComponent}</div>}
       </div>
     ) : null;
 

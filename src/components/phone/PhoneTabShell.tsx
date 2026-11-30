@@ -15,12 +15,12 @@ import {
   X,
 } from 'lucide-react';
 
-import { useUIStore } from '../store/useUIStore';
-import { useLibraryStore } from '../store/useLibraryStore';
-import { useEditorStore } from '../store/useEditorStore';
-import { AlbumItem, Album } from '../types/library';
-import { PhoneTab } from '../types/ui';
-import PresetsPanel from './panel/right/PresetsPanel';
+import { useUIStore } from '../../store/useUIStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { useEditorStore } from '../../store/useEditorStore';
+import { AlbumItem, Album } from '../../types/library';
+import { PhoneTab } from '../../types/ui';
+import PresetsPanel from '../panel/right/PresetsPanel';
 
 interface PhoneTabButtonProps {
   Icon: React.ComponentType<{ size?: number; className?: string }>;

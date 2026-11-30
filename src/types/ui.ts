@@ -31,6 +31,31 @@ export const OPTION_SEPARATOR = 'separator';
 // data flow keeps running underneath, switching tabs never remounts it.
 export type PhoneTab = 'gallery' | 'albums' | 'presets' | 'connect' | 'me';
 
+// Phone editor inspector groups (docs/HARMONYOS_PHONE_UI_P2.md §3.3). The
+// compact editor drives its whole bottom sheet from this group rail instead of
+// mounting the desktop panels.
+export type PhoneToolGroup =
+  | 'light'
+  | 'color'
+  | 'detail'
+  | 'effect'
+  | 'curve'
+  | 'preset'
+  | 'mask'
+  | 'crop'
+  // Transitional legacy groups: their P2 replacements ship in later
+  // milestones (info → M2 photo-info sheet, ai → M2/M3 tool action states,
+  // export → M4 export sheet). Removing them early would lose reachability.
+  | 'info'
+  | 'ai'
+  | 'export';
+
+export interface PhoneInspectorState {
+  group: PhoneToolGroup;
+  /** Active tool/parameter id within the group (group-local). */
+  tool: string;
+}
+
 export enum Panel {
   Adjustments = 'adjustments',
   Ai = 'ai',

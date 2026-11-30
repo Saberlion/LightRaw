@@ -62,6 +62,15 @@ jobs:
       - name: No direct .path().app_*_dir() outside app_paths.rs
         run: bash scripts/check-app-paths.sh
 
+  phone-isolation:
+    name: Phone component space isolation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Shared files must not import components/phone
+        run: node scripts/check-phone-isolation.mjs
+
   clippy:
     name: cargo clippy
     runs-on: ubuntu-latest

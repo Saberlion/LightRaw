@@ -1852,6 +1852,11 @@
       "zoomOutTooltip": "縮小"
     }
   },
+  "phone": {
+    "inspector": {
+      "moreTools": "更多調整"
+    }
+  },
   "settings": {
     "about": {
       "agplNotice": "本程式是自由軟體：你可以根據自由軟體基金會發布的 GNU 通用公共授權條款（第 3 版或任意更高版本）重新分發或修改它。本程式不提供任何形式的擔保。詳情請參閱 GNU 通用公共授權條款。",

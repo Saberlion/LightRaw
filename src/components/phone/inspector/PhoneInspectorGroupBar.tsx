@@ -1,0 +1,52 @@
+import { useTranslation } from 'react-i18next';
+import clsx from 'clsx';
+
+import { PhoneToolGroup } from '../../../types/ui';
+import { PHONE_TOOL_GROUPS } from './groups';
+
+interface PhoneInspectorGroupBarProps {
+  activeGroup: PhoneToolGroup;
+  /**
+   * Tap handling lives in the mount host (EditorView owns the collapsed/
+   * expanded state): tapping the open group collapses the sheet, tapping
+   * another group switches and keeps the sheet open (P2 §3.1).
+   */
+  onTapGroup(id: PhoneToolGroup): void;
+}
+
+/**
+ * Bottom group rail of the phone editor inspector (P2 §3.1 band ⑤): pill
+ * container, icon-over-label buttons, horizontally scrollable, selected =
+ * accent color only — no background block or indicator strip.
+ */
+export function PhoneInspectorGroupBar({ activeGroup, onTapGroup }: PhoneInspectorGroupBarProps) {
+  const { t } = useTranslation();
+
+  return (
+    <nav
+      aria-label={t('editor.adjustments.title')}
+      className="flex w-full shrink-0 items-stretch gap-1 overflow-x-auto custom-scrollbar rounded-full bg-surface px-1.5 py-1"
+    >
+      {PHONE_TOOL_GROUPS.map((group) => {
+        const isActive = group.id === activeGroup;
+        const Icon = group.icon;
+
+        return (
+          <button
+            key={group.id}
+            // 63px visual height, icon 20 + 11px label (P2 §2.1 group bar).
+            className={clsx(
+              'flex h-15 min-w-14 shrink-0 grow-0 basis-14 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors duration-150 select-none',
+              isActive ? 'text-accent' : 'text-text-secondary active:text-text-primary',
+            )}
+            aria-current={isActive ? 'true' : undefined}
+            onClick={() => onTapGroup(group.id)}
+          >
+            <Icon size={20} className="shrink-0" />
+            <span className="max-w-full truncate px-0.5 text-[11px] leading-none font-medium">{t(group.labelKey)}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

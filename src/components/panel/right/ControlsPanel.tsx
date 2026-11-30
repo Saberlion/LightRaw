@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { RotateCcw, Copy, ClipboardPaste, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
@@ -48,7 +48,7 @@ function AdjustmentSectionContent(props: {
   return <AdjustmentSection {...props} adjustments={adjustments} />;
 }
 
-export default function Controls({ compact = false }: { compact?: boolean } = {}) {
+export default function Controls() {
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =
@@ -63,36 +63,6 @@ export default function Controls({ compact = false }: { compact?: boolean } = {}
   );
 
   const visibleSections = getVisibleAdjustmentSections(appSettings?.adjustmentLayout);
-
-  // Compact (phone) layout shows one section at a time behind a chip row, like
-  // a camera app's adjustment tabs — five stacked accordions are unusable in a
-  // 300px-tall sheet. Desktop keeps the accordion stack.
-  const [compactSection, setCompactSection] = useState<string>(() => visibleSections[0] ?? 'basic');
-  const chipRowRef = useRef<HTMLDivElement | null>(null);
-
-  // A settings change can hide the section that is selected. Resolve the
-  // fallback during render instead of syncing it in an effect: an effect would
-  // paint the now-hidden section for one frame first.
-  const activeCompactSection = visibleSections.includes(compactSection)
-    ? compactSection
-    : (visibleSections[0] ?? 'basic');
-
-  // Keep the selected chip visible as the row scrolls (no smooth behaviour on
-  // purpose: the panel already animates, and OHOS webview janks on stacked
-  // scroll animations).
-  useEffect(() => {
-    if (!compact) return;
-    const row = chipRowRef.current;
-    const chip = row?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!row || !chip) return;
-    const left = chip.offsetLeft;
-    const right = left + chip.offsetWidth;
-    if (left < row.scrollLeft) {
-      row.scrollLeft = Math.max(0, left - 8);
-    } else if (right > row.scrollLeft + row.clientWidth) {
-      row.scrollLeft = right - row.clientWidth + 8;
-    }
-  }, [compact, activeCompactSection]);
 
   const { collapsibleSectionsState, setUI } = useUIStore(
     useShallow((state) => ({
@@ -325,17 +295,6 @@ export default function Controls({ compact = false }: { compact?: boolean } = {}
     </AnimatePresence>
   );
 
-  const sectionProps = {    activeTools,
-    onToggleTool: handleToggleVisibility,
-    setAdjustments,
-    theme,
-    appSettings,
-    asShotWhiteBalance: selectedImage?.asShotWhiteBalance,
-    isWbPickerActive,
-    toggleWbPicker,
-    onDragStateChange,
-  };
-
   const noImagePlaceholder = (
     <div className="flex items-center justify-center h-full">
       <Text
@@ -348,52 +307,6 @@ export default function Controls({ compact = false }: { compact?: boolean } = {}
       </Text>
     </div>
   );
-
-  // Phone: chips replace the accordion stack (one section visible at a time).
-  // Long-press a chip for the section actions (copy/paste/reset/customize).
-  if (compact) {
-    return (
-      <div className="flex flex-col h-full">
-        <div className="flex items-center shrink-0 border-b border-surface pr-1">
-          <div
-            ref={chipRowRef}
-            role="tablist"
-            className="flex items-center gap-1 grow min-w-0 overflow-x-auto custom-scrollbar px-2 py-2"
-          >
-            {visibleSections.map((sectionName: string) => {
-              const isSelected = activeCompactSection === sectionName;
-              return (
-                <button
-                  key={sectionName}
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setCompactSection(sectionName)}
-                  onContextMenu={(e: any) => handleSectionContextMenu(e, sectionName)}
-                  className={clsx(
-                    'shrink-0 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors',
-                    isSelected ? 'bg-accent text-button-text' : 'bg-surface text-text-secondary',
-                  )}
-                >
-                  {t(sectionTitleKey(sectionName))}
-                </button>
-              );
-            })}
-          </div>
-          <div className="shrink-0 pl-1 ml-0.5 border-l border-surface">{headerActions}</div>
-        </div>
-
-        {waveformBlock}
-
-        <div className="grow overflow-y-auto custom-scrollbar p-3">
-          {selectedImage ? (
-            <AdjustmentSectionContent sectionName={activeCompactSection} {...sectionProps} />
-          ) : (
-            noImagePlaceholder
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col h-full">

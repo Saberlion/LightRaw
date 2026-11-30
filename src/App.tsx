@@ -43,7 +43,7 @@ import TetheringPanel from './components/panel/right/TetheringPanel';
 
 import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
-import PhoneTabShell from './components/PhoneTabShell';
+import PhoneTabShell from './components/phone/PhoneTabShell';
 
 import { ContextMenuProvider } from './context/ContextMenuContext';
 import { useSettingsStore } from './store/useSettingsStore';
@@ -417,7 +417,9 @@ function App() {
     compactEditorPanelMinHeight,
     Math.min(compactEditorPanelHeightOverride ?? compactEditorPanelDefaultHeight, compactEditorPanelMaxHeight),
   );
-  const compactEditorPanelCollapsedHeight = 108;
+  // Collapsed strip (P2 §3.1): group bar (~66px incl. padding) + the rating /
+  // copy / paste row below it.
+  const compactEditorPanelCollapsedHeight = 124;
 
   const { handleCopyAdjustments, handlePasteAdjustments, handleResetAdjustments, handleZoomChange } =
     useEditorActions();
@@ -823,7 +825,7 @@ function App() {
   );
 
   const renderAppPanel = useCallback(
-    (panelId: Panel, opts?: { compact?: boolean }) => {
+    (panelId: Panel) => {
       switch (panelId) {
         case Panel.FolderTree:
           return (
@@ -860,7 +862,7 @@ function App() {
         case Panel.Adjustments:
           return (
             <AdjustmentSliderResetProvider>
-              <Controls compact={opts?.compact} />
+              <Controls />
             </AdjustmentSliderResetProvider>
           );
         case Panel.Metadata:

@@ -1954,6 +1954,11 @@
       "zoomOutTooltip": "Zooma ut"
     }
   },
+  "phone": {
+    "inspector": {
+      "moreTools": "Fler justeringar"
+    }
+  },
   "settings": {
     "about": {
       "agplNotice": "This application is free software licensed under the GNU AGPL-3.0. The full license text and source code are available via the links above.",

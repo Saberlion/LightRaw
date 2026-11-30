@@ -11,7 +11,7 @@ import {
   MergePreview,
   MergeSettings,
 } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, CollapsibleSectionsState, PhoneTab } from '../types/ui';
+import { Panel, UiVisibility, PanelRegion, CollapsibleSectionsState, PhoneTab, PhoneInspectorState } from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import { pickCropGeometry } from '../utils/adjustments';
@@ -321,6 +321,9 @@ export interface UIState {
   // form factor shows. Tab switching never remounts the underlying library
   // data flow — only the visible tab content changes.
   phoneTab: PhoneTab;
+  // Phone editor inspector selection (docs/HARMONYOS_PHONE_UI_P2.md §3.2):
+  // active group + tool. Not persisted — cold starts open the light group.
+  phoneInspector: PhoneInspectorState;
 
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -397,6 +400,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isLibraryExportPanelVisible: false,
   isSettingsOpen: false,
   phoneTab: 'gallery',
+  phoneInspector: { group: 'light', tool: 'exposure' },
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,
