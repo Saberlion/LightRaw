@@ -318,7 +318,7 @@ function ToolRail({
   const adjustments = useEditorStore((state) => state.adjustments);
 
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5" role="tablist">
+    <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5" role="tablist">
       {group.tools.map((tool) => {
         const isActive = tool.id === activeToolId;
         const isModified = tool.kind === 'slider' && Math.abs(Number(adjustments[tool.key] ?? 0)) > 1e-9;
@@ -364,7 +364,9 @@ function ToolContent({
   }
 
   if (tool.kind === 'panel') {
-    return <div className="min-h-40">{renderPanel(tool.panel)}</div>;
+    // pb-21 clears the last content row past the floating group bar (same
+    // pattern as the phone tab shell's tab pages).
+    return <div className="min-h-40 pb-21">{renderPanel(tool.panel)}</div>;
   }
   if (tool.kind === 'section') {
     return (

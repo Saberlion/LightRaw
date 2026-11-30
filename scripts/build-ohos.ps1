@@ -269,6 +269,11 @@ if ((Test-Path $ohosIcons) -and (Test-Path $genAppScopeMedia) -and (Test-Path $g
 #   EntryAbility.template.ets -> runtime permission requests, WantAgent
 #                                 continuous task, network-state re-pull
 #   Index-page.template.ets   -> back-gesture bridge page
+#   string.template.json      -> permission-description strings ($string:perm_*)
+#                                 referenced by module.json5's requestPermissions;
+#                                 vanilla init does not create them, so a fresh
+#                                 clone dies in hvigor CompileResource without
+#                                 this sync (Resource Pack Error 11211120)
 # gen is NEVER authoritative: direct gen edits are overwritten here - edit
 # the tracked templates instead (this replaces the old two-copy manual sync
 # rule from the AGC remediation doc).
@@ -276,11 +281,13 @@ $ohosBridge = "$repo\src-tauri\ohos"
 $genEtsEntry = "$repo\src-tauri\gen\ohos\entry\src\main\ets\entryability"
 $genEtsPages = "$repo\src-tauri\gen\ohos\entry\src\main\ets\pages"
 $genModule = "$repo\src-tauri\gen\ohos\entry\src\main\module.json5"
+$genStrings = "$repo\src-tauri\gen\ohos\entry\src\main\resources\base\element\string.json"
 if ((Test-Path $genEtsEntry) -and (Test-Path $genEtsPages)) {
   foreach ($pair in @(
       @{ src = "$ohosBridge\module.template.json5";     dst = $genModule },
       @{ src = "$ohosBridge\EntryAbility.template.ets"; dst = "$genEtsEntry\EntryAbility.ets" },
-      @{ src = "$ohosBridge\Index-page.template.ets";   dst = "$genEtsPages\Index.ets" }
+      @{ src = "$ohosBridge\Index-page.template.ets";   dst = "$genEtsPages\Index.ets" },
+      @{ src = "$ohosBridge\string.template.json";      dst = $genStrings }
     )) {
     if (-not (Test-Path $pair.src)) { Fail "missing tracked bridge source: $($pair.src)" }
     Copy-Item $pair.src $pair.dst -Force

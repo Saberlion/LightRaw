@@ -1,0 +1,7 @@
+/* Phone inspector rails (P2 §3.1 bands ④/⑤): the horizontal scroll
+   affordance is the edge-clipped last item by design, so the thick
+   phone-shell scrollbar (styles.css .phone-tab-shell rule) would just sit
+   as a permanent bar under the pill rail. Hide it for these rails only. */
+.phone-inspector-rail::-webkit-scrollbar {
+  display: none;
+}

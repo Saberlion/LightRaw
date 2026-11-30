@@ -1,8 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 
 import { PhoneToolGroup } from '../../../types/ui';
 import { PHONE_TOOL_GROUPS } from './groups';
+import './inspector.css';
 
 interface PhoneInspectorGroupBarProps {
   activeGroup: PhoneToolGroup;
@@ -21,11 +23,29 @@ interface PhoneInspectorGroupBarProps {
  */
 export function PhoneInspectorGroupBar({ activeGroup, onTapGroup }: PhoneInspectorGroupBarProps) {
   const { t } = useTranslation();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the selected group fully visible when switching groups from a
+  // clipped right edge (same behavior the compact chip row had; no smooth
+  // scrolling on purpose — OHOS webview janks on stacked scroll animations).
+  useEffect(() => {
+    const row = rowRef.current;
+    const selected = row?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!row || !selected) return;
+    const left = selected.offsetLeft;
+    const right = left + selected.offsetWidth;
+    if (left < row.scrollLeft) {
+      row.scrollLeft = Math.max(0, left - 8);
+    } else if (right > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = right - row.clientWidth + 8;
+    }
+  }, [activeGroup]);
 
   return (
     <nav
+      ref={rowRef}
       aria-label={t('editor.adjustments.title')}
-      className="flex w-full shrink-0 items-stretch gap-1 overflow-x-auto custom-scrollbar rounded-full bg-surface px-1.5 py-1"
+      className="phone-inspector-rail flex w-full shrink-0 items-stretch gap-1 overflow-x-auto custom-scrollbar rounded-full bg-surface px-1.5 py-1"
     >
       {PHONE_TOOL_GROUPS.map((group) => {
         const isActive = group.id === activeGroup;

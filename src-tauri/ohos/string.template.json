@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "LightRaw"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "LightRaw"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "LightRaw"
+    },
+    {
+      "name": "perm_read_imagevideo",
+      "value": "Read photos and videos from the media library so they can be imported into your LightRaw library."
+    },
+    {
+      "name": "perm_write_imagevideo",
+      "value": "Save edited photos and exported images to the media library."
+    },
+    {
+      "name": "perm_download_dir",
+      "value": "Browse photos in the Download folder and save exported photos there."
+    },
+    {
+      "name": "perm_documents_dir",
+      "value": "Browse photos in the Documents folder and save exported photos there."
+    },
+    {
+      "name": "perm_desktop_dir",
+      "value": "Browse photos in the Desktop folder and save exported photos there."
+    },
+    {
+      "name": "perm_media_location",
+      "value": "Read location information embedded in your photos to display it in the metadata panel."
+    }
+  ]
+}
