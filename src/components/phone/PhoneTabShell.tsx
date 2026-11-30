@@ -373,7 +373,7 @@ export default function PhoneTabShell({
                   }}
                 >
                   <PenLine size={16} className="text-text-secondary" />
-                  {t('contextMenus.thumbnail.renameImage_other', { count: multiSelectedPaths.length })}
+                  {t('editor.ai.actions.rename')}
                 </button>
               </div>
             )}

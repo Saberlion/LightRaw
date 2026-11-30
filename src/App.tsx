@@ -415,7 +415,12 @@ function App() {
     return Math.max(halfScreenHeight, calculatedBottomHeight);
   };
 
-  const compactEditorPanelDefaultHeight = getDynamicCompactPanelHeight();
+  // Fixed panel height (PetalClip benchmark layout fix): 38% of viewport for
+  // the inspector, 62% for the canvas — no longer recalculated on image
+  // changes, so the bottom bar never jumps while panning/zooming/switching.
+  // The Resizer still lets users drag to adjust.
+  const compactEditorPanelDefaultHeight =
+    viewportSize.height > 0 ? Math.round(viewportSize.height * 0.38) : 300;
   const compactEditorPanelHeight = Math.max(
     compactEditorPanelMinHeight,
     Math.min(compactEditorPanelHeightOverride ?? compactEditorPanelDefaultHeight, compactEditorPanelMaxHeight),

@@ -1,15 +1,30 @@
 import {
   Aperture,
+  CloudFog,
+  Contrast,
   Crop,
+  Droplet,
+  Droplets,
   FileInput,
+  Focus,
+  Grid3x3,
   Info,
   Layers,
+  Moon,
   Paintbrush,
   Palette,
+  Plus,
+  Rainbow,
   Sparkles,
   Spline,
   Sun,
+  SunDim,
+  SunMedium,
   SwatchBook,
+  Thermometer,
+  Triangle,
+  WandSparkles,
+  Minus,
   type LucideIcon,
 } from 'lucide-react';
 import type { ParseKeys } from 'i18next';
@@ -18,10 +33,11 @@ import { Panel, PhoneToolGroup } from '../../../types/ui';
 import { Adjustments } from '../../../utils/adjustments';
 
 // Phone inspector group + tool definitions (docs/HARMONYOS_PHONE_UI_P2.md
-// 搂3.3). Ranges are mirrored from the desktop adjustment components
-// (Basic/Color/Details/Effects) 鈥?the shared components stay untouched, so
-// the constants are duplicated here on purpose; any desktop range change
-// must be mirrored (same trade-off as the standalone export sheet, 搂8.3).
+// §3.3 + PetalClip benchmark §7 A1-A3). Ranges are mirrored from the
+// desktop adjustment components (Basic/Color/Details/Effects) — the shared
+// components stay untouched, so the constants are duplicated here on
+// purpose; any desktop range change must be mirrored (same trade-off as the
+// standalone export sheet, §8.3).
 
 export interface PhoneSliderTool {
   kind: 'slider';
@@ -36,12 +52,15 @@ export interface PhoneSliderTool {
   track?: string;
   /** Canvas center marker to activate while the slider area is touched. */
   centerMarker?: 'vignette';
+  /** Semantic icon for the tool chip (PetalClip benchmark §7 A2). */
+  icon: LucideIcon;
 }
 
 export interface PhoneWbTool {
   kind: 'wb';
   id: string;
   labelKey: ParseKeys;
+  icon: LucideIcon;
 }
 
 export interface PhoneSectionTool {
@@ -50,6 +69,7 @@ export interface PhoneSectionTool {
   labelKey: ParseKeys;
   /** Renders the shared adjustment section (transitionally inline). */
   section: 'color' | 'details' | 'effects' | 'curves';
+  icon: LucideIcon;
 }
 
 export interface PhonePanelTool {
@@ -57,6 +77,7 @@ export interface PhonePanelTool {
   id: string;
   labelKey: ParseKeys;
   panel: Panel;
+  icon: LucideIcon;
 }
 
 export interface PhoneSheetTool {
@@ -65,12 +86,23 @@ export interface PhoneSheetTool {
   labelKey: ParseKeys;
   /** Bottom sheet opened when the tool is selected (P2 §4). */
   sheet: 'hsl' | 'grading' | 'photoInfo' | 'export';
+  icon: LucideIcon;
 }
 
 export interface PhoneMasksTool {
   kind: 'masks';
   id: string;
   labelKey: ParseKeys;
+  icon: LucideIcon;
+}
+
+/** Auto-adjust tool (PetalClip benchmark §7 A3): first chip in the light
+ * group, one tap triggers handleAutoAdjustments(). */
+export interface PhoneAutoTool {
+  kind: 'auto';
+  id: string;
+  labelKey: ParseKeys;
+  icon: LucideIcon;
 }
 
 export type PhoneTool =
@@ -79,7 +111,8 @@ export type PhoneTool =
   | PhoneSectionTool
   | PhonePanelTool
   | PhoneSheetTool
-  | PhoneMasksTool;
+  | PhoneMasksTool
+  | PhoneAutoTool;
 
 export interface PhoneToolGroupDef {
   id: PhoneToolGroup;
@@ -94,6 +127,10 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     labelKey: 'editor.adjustments.sections.basic',
     icon: Sun,
     tools: [
+      // Auto-adjust as first chip (PetalClip benchmark §7 A3): always visible,
+      // one tap triggers AI auto-adjust. Long-press opens the mode context
+      // menu (same as desktop) via the shared hook.
+      { kind: 'auto', id: 'auto', labelKey: 'editor.adjustments.tooltips.autoAdjust', icon: WandSparkles },
       {
         kind: 'slider',
         id: 'exposure',
@@ -102,6 +139,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -5,
         max: 5,
         step: 0.01,
+        icon: Sun,
       },
       {
         kind: 'slider',
@@ -111,6 +149,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Contrast,
       },
       {
         kind: 'slider',
@@ -120,6 +159,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: SunDim,
       },
       {
         kind: 'slider',
@@ -129,6 +169,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Moon,
       },
       {
         kind: 'slider',
@@ -138,6 +179,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Plus,
       },
       {
         kind: 'slider',
@@ -147,6 +189,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Minus,
       },
       {
         kind: 'slider',
@@ -156,6 +199,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -5,
         max: 5,
         step: 0.01,
+        icon: SunMedium,
       },
     ],
   },
@@ -164,7 +208,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     labelKey: 'editor.adjustments.sections.color',
     icon: Palette,
     tools: [
-      { kind: 'wb', id: 'wb', labelKey: 'adjustments.color.whiteBalance' },
+      { kind: 'wb', id: 'wb', labelKey: 'adjustments.color.whiteBalance', icon: Thermometer },
       {
         kind: 'slider',
         id: 'vibrance',
@@ -173,6 +217,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Droplet,
       },
       {
         kind: 'slider',
@@ -182,11 +227,21 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Droplets,
       },
-      { kind: 'slider', id: 'hue', labelKey: 'adjustments.color.hue', key: 'hue', min: -180, max: 180, step: 1 },
-      { kind: 'sheet', id: 'hsl', labelKey: 'adjustments.color.colorMixer', sheet: 'hsl' },
-      { kind: 'sheet', id: 'grading', labelKey: 'adjustments.color.colorGrading', sheet: 'grading' },
-      { kind: 'section', id: 'color-all', labelKey: 'phone.inspector.moreTools', section: 'color' },
+      {
+        kind: 'slider',
+        id: 'hue',
+        labelKey: 'adjustments.color.hue',
+        key: 'hue',
+        min: -180,
+        max: 180,
+        step: 1,
+        icon: Rainbow,
+      },
+      { kind: 'sheet', id: 'hsl', labelKey: 'adjustments.color.colorMixer', sheet: 'hsl', icon: Palette },
+      { kind: 'sheet', id: 'grading', labelKey: 'adjustments.color.colorGrading', sheet: 'grading', icon: Sparkles },
+      { kind: 'section', id: 'color-all', labelKey: 'phone.inspector.moreTools', section: 'color', icon: Plus },
     ],
   },
   {
@@ -202,6 +257,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Focus,
       },
       {
         kind: 'slider',
@@ -211,6 +267,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: CloudFog,
       },
       {
         kind: 'slider',
@@ -220,6 +277,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Grid3x3,
       },
       {
         kind: 'slider',
@@ -229,8 +287,9 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: -100,
         max: 100,
         step: 1,
+        icon: Triangle,
       },
-      { kind: 'section', id: 'details-all', labelKey: 'phone.inspector.moreTools', section: 'details' },
+      { kind: 'section', id: 'details-all', labelKey: 'phone.inspector.moreTools', section: 'details', icon: Plus },
     ],
   },
   {
@@ -246,6 +305,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: 0,
         max: 100,
         step: 1,
+        icon: Sparkles,
       },
       {
         kind: 'slider',
@@ -255,6 +315,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: 0,
         max: 100,
         step: 1,
+        icon: SunDim,
       },
       {
         kind: 'slider',
@@ -264,6 +325,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: 0,
         max: 100,
         step: 1,
+        icon: Sun,
       },
       {
         kind: 'slider',
@@ -273,6 +335,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         min: 0,
         max: 100,
         step: 1,
+        icon: Grid3x3,
       },
       {
         kind: 'slider',
@@ -283,51 +346,92 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         max: 100,
         step: 1,
         centerMarker: 'vignette',
+        icon: Moon,
       },
-      { kind: 'section', id: 'effects-all', labelKey: 'phone.inspector.moreTools', section: 'effects' },
+      { kind: 'section', id: 'effects-all', labelKey: 'phone.inspector.moreTools', section: 'effects', icon: Plus },
     ],
   },
   {
     id: 'curve',
     labelKey: 'editor.adjustments.sections.curves',
     icon: Spline,
-    tools: [{ kind: 'section', id: 'curves', labelKey: 'editor.adjustments.sections.curves', section: 'curves' }],
+    tools: [
+      {
+        kind: 'section',
+        id: 'curves',
+        labelKey: 'editor.adjustments.sections.curves',
+        section: 'curves',
+        icon: Spline,
+      },
+    ],
   },
   {
     id: 'preset',
     labelKey: 'editor.switcher.tooltips.presets',
     icon: SwatchBook,
-    tools: [{ kind: 'panel', id: 'presets', labelKey: 'editor.switcher.tooltips.presets', panel: Panel.Presets }],
+    tools: [
+      {
+        kind: 'panel',
+        id: 'presets',
+        labelKey: 'editor.switcher.tooltips.presets',
+        panel: Panel.Presets,
+        icon: SwatchBook,
+      },
+    ],
   },
   {
     id: 'mask',
     labelKey: 'editor.switcher.tooltips.masks',
     icon: Layers,
-    tools: [{ kind: 'masks', id: 'masks', labelKey: 'editor.switcher.tooltips.masks' }],
+    tools: [{ kind: 'masks', id: 'masks', labelKey: 'editor.switcher.tooltips.masks', icon: Layers }],
   },
   {
     id: 'crop',
     labelKey: 'editor.switcher.tooltips.crop',
     icon: Crop,
-    tools: [{ kind: 'panel', id: 'crop', labelKey: 'editor.switcher.tooltips.crop', panel: Panel.Crop }],
+    tools: [
+      {
+        kind: 'panel',
+        id: 'crop',
+        labelKey: 'editor.switcher.tooltips.crop',
+        panel: Panel.Crop,
+        icon: Crop,
+      },
+    ],
   },
   {
     id: 'info',
     labelKey: 'editor.switcher.tooltips.info',
     icon: Info,
-    tools: [{ kind: 'sheet', id: 'info', labelKey: 'editor.switcher.tooltips.info', sheet: 'photoInfo' }],
+    tools: [{ kind: 'sheet', id: 'info', labelKey: 'editor.switcher.tooltips.info', sheet: 'photoInfo', icon: Info }],
   },
   {
     id: 'ai',
     labelKey: 'editor.switcher.tooltips.inpaint',
     icon: Paintbrush,
-    tools: [{ kind: 'panel', id: 'ai', labelKey: 'editor.switcher.tooltips.inpaint', panel: Panel.Ai }],
+    tools: [
+      {
+        kind: 'panel',
+        id: 'ai',
+        labelKey: 'editor.switcher.tooltips.inpaint',
+        panel: Panel.Ai,
+        icon: Paintbrush,
+      },
+    ],
   },
   {
     id: 'export',
     labelKey: 'editor.switcher.tooltips.export',
     icon: FileInput,
-    tools: [{ kind: 'sheet', id: 'export', labelKey: 'editor.switcher.tooltips.export', sheet: 'export' }],
+    tools: [
+      {
+        kind: 'sheet',
+        id: 'export',
+        labelKey: 'editor.switcher.tooltips.export',
+        sheet: 'export',
+        icon: FileInput,
+      },
+    ],
   },
 ];
 

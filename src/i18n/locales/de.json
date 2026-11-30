@@ -407,6 +407,8 @@
       "removeFromAlbum_other": "{{count}} Bilder aus Album entfernen",
       "renameImage_one": "Bild umbenennen",
       "renameImage_other": "{{count}} Bilder umbenennen",
+      "renameImage_other_one": "",
+      "renameImage_other_other": "",
       "resetAdjustments_one": "Einstellungen zurücksetzen",
       "resetAdjustments_other": "Einstellungen bei {{count}} Bildern zurücksetzen",
       "showExplorer": "Im Explorer anzeigen",

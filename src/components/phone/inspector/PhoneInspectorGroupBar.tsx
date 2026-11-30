@@ -54,9 +54,10 @@ export function PhoneInspectorGroupBar({ activeGroup, onTapGroup }: PhoneInspect
         return (
           <button
             key={group.id}
-            // 63px visual height, icon 20 + 11px label (P2 §2.1 group bar).
+            // 60px visual height, icon 20 + 11px label (P2 §2.1 group bar).
+            // min-w-12 (48px) keeps up to 8 groups readable without clipping.
             className={clsx(
-              'flex h-15 min-w-14 shrink-0 grow-0 basis-14 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors duration-150 select-none',
+              'flex h-15 min-w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors duration-150 select-none',
               isActive ? 'text-accent' : 'text-text-secondary active:text-text-primary',
             )}
             aria-current={isActive ? 'true' : undefined}

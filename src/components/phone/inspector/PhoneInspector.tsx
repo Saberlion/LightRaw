@@ -47,6 +47,13 @@ interface PhoneInspectorProps {
   onTapGroup(id: PhoneToolGroup): void;
 }
 
+/** Format a parameter value for the tool chip (PetalClip benchmark §7 A1). */
+function formatToolValue(value: number, step: number): string {
+  if (Math.abs(value) < 1e-9) return '';
+  if (step < 1) return value.toFixed(2);
+  return String(Math.round(value));
+}
+
 /** Single-parameter big slider (P2 §3.1 band ①②). The shared Slider already
  * carries the whole label/reset/value/touch-drag affordance, so the band is
  * one instance with a semantic gradient track where the axis is bidirectional. */
@@ -83,8 +90,6 @@ function ParamSlider({ tool }: { tool: PhoneSliderTool }) {
     />
   );
 
-  // Center-marker tools (vignette) show the marker on the canvas while the
-  // slider area is being touched — same affordance as the desktop panel.
   if (tool.centerMarker) {
     return (
       <div
@@ -130,10 +135,7 @@ function WbToolContent() {
           return withKelvinWhiteBalance(prev, { ...resolveWhiteBalance(kelvinAsShot, prev), [key]: numericValue });
         }
         return prev.whiteBalance
-          ? withRelativeWhiteBalance(prev, {
-              ...getRelativeWhiteBalance(asShotWhiteBalance, prev),
-              [key]: numericValue,
-            })
+          ? withRelativeWhiteBalance(prev, { ...getRelativeWhiteBalance(asShotWhiteBalance, prev), [key]: numericValue })
           : { ...prev, [key]: numericValue };
       });
     },
@@ -153,9 +155,7 @@ function WbToolContent() {
             aria-selected={param === key}
             className={clsx(
               'h-8 rounded-full px-4 text-[13px] font-medium transition-colors select-none',
-              param === key
-                ? 'bg-text-primary text-bg-primary'
-                : 'bg-surface text-text-secondary active:text-text-primary',
+              param === key ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
             )}
             onClick={() => setParam(key)}
           >
@@ -166,24 +166,8 @@ function WbToolContent() {
       <Slider
         key={param}
         label={t(`adjustments.color.${param}`)}
-        max={
-          param === 'temperature'
-            ? isKelvinMode
-              ? MAX_TEMPERATURE
-              : RELATIVE_RANGE
-            : isKelvinMode
-              ? MAX_TINT
-              : RELATIVE_RANGE
-        }
-        min={
-          param === 'temperature'
-            ? isKelvinMode
-              ? MIN_TEMPERATURE
-              : -RELATIVE_RANGE
-            : isKelvinMode
-              ? -MAX_TINT
-              : -RELATIVE_RANGE
-        }
+        max={param === 'temperature' ? (isKelvinMode ? MAX_TEMPERATURE : RELATIVE_RANGE) : isKelvinMode ? MAX_TINT : RELATIVE_RANGE}
+        min={param === 'temperature' ? (isKelvinMode ? MIN_TEMPERATURE : -RELATIVE_RANGE) : isKelvinMode ? -MAX_TINT : -RELATIVE_RANGE}
         onChange={(event) => handleChange(param, event.target.value)}
         onDragStateChange={onDragStateChange}
         scale={param === 'temperature' && isKelvinMode ? kelvinSliderScale : undefined}
@@ -249,15 +233,12 @@ function SectionToolContent({ sectionName }: { sectionName: 'color' | 'details' 
   );
 }
 
-/** Light group options row (P2 §3.1 band ③): tone mapper segment + auto
- * adjust action — the two light-group controls the desktop puts in the
- * tone-mapper switch header. */
+/** Light group options row (P2 §3.1 band ③): tone mapper segment. */
 function LightOptionsRow() {
   const { t } = useTranslation();
   const adjustments = useEditorStore((state) => state.adjustments);
-  const selectedImage = useEditorStore((state) => state.selectedImage);
   const appSettings = useSettingsStore((state) => state.appSettings);
-  const { setAdjustments, handleAutoAdjustments } = useEditorActions();
+  const { setAdjustments } = useEditorActions();
 
   const selectedMapper = adjustments.toneMapper || 'agx';
 
@@ -296,21 +277,14 @@ function LightOptionsRow() {
           </button>
         ))}
       </div>
-      <button
-        className="h-8 rounded-full bg-surface px-4 text-[13px] font-medium text-text-primary transition-colors active:bg-card-active select-none disabled:opacity-50"
-        disabled={!selectedImage}
-        onClick={() => handleAutoAdjustments()}
-      >
-        {t('editor.adjustments.tooltips.autoAdjust')}
-      </button>
     </div>
   );
 }
 
-/** Secondary tool rail (P2 §3.1 band ④): horizontally scrollable pills, one
- * active tool rendered inverted (P2 §2.4.2). Slider tools carry an accent dot
- * when their value differs from the default, giving a "what was touched"
- * cue (P2 §2.4.7). */
+/** Secondary tool rail (P2 §3.1 band ④): horizontally scrollable pills.
+ * PetalClip benchmark enhancements:
+ * - A1: selected chip shows the current parameter value
+ * - A2: each chip has a semantic icon (lucide, strokeWidth 1.5) */
 function ToolRail({
   group,
   activeToolId,
@@ -324,10 +298,13 @@ function ToolRail({
   const adjustments = useEditorStore((state) => state.adjustments);
 
   return (
-    <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5" role="tablist">
+    <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar" role="tablist">
       {group.tools.map((tool) => {
         const isActive = tool.id === activeToolId;
-        const isModified = tool.kind === 'slider' && Math.abs(Number(adjustments[tool.key] ?? 0)) > 1e-9;
+        const ToolIcon = 'icon' in tool ? tool.icon : undefined;
+        const value =
+          tool.kind === 'slider' ? formatToolValue(Number(adjustments[tool.key] ?? 0), tool.step) : '';
+        const isAuto = tool.kind === 'auto';
 
         return (
           <button
@@ -335,13 +312,27 @@ function ToolRail({
             role="tab"
             aria-selected={isActive}
             className={clsx(
-              'relative h-8 min-w-14 shrink-0 rounded-full px-3 text-[13px] font-medium transition-colors select-none',
+              'relative flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
               isActive ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
+              // Auto chip gets an accent-tinted icon + trailing divider so it
+              // reads as a one-tap action, not another slider param
+              // (PetalClip benchmark §7 A3 review).
+              isAuto && !isActive && 'text-accent after:absolute after:-right-1.5 after:h-4 after:w-px after:bg-border-color',
             )}
             onClick={() => onSelect(tool.id)}
           >
-            {t(tool.labelKey)}
-            {isModified && <span aria-hidden className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-accent" />}
+            {ToolIcon && (
+              <ToolIcon
+                size={14}
+                strokeWidth={1.5}
+                className={clsx('shrink-0', isAuto && !isActive && 'text-accent')}
+              />
+            )}
+            <span className="whitespace-nowrap">{t(tool.labelKey)}</span>
+            {/* A1: current value on the selected chip (PetalClip benchmark §7) */}
+            {isActive && value && (
+              <span className="ml-0.5 text-[10px] tabular-nums opacity-70">{value}</span>
+            )}
           </button>
         );
       })}
@@ -361,6 +352,7 @@ function ToolContent({
   const { t } = useTranslation();
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const setUI = useUIStore((state) => state.setUI);
+  const { handleAutoAdjustments } = useEditorActions();
 
   if (!selectedImage) {
     return (
@@ -370,14 +362,25 @@ function ToolContent({
     );
   }
 
+  // A3: auto-adjust tool (PetalClip benchmark §7) — one tap triggers AI auto.
+  if (tool.kind === 'auto') {
+    return (
+      <div className="flex min-h-24 flex-col items-center justify-center gap-2 py-2">
+        <button
+          type="button"
+          className="h-11 rounded-full bg-surface px-6 text-sm font-medium text-text-primary transition-colors active:bg-card-active select-none"
+          onClick={() => handleAutoAdjustments()}
+        >
+          {t(tool.labelKey)}
+        </button>
+      </div>
+    );
+  }
+
   if (tool.kind === 'panel') {
-    // pb-21 clears the last content row past the floating group bar (same
-    // pattern as the phone tab shell's tab pages).
     return <div className="min-h-40 pb-21">{renderPanel(tool.panel)}</div>;
   }
   if (tool.kind === 'sheet') {
-    // The sheet opens automatically on tool selection; this card is the
-    // re-open affordance after the sheet was dismissed.
     return (
       <div className="flex min-h-24 items-center justify-center py-2">
         <button
@@ -391,8 +394,6 @@ function ToolContent({
     );
   }
   if (tool.kind === 'masks') {
-    // Phone-owned mask surface (P2 §5): cards, ops chips and the creation
-    // rails; same stores as the desktop panel, no shared-component edits.
     return <PhoneMasks />;
   }
   if (tool.kind === 'section') {
@@ -419,8 +420,18 @@ function ToolContent({
  * options row (③, group-specific), secondary tool rail (④) and the group bar
  * (⑤, always visible, also the collapsed-state strip). Fully self-contained:
  * consumes the global stores/hooks directly, no props from the desktop panels.
+ *
+ * Layout fix (PetalClip benchmark): the tool rail + group bar are in a
+ * FIXED bottom zone (shrink-0, never scrolling), separated from the
+ * scrollable content area by a border — they stay anchored regardless of
+ * content scroll or canvas interaction.
  */
-export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, onTapGroup }: PhoneInspectorProps) {
+export default function PhoneInspector({
+  isCollapsed,
+  bottomBar,
+  renderPanel,
+  onTapGroup,
+}: PhoneInspectorProps) {
   const phoneInspector = useUIStore((state) => state.phoneInspector);
   const phoneSheet = useUIStore((state) => state.phoneSheet);
   const setUI = useUIStore((state) => state.setUI);
@@ -448,22 +459,33 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
+      {/* ── Scrollable content zone (resizable, content anchored to BOTTOM
+           so the parameter row + slider sit directly above the tool rail,
+           and any spare space goes to the canvas — PetalClip layout fix) ── */}
       {!isCollapsed && (
         <AdjustmentSliderResetProvider>
-          <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-[15px] pt-2 pb-1">
-            <ToolContent group={group} tool={tool} renderPanel={renderPanel} />
-          </div>
-          {group.tools.length > 1 && (
-            <div className="shrink-0 px-[15px] pb-1.5">
-              <ToolRail group={group} activeToolId={tool.id} onSelect={selectTool} />
+          <div className="phone-inspector-rail min-h-0 flex-1 overflow-y-auto custom-scrollbar px-[15px] pt-2 pb-1">
+            <div className="flex min-h-full flex-col justify-end">
+              <ToolContent group={group} tool={tool} renderPanel={renderPanel} />
             </div>
-          )}
+          </div>
         </AdjustmentSliderResetProvider>
       )}
       {isCollapsed && <div className="shrink-0 border-t border-surface">{bottomBar}</div>}
-      <div className="shrink-0 px-1 pt-1 pb-1.5">
+
+      {/* ── FIXED bottom zone (shrink-0, never scrolls, never moves) ── */}
+      <div className="shrink-0 px-[15px] pt-1.5 pb-1">
+        {!isCollapsed && group.tools.length > 1 && (
+          <ToolRail group={group} activeToolId={tool.id} onSelect={selectTool} />
+        )}
+      </div>
+      {/* Separator sits between the tool rail and the group bar — the group
+          bar reads as the fixed bottom navigation (PetalClip benchmark A). */}
+      <div className="shrink-0 border-t border-surface px-1 pb-1.5">
         <PhoneInspectorGroupBar activeGroup={group.id} onTapGroup={onTapGroup} />
       </div>
+
+      {/* Bottom sheets (z-50 overlay, above the fixed zone) */}
       <AnimatePresence>
         {phoneSheet === 'hsl' && <PhoneHslSheet key="hsl" onClose={closeSheet} />}
         {phoneSheet === 'grading' && <PhoneGradingSheet key="grading" onClose={closeSheet} />}

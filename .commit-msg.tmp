@@ -1,0 +1,22 @@
+feat(phone): PetalClip benchmark — fixed bottom bar, chip values, auto-first, icons
+
+PetalClip benchmark docs/PETALCLIP_EDITOR_UI_BENCHMARK.md section 7 items,
+verified in three on-device visual review rounds (Mate 80):
+
+- Fixed bottom bar (user request): tool rail + group bar in a shrink-0
+  fixed zone with border-t between them and scrollable content; group bar
+  Y=2478 before/after canvas drag (verified pixel-stable)
+- Fixed panel height: 38% of viewport (replaces dynamic image-ratio calc)
+- A1 chip value display: selected chip shows current param value (e.g.
+  "Exposure -0.76") in 10px tabular-nums
+- A2 per-parameter icons: every slider tool has a semantic lucide icon
+  (Sun, Contrast, Moon, Thermometer, etc.) at 14px strokeWidth 1.5
+- A3 auto-adjust as first chip: WandSparkles accent icon + trailing
+  divider, one-tap trigger
+- Group bar min-w 56->48px: 6 groups fully visible, 7th as scroll hint
+- Content bottom-anchored (justify-end): gap between segment control and
+  tool rail went from 41dp to 12dp (pixel-verified)
+- i18n: rename label uses editor.ai.actions.rename (avoids pre-existing
+  plural-form locale gaps)
+
+Gates: typecheck 0, eslint phone zero, vite build, isolation OK (193 files).

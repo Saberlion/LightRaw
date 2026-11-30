@@ -409,6 +409,8 @@
       "removeFromAlbum_other": "Ta bort {{count}} bilder från album",
       "renameImage_one": "Byt namn på bild",
       "renameImage_other": "Byt namn på {{count}} bilder",
+      "renameImage_other_one": "",
+      "renameImage_other_other": "",
       "resetAdjustments_one": "Återställ justeringar",
       "resetAdjustments_other": "Återställ justeringar för {{count}} bilder",
       "showExplorer": "Visa i filhanteraren",

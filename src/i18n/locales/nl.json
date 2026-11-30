@@ -407,6 +407,8 @@
       "removeFromAlbum_other": "{{count}} afbeeldingen uit album verwijderen",
       "renameImage_one": "Afbeelding hernoemen",
       "renameImage_other": "{{count}} afbeeldingen hernoemen",
+      "renameImage_other_one": "",
+      "renameImage_other_other": "",
       "resetAdjustments_one": "Aanpassingen herstellen",
       "resetAdjustments_other": "Aanpassingen herstellen op {{count}} afbeeldingen",
       "showExplorer": "Weergeven in Verkenner",

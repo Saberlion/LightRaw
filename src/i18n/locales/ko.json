@@ -407,6 +407,7 @@
       "removeFromAlbum_other": "앨범에서 이미지 {{count}}개 제거",
       "renameImage_one": "이미지 이름 변경",
       "renameImage_other": "이미지 {{count}}개 이름 변경",
+      "renameImage_other_other": "",
       "resetAdjustments_one": "조정값 초기화",
       "resetAdjustments_other": "이미지 {{count}}개의 조정값 초기화",
       "showExplorer": "파일 탐색기에서 표시",
