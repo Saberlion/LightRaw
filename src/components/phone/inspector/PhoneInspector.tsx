@@ -13,6 +13,7 @@ import PhoneHslSheet from '../panels/PhoneHslSheet';
 import PhoneGradingSheet from '../panels/PhoneGradingSheet';
 import PhoneInfoSheet from '../panels/PhoneInfoSheet';
 import PhoneMasks from '../panels/PhoneMasks';
+import PhoneExportSheet from '../panels/PhoneExportSheet';
 import { Panel, PhoneToolGroup } from '../../../types/ui';
 import { useUIStore } from '../../../store/useUIStore';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
@@ -467,6 +468,7 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
         {phoneSheet === 'hsl' && <PhoneHslSheet key="hsl" onClose={closeSheet} />}
         {phoneSheet === 'grading' && <PhoneGradingSheet key="grading" onClose={closeSheet} />}
         {phoneSheet === 'photoInfo' && <PhoneInfoSheet key="photoInfo" onClose={closeSheet} />}
+        {phoneSheet === 'export' && <PhoneExportSheet key="export" onClose={closeSheet} />}
       </AnimatePresence>
     </div>
   );

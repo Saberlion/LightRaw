@@ -44,6 +44,7 @@ import TetheringPanel from './components/panel/right/TetheringPanel';
 import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
 import PhoneTabShell from './components/phone/PhoneTabShell';
+import PhoneExportSheet from './components/phone/panels/PhoneExportSheet';
 
 import { ContextMenuProvider } from './context/ContextMenuContext';
 import { useSettingsStore } from './store/useSettingsStore';
@@ -183,6 +184,7 @@ function App() {
     activeLayoutDragItem,
     isSettingsOpen,
     isLibraryExportPanelVisible,
+    phoneSheet,
     setUI,
     setPanel,
     setLayoutDragItem,
@@ -203,6 +205,7 @@ function App() {
       activeLayoutDragItem: state.activeLayoutDragItem,
       isSettingsOpen: state.isSettingsOpen,
       isLibraryExportPanelVisible: state.isLibraryExportPanelVisible,
+      phoneSheet: state.phoneSheet,
       setUI: state.setUI,
       setPanel: state.setPanel,
       setLayoutDragItem: state.setLayoutDragItem,
@@ -1184,7 +1187,7 @@ function App() {
                       onNewAlbum={() => setUI({ isCreateAlbumModalOpen: true })}
                       onBatchDelete={handleDeleteSelected}
                       onBatchExport={() =>
-                        setUI((state) => ({ isLibraryExportPanelVisible: !state.isLibraryExportPanelVisible }))
+                        setUI({ phoneSheet: 'export' })
                       }
                       onBatchCopy={handleCopyAdjustments}
                       onBatchPaste={() => handlePasteAdjustments()}
@@ -1240,38 +1243,9 @@ function App() {
                         hideBottomBar
                       />
                     </PhoneTabShell>
-                      {isLibraryExportPanelVisible && (
-                        /* BUG-2026-11-28-22: the phone batch bar's export button
-                            used to toggle isLibraryExportPanelVisible, but nothing
-                            read the flag on compact - the ExportPanel only mounts in
-                            the desktop left dock, so the tap was a silent no-op.
-                            Render it as a full-screen overlay over the phone shell. */
-                        <div className="fixed inset-0 z-50 bg-bg-primary flex flex-col">
-                          <div className="flex items-center gap-3 px-4 h-14 shrink-0 border-b border-border-color">
-                            <button
-                              onClick={() => setUI({ isLibraryExportPanelVisible: false })}
-                              aria-label={i18n.t('library.tooltips.goHome')}
-                              className="p-2 -ml-2 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-primary transition-colors"
-                            >
-                              <ArrowLeft size={18} />
-                            </button>
-                            <Text variant={TextVariants.heading}>{i18n.t('ui.bottomBar.tooltips.export')}</Text>
-                          </div>
-                          <div className="flex-1 overflow-y-auto custom-scrollbar px-4 pb-24">
-                            <ExportPanel
-                              exportState={exportState}
-                              multiSelectedPaths={multiSelectedPaths}
-                              selectedImage={selectedImage}
-                              setExportState={setExportState}
-                              appSettings={appSettings}
-                              onSettingsChange={handleSettingsChange}
-                              rootPaths={rootPaths}
-                              isVisible={true}
-                              onClose={() => setUI({ isLibraryExportPanelVisible: false })}
-                            />
-                          </div>
-                        </div>
-                      )}
+                     {phoneSheet === 'export' && multiSelectedPaths.length > 0 && (
+                       <PhoneExportSheet key="batch-export" isBatch onClose={() => setUI({ phoneSheet: null })} />
+                     )}
                     </>
                   ) : (
                     <LibraryView

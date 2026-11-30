@@ -64,7 +64,7 @@ export interface PhoneSheetTool {
   id: string;
   labelKey: ParseKeys;
   /** Bottom sheet opened when the tool is selected (P2 §4). */
-  sheet: 'hsl' | 'grading' | 'photoInfo';
+  sheet: 'hsl' | 'grading' | 'photoInfo' | 'export';
 }
 
 export interface PhoneMasksTool {
@@ -327,7 +327,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'export',
     labelKey: 'editor.switcher.tooltips.export',
     icon: FileInput,
-    tools: [{ kind: 'panel', id: 'export', labelKey: 'editor.switcher.tooltips.export', panel: Panel.Export }],
+    tools: [{ kind: 'sheet', id: 'export', labelKey: 'editor.switcher.tooltips.export', sheet: 'export' }],
   },
 ];
 

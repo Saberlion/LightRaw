@@ -58,7 +58,7 @@ export interface PhoneInspectorState {
 
 // Bottom sheets opened from the phone editor (P2 §4). One at a time; the
 // back-gesture chain (useAndroidBackHandler) closes it before anything else.
-export type PhoneSheet = 'hsl' | 'grading' | 'photoInfo' | null;
+export type PhoneSheet = 'hsl' | 'grading' | 'photoInfo' | 'export' | null;
 
 export enum Panel {
   Adjustments = 'adjustments',
