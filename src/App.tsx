@@ -1191,7 +1191,9 @@ function App() {
                       }
                       onBatchCopy={handleCopyAdjustments}
                       onBatchPaste={() => handlePasteAdjustments()}
-                      onClearSelection={handleClearSelection}
+                      onBatchRate={handleRate}
+                      onBatchSetFlag={(flag, paths) => handleSetFlag(flag as 'pick' | 'reject', paths)}
+                      onBatchRenameFiles={handleRenameFiles}                      onClearSelection={handleClearSelection}
                       tetheringSupported={tetheringSupported}
                       renderTethering={() => (
                         <div className="w-full h-full flex flex-col p-4">

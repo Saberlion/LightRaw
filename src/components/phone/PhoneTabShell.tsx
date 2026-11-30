@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
@@ -13,6 +13,10 @@ import {
   ClipboardPaste,
   FileInput,
   X,
+  Star,
+  MoreHorizontal,
+  PenLine,
+  Heart,
 } from 'lucide-react';
 
 import { useUIStore } from '../../store/useUIStore';
@@ -82,6 +86,27 @@ interface PhoneAlbumsTabProps {
 function PhoneAlbumsTab({ onSelectAlbum, onNewAlbum }: PhoneAlbumsTabProps) {
   const { t } = useTranslation();
   const albumTree = useLibraryStore((s) => s.albumTree);
+  const imageList = useLibraryStore((s) => s.imageList);
+  const imageRatings = useLibraryStore((s) => s.imageRatings);
+
+  // Smart collection counts (P2 §9 S7): rating stars — filter views, not new
+  // storage.
+  const ratingCounts = useMemo(() => {
+    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    imageList.forEach((img) => {
+      const rating = imageRatings[img.path] || 0;
+      if (rating >= 1 && rating <= 5) counts[rating]++;
+    });
+    return counts;
+  }, [imageList, imageRatings]);
+
+  const smartCollections = [
+    { id: 5, label: '★★★★★', count: ratingCounts[5] },
+    { id: 4, label: '★★★★', count: ratingCounts[4] },
+    { id: 3, label: '★★★', count: ratingCounts[3] },
+    { id: 2, label: '★★', count: ratingCounts[2] },
+    { id: 1, label: '★', count: ratingCounts[1] },
+  ];
 
   const renderItem = useCallback(
     (item: AlbumItem, depth: number): React.ReactNode =>
@@ -128,6 +153,25 @@ function PhoneAlbumsTab({ onSelectAlbum, onNewAlbum }: PhoneAlbumsTabProps) {
           <Plus size={22} />
         </button>
       </div>
+
+      {/* Smart collections (P2 §9 S7): rating cards above the album tree */}
+      <div className="flex flex-col gap-1">
+        <div className="text-text-secondary text-xs font-semibold uppercase tracking-wide px-1 pt-1">
+          {t('contextMenus.editor.rating')}
+        </div>
+        <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+          {smartCollections.map((sc) => (
+            <button
+              key={sc.id}
+              className="flex h-12 min-w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-surface px-2 transition-colors active:bg-card-active select-none"
+            >
+              <span className="text-sm leading-none">{sc.label}</span>
+              <span className="text-[11px] text-text-secondary leading-none">{sc.count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {albumTree.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-4 pb-16">
           <FolderHeart size={40} className="text-text-secondary opacity-40" />
@@ -165,6 +209,10 @@ interface PhoneTabShellProps {
   onBatchExport(): void;
   onBatchCopy(): void;
   onBatchPaste(): void;
+  /** Batch "more" menu actions (P2 §9 S7). */
+  onBatchRate(rating: number, paths: Array<string>): void;
+  onBatchSetFlag(flag: string, paths: Array<string>): void;
+  onBatchRenameFiles(paths: Array<string>): void;
   /** Exits the selection (same chain as the library header cancel button). */
   onClearSelection(): void;
 }
@@ -195,6 +243,9 @@ export default function PhoneTabShell({
   onBatchExport,
   onBatchCopy,
   onBatchPaste,
+  onBatchRate,
+  onBatchSetFlag,
+  onBatchRenameFiles,
   onClearSelection,
 }: PhoneTabShellProps) {
   const { t } = useTranslation();
@@ -206,6 +257,7 @@ export default function PhoneTabShell({
   const hasCopiedAdjustments = useEditorStore((s) => s.copiedAdjustments !== null);
 
   const setTab = (tab: PhoneTab) => setUI({ phoneTab: tab });
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   // Tethering tab (docs/OHOS_USB_TETHERING_PLAN.md §4.4): fifth tab, only when
   // the backend ships the feature; falls out cleanly on non-tethering builds.
@@ -279,6 +331,52 @@ export default function PhoneTabShell({
               disabled={!hasCopiedAdjustments}
             />
             <PhoneBatchButton Icon={FileInput} label={t('ui.bottomBar.tooltips.export')} onClick={onBatchExport} />
+            <PhoneBatchButton
+              Icon={MoreHorizontal}
+              label={t('library.header.selectItems') === 'Select Items' ? 'More' : '更多'}
+              onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+            />
+            {moreMenuOpen && (
+              <div className="absolute bottom-14 right-2 z-50 flex flex-col gap-1 rounded-2xl bg-bg-primary p-2 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
+                <div className="flex items-center gap-1 px-2 pb-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
+                      onClick={() => {
+                        onBatchRate(star, multiSelectedPaths);
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      <Star size={16} />
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                  onClick={() => {
+                    onBatchSetFlag('pick', multiSelectedPaths);
+                    setMoreMenuOpen(false);
+                  }}
+                >
+                  <Heart size={16} className="text-accent" />
+                  {t('contextMenus.editor.flagPick')}
+                </button>
+                <button
+                  type="button"
+                  className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                  onClick={() => {
+                    onBatchRenameFiles(multiSelectedPaths);
+                    setMoreMenuOpen(false);
+                  }}
+                >
+                  <PenLine size={16} className="text-text-secondary" />
+                  {t('contextMenus.thumbnail.renameImage_other', { count: multiSelectedPaths.length })}
+                </button>
+              </div>
+            )}
           </>
         ) : (
           tabs.map(({ id, label, Icon }) => (
