@@ -550,7 +550,10 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
            scroller, so only its child reports the natural content height. ── */}
       {!isCollapsed && (
         <AdjustmentSliderResetProvider>
-          <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto px-[15px] pt-2 pb-1">
+          <div
+            ref={scrollerRef}
+            className="phone-inspector-scroll min-h-0 flex-1 overflow-y-auto pl-[15px] pr-[11px] pt-2 pb-1"
+          >
             <div className="flex min-h-full flex-col justify-end">
               <div ref={contentRef}>
                 <ToolContent group={group} tool={tool} renderPanel={renderPanel} />

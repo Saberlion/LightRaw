@@ -4,7 +4,13 @@ import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import { invoke } from '@tauri-apps/api/core';
 
-import { getFitRenderSize, ImageDimensions, RenderSize, useImageRenderSize } from '../../hooks/useImageRenderSize';
+import {
+  CanvasVerticalAlign,
+  getFitRenderSize,
+  ImageDimensions,
+  RenderSize,
+  useImageRenderSize,
+} from '../../hooks/useImageRenderSize';
 import {
   Adjustments,
   AiPatch,
@@ -178,9 +184,20 @@ interface EditorProps {
   onContextMenu(event: any): void;
   onImageSelect?(path: string, event?: any): void;
   transformWrapperRef: any;
+  /** Vertical anchoring of the fitted preview inside the canvas viewport.
+   * Defaults to 'center' (desktop). Tall/narrow viewports pass 'top' so the
+   * preview sits next to the toolbar while the viewport keeps its full height
+   * for pinch-zoom and pan. */
+  canvasVerticalAlign?: CanvasVerticalAlign;
 }
 
-export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, transformWrapperRef }: EditorProps) {
+export default function Editor({
+  onBackToLibrary,
+  onContextMenu,
+  onImageSelect,
+  transformWrapperRef,
+  canvasVerticalAlign = 'center',
+}: EditorProps) {
   const appSettings = useSettingsStore((s) => s.appSettings);
   const osPlatform = useSettingsStore((s) => s.osPlatform);
   const isFullScreen = useUIStore((s) => s.isFullScreen);
@@ -491,7 +508,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     );
   }, [selectedImage, adjustments.crop, adjustments.orientationSteps]);
 
-  const imageRenderSize = useImageRenderSize(imageContainerRef, croppedDimensions);
+  const imageRenderSize = useImageRenderSize(imageContainerRef, croppedDimensions, canvasVerticalAlign);
   const imageRenderSizeRef = useRef(imageRenderSize);
   imageRenderSizeRef.current = imageRenderSize;
 
@@ -808,7 +825,13 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     const { width: W, height: H } = getOrientedDimensions(selectedImage.width, selectedImage.height, orientationSteps);
     const crop =
       adjustments.crop?.width && adjustments.crop.height ? adjustments.crop : { x: 0, y: 0, width: W, height: H };
-    const layout = getFitRenderSize(container.clientWidth, container.clientHeight, crop.width, crop.height);
+    const layout = getFitRenderSize(
+      container.clientWidth,
+      container.clientHeight,
+      crop.width,
+      crop.height,
+      canvasVerticalAlign,
+    );
     const centerX = container.clientWidth / 2;
     const centerY = container.clientHeight / 2;
 
@@ -842,7 +865,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       scale,
     );
     applyTransform(bounded.x, bounded.y, bounded.scale);
-  }, [isCropping, selectedImage, adjustments, applyTransform, clampToBounds]);
+  }, [isCropping, selectedImage, adjustments, applyTransform, clampToBounds, canvasVerticalAlign]);
 
   useImperativeHandle(
     transformWrapperRef,

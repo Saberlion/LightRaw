@@ -85,7 +85,7 @@ export default function PhoneScopes() {
         <ChartArea size={18} />
       </button>
       {isWaveformVisible && (
-        <div className="absolute left-2 top-16 z-20 flex w-[72%] flex-col gap-1 rounded-2xl bg-bg-primary/85 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)] backdrop-blur">
+        <div className="absolute left-2 top-16 z-30 flex w-[72%] flex-col gap-1 rounded-2xl bg-bg-primary/95 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)] backdrop-blur">
           <div className="flex items-center justify-between gap-1 pl-1">
             <span className="min-w-0 truncate text-xs font-semibold text-text-primary">
               {t(activeModeLabelKey ?? 'editor.adjustments.tooltips.toggleAnalytics')}

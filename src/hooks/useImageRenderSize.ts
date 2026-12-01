@@ -25,11 +25,14 @@ const DEFAULT_SIZE: RenderSize = {
   containerHeight: 0,
 };
 
+export type CanvasVerticalAlign = 'center' | 'top';
+
 export const getFitRenderSize = (
   containerWidth: number,
   containerHeight: number,
   imgWidth: number,
   imgHeight: number,
+  verticalAlign: CanvasVerticalAlign = 'center',
 ): RenderSize => {
   const imageAspectRatio = imgWidth / imgHeight;
   const containerAspectRatio = containerWidth / containerHeight;
@@ -44,7 +47,14 @@ export const getFitRenderSize = (
   }
 
   const offsetX = (containerWidth - width) / 2;
-  const offsetY = (containerHeight - height) / 2;
+  // 'top' anchors the fitted image to the container's top edge instead of
+  // centring it. Tall/narrow viewports (phone portrait) leave a large band
+  // under a landscape photo when centred; anchoring top keeps the preview next
+  // to the toolbar while the container stays full height, so pinch-zoom and
+  // pan still have the whole viewport to work with. Everything downstream
+  // (transform bounds, mask/crop overlays, ROI) reads offsetY, so this single
+  // value keeps the whole pipeline consistent.
+  const offsetY = verticalAlign === 'top' ? 0 : (containerHeight - height) / 2;
 
   return { width, height, scale: width / imgWidth, offsetX, offsetY, containerWidth, containerHeight };
 };
@@ -52,6 +62,7 @@ export const getFitRenderSize = (
 export const useImageRenderSize = (
   containerRef: React.RefObject<HTMLElement | null>,
   imageDimensions: ImageDimensions | null,
+  verticalAlign: CanvasVerticalAlign = 'center',
 ) => {
   const [renderSize, setRenderSize] = useState<RenderSize>(DEFAULT_SIZE);
   const imgWidth = imageDimensions?.width;
@@ -66,7 +77,9 @@ export const useImageRenderSize = (
     }
 
     const updateSize = () => {
-      setRenderSize(getFitRenderSize(container.clientWidth, container.clientHeight, imgWidth, imgHeight));
+      setRenderSize(
+        getFitRenderSize(container.clientWidth, container.clientHeight, imgWidth, imgHeight, verticalAlign),
+      );
     };
 
     updateSize();
@@ -78,7 +91,7 @@ export const useImageRenderSize = (
     resizeObserver.observe(container);
 
     return () => resizeObserver.disconnect();
-  }, [containerRef, imgWidth, imgHeight]);
+  }, [containerRef, imgWidth, imgHeight, verticalAlign]);
 
   return renderSize;
 };

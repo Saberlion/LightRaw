@@ -430,7 +430,10 @@ export default function PhoneMasks() {
           {/* Container operations (P2 §5.2 row 1). Delete sits at the far end
              behind a divider: a thumb aiming for "hide" must not land on an
              irreversible delete (undo is the safety net, so no confirm sheet,
-             same as the desktop row). */}
+             same as the desktop row). Labelled with the container name because
+             the row below operates on a single component with the SAME three
+             verbs — two unlabelled identical rows read as a rendering bug. */}
+          <SectionLabel>{container.name}</SectionLabel>
           <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
             <OpChip
               label={t('editor.masks.settings.invertMask')}
@@ -500,9 +503,11 @@ export default function PhoneMasks() {
           )}
 
           {/* Active sub-mask operations (P2 §5.2 row 2). Same destructive-action
-             separation as the container row above. */}
+             separation as the container row above; labelled with the component
+             name so it is distinguishable from the container row. */}
           {activeSubMask && (
             <div className="flex flex-col gap-1">
+              <SectionLabel>{getSubMaskName(activeSubMask)}</SectionLabel>
               <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
                 <OpChip
                   label={t('editor.masks.settings.invertMask')}

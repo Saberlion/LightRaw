@@ -21,7 +21,7 @@ import {
 import PhoneScopes from '../phone/PhoneScopes';
 import PhoneFilmstrip from '../phone/PhoneFilmstrip';
 
-import { getZoomContentSize, useEditorStore } from '../../store/useEditorStore';
+import { useEditorStore } from '../../store/useEditorStore';
 import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
@@ -195,30 +195,6 @@ export default function EditorView({
   }, [viewportSize.height, phoneInspectorGroup, phoneInspectorTool, phonePanelContentHeight]);
   const compactEditorPanelCollapsedHeight = PHONE_PANEL_COLLAPSED_HEIGHT;
 
-  // Dynamic canvas height (compact): size the editor area to chrome +
-  // width-fitted image height so the preview top-aligns instead of
-  // centering mid-screen. Uses the orientation/crop-aware content size
-  // from the editor store, so rotation and crop changes recompute it.
-  // Portrait/tall images clamp to the full viewport height and still fill
-  // it edge to edge (extending behind the floating inspector).
-  const imageContentSize = useEditorStore(useShallow(getZoomContentSize));
-  const compactCanvasHeight = useMemo(() => {
-    // Full-screen preview keeps the natural flex height: there is no toolbar
-    // chrome to reserve, and clamping to the fitted image height would pin a
-    // landscape image to the top of a portrait viewport with dead space below.
-    if (layoutMode !== 'compact' || isFullScreen) return undefined;
-    if (!imageContentSize.width || !imageContentSize.height) return undefined;
-    const { width: viewportW, height: viewportH } = viewportSize;
-    if (!viewportW || !viewportH) return undefined;
-    // Editor root chrome above the image viewport (Editor.tsx): p-2 top
-    // padding (8) + EditorToolbar root h-12 (48) + gap-2 (8) = 64 CSS px.
-    // NOTE: the toolbar container's max-h-25 is a CAP, not its height.
-    const chrome = 64;
-    const editorPaddingW = 16; // Editor root p-2, both sides
-    const fittedH = ((viewportW - editorPaddingW) * imageContentSize.height) / imageContentSize.width;
-    return Math.round(Math.min(viewportH, chrome + fittedH));
-  }, [layoutMode, isFullScreen, imageContentSize.width, imageContentSize.height, viewportSize]);
-
   const handlePhoneGroupTap = (id: typeof phoneInspectorGroup) => {
     if (id === phoneInspectorGroup) {
       setUI((state) => ({
@@ -240,6 +216,12 @@ export default function EditorView({
       onContextMenu={handleEditorContextMenu}
       onImageSelect={handleImageClick}
       transformWrapperRef={transformWrapperRef}
+      // Compact (phone portrait) anchors the fitted preview to the top of a
+      // FULL-height canvas viewport: the preview sits next to the toolbar
+      // instead of centring mid-screen, while pinch-zoom and pan keep the whole
+      // viewport to work with (a height-clamped wrapper would confine zoom to
+      // the unzoomed image box).
+      canvasVerticalAlign={layoutMode === 'compact' ? 'top' : 'center'}
     />
   );
 
@@ -334,17 +316,13 @@ export default function EditorView({
   return (
     <div className={clsx('flex grow h-full min-h-0', 'flex-col')}>
       {/* Canvas fills the FULL viewport in compact — the inspector floats on
-          top of it (PetalClip immersive pattern). The editorNode wrapper gets
-          a JS-computed height (chrome + fitted image height) so the image
-          top-aligns; the floating panel/scopes/filmstrip stay anchored to
-          this full-height parent. */}
+          top of it (PetalClip immersive pattern). The Editor keeps the whole
+          viewport as its zoom/pan surface and anchors the fitted preview to
+          the top itself (canvasVerticalAlign), so no height-clamped wrapper is
+          needed here — clamping would confine pinch-zoom to the unzoomed
+          image box. */}
       <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0')}>
-        <div
-          className={clsx('flex flex-col min-w-0 min-h-0', !compactCanvasHeight && 'flex-1')}
-          style={compactCanvasHeight ? { height: compactCanvasHeight, flexShrink: 0 } : undefined}
-        >
-          {editorNode}
-        </div>
+        {editorNode}
         {layoutMode === 'compact' && (
           <>
             <PhoneScopes />

@@ -79,7 +79,11 @@ const PhoneBatchButton = ({
 }: PhoneBatchButtonProps) => (
   <button
     className={clsx(
-      'flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-1 rounded-full transition-colors duration-150 select-none',
+      // Natural width + `shrink-0`: the labels are 4-char CJK strings, and
+      // splitting the pill equally (flex-1) left each button ~51px wide, which
+      // truncated "复制设置"/"粘贴设置" to "复制…"/"粘贴…". The row scrolls
+      // instead when the actions do not fit.
+      'shrink-0 h-14 px-3 flex flex-col items-center justify-center gap-1 rounded-full transition-colors duration-150 select-none',
       disabled
         ? 'text-text-secondary opacity-40 cursor-not-allowed'
         : destructive
@@ -361,22 +365,27 @@ export default function PhoneTabShell({
                 {multiSelectedPaths.length} / {totalImages}
               </span>
             </div>
-            <PhoneBatchButton Icon={Trash2} label={t('settings.data.delete')} onClick={onBatchDelete} destructive />
-            <PhoneBatchButton Icon={Copy} label={t('ui.bottomBar.tooltips.copySettings')} onClick={onBatchCopy} />
-            <PhoneBatchButton
-              Icon={ClipboardPaste}
-              label={t('ui.bottomBar.tooltips.pasteSettings')}
-              onClick={onBatchPaste}
-              disabled={!hasCopiedAdjustments}
-            />
-            <PhoneBatchButton Icon={FileInput} label={t('ui.bottomBar.tooltips.export')} onClick={onBatchExport} />
-            <PhoneBatchButton
-              Icon={MoreHorizontal}
-              label={t('phone.batch.more')}
-              onClick={() => setMoreMenuOpen(!moreMenuOpen)}
-              ariaHaspopup="menu"
-              ariaExpanded={moreMenuOpen}
-            />
+            {/* Action row scrolls as a unit: with natural-width buttons the
+                five actions no longer fit by squeezing (which truncated the
+                labels), so overflow becomes a horizontal scroll instead. */}
+            <div className="phone-inspector-rail flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto">
+              <PhoneBatchButton Icon={Trash2} label={t('settings.data.delete')} onClick={onBatchDelete} destructive />
+              <PhoneBatchButton Icon={Copy} label={t('ui.bottomBar.tooltips.copySettings')} onClick={onBatchCopy} />
+              <PhoneBatchButton
+                Icon={ClipboardPaste}
+                label={t('ui.bottomBar.tooltips.pasteSettings')}
+                onClick={onBatchPaste}
+                disabled={!hasCopiedAdjustments}
+              />
+              <PhoneBatchButton Icon={FileInput} label={t('ui.bottomBar.tooltips.export')} onClick={onBatchExport} />
+              <PhoneBatchButton
+                Icon={MoreHorizontal}
+                label={t('phone.batch.more')}
+                onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+                ariaHaspopup="menu"
+                ariaExpanded={moreMenuOpen}
+              />
+            </div>
             {moreMenuOpen && (
               <>
                 {/* Outside-tap catcher: a transparent layer between the bar and

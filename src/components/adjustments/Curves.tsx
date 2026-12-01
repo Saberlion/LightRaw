@@ -512,7 +512,7 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
   // Grid guides were pure white at 10% — invisible on the light-theme canvas
   // (bg-surface-secondary). Mirror them per theme so the 4x4 grid stays
   // readable in both.
-  const gridStroke = isLightTheme ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.1)';
+  const gridStroke = isLightTheme ? 'rgba(0, 0, 0, 0.16)' : 'rgba(255, 255, 255, 0.1)';
   const diagonalStroke = isLightTheme ? 'rgba(0, 0, 0, 0.25)' : 'rgba(255, 255, 255, 0.2)';
   const splitLineStroke = isLightTheme ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.12)';
 

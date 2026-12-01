@@ -115,7 +115,12 @@ export default function BottomSheet({
           if (info.offset.y > CLOSE_OFFSET_PX || info.velocity.y > CLOSE_VELOCITY) onClose();
         }}
       >
-        {draggable && <div className="mx-auto mt-2 mb-1 h-1 w-14 shrink-0 rounded-full bg-surface" aria-hidden />}
+        {draggable && (
+          // bg-surface (241) on the sheet's bg-bg-primary (245) measured Δ4/255 —
+          // the grab affordance was effectively invisible. Use a fraction of the
+          // text colour so it reads on every theme.
+          <div className="mx-auto mt-2 mb-1 h-1 w-14 shrink-0 rounded-full bg-text-secondary/40" aria-hidden />
+        )}
         <div className="flex shrink-0 items-center justify-between px-4 pt-2 pb-1">
           <span className="min-w-0 truncate text-sm font-semibold text-text-primary">{title}</span>
           <button

@@ -2058,8 +2058,12 @@ const ImageCanvas = memo(
         return null;
       }
 
-      const viewportWidth = imageRenderSize.width + 2 * imageRenderSize.offsetX;
-      const viewportHeight = imageRenderSize.height + 2 * imageRenderSize.offsetY;
+      // Use the container size directly. Reconstructing it as
+      // `size + 2 * offset` only holds while the fitted image is CENTRED — with
+      // a top-anchored preview (offsetY 0) it would collapse the viewport to
+      // the image height and mis-layout the crop view.
+      const viewportWidth = imageRenderSize.containerWidth;
+      const viewportHeight = imageRenderSize.containerHeight;
 
       let uncroppedEffectiveWidth = selectedImage.width;
       let uncroppedEffectiveHeight = selectedImage.height;
