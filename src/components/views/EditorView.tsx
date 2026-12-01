@@ -249,14 +249,6 @@ export default function EditorView({
           opacity: isFullScreen ? 0 : 1,
         }}
       >
-        {isCompactSheetOpen && !isFullScreen && (
-          <Resizer
-            direction={Orientation.Horizontal}
-            onMouseDown={createResizeHandler('compact', compactEditorPanelHeight)}
-            onDoubleClick={createResizeResetHandler('compact')}
-            showHandle
-          />
-        )}
         <PhoneInspector
           isCollapsed={isCompactPanelCollapsed}
           onTapGroup={handlePhoneGroupTap}
