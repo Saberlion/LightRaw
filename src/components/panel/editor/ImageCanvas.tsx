@@ -3744,8 +3744,14 @@ const ImageCanvas = memo(
         </div>
 
         <div
-          className="absolute inset-0 w-full h-full flex items-center justify-center transition-opacity duration-200"
+          className="absolute inset-0 w-full h-full flex justify-center transition-opacity duration-200"
           style={{
+            // Match the main preview's vertical anchoring. When the fitted image
+            // is top-anchored (offsetY 0 with letterbox room below), re-centring
+            // the crop view would visibly jump the image down the screen on
+            // entering the crop group. When the image fills the height, offsetY
+            // is 0 too and start/center are identical, so this stays correct.
+            alignItems: imageRenderSize.offsetY === 0 ? 'flex-start' : 'center',
             opacity: isCropViewVisible ? 1 : 0,
             pointerEvents: isCropViewVisible ? 'auto' : 'none',
           }}
