@@ -6,18 +6,12 @@
   display: none;
 }
 
-/* Phone canvas: top-align the image preview (user request). The Editor's
-   internal canvas wrapper (flex-1 .relative .overflow-hidden .touch-none)
-   centers the image in whatever height the container gives it. In the
-   immersive layout the container is the full viewport, which centers the
-   image mid-screen. This rule constrains the wrapper's max-height to the
-   space above the floating inspector panel (via the --phone-panel-overlap
-   CSS variable set from EditorView), so the image centers in a smaller
-   region — pulling it toward the top. The floating inspector still renders
-   at the bottom of the full viewport (absolute bottom-0) and the image
-   still extends behind it at 45% opacity. */
+/* Phone canvas: the preview fills the FULL viewport — the image renders
+   behind the semi-transparent floating inspector at the bottom (user
+   request: canvas visible below the buttons). No max-height constraint;
+   the Editor's Konva Stage centers the image in the entire viewport. */
 .phone-canvas-top .flex-1.relative.overflow-hidden {
-  max-height: calc(100% - var(--phone-panel-overlap, 240px)) !important;
+  max-height: none !important;
 }
 
 /* Group bar right-edge fade (visual review: discoverability defect — 4+
