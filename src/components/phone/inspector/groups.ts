@@ -133,6 +133,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'light',
     labelKey: 'editor.adjustments.sections.basic',
     icon: Sun,
+    panelHeightRatio: 0.26, // slider + tone mapper + Auto chip = compact content
     tools: [
       // Auto-adjust as first chip (PetalClip benchmark §7 A3): always visible,
       // one tap triggers AI auto-adjust. Long-press opens the mode context
@@ -214,6 +215,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'color',
     labelKey: 'editor.adjustments.sections.color',
     icon: Palette,
+    panelHeightRatio: 0.28, // WB chips + slider + tool rail = slightly taller than light
     tools: [
       { kind: 'wb', id: 'wb', labelKey: 'adjustments.color.whiteBalance', icon: Thermometer },
       {
@@ -255,6 +257,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'detail',
     labelKey: 'editor.adjustments.sections.details',
     icon: Aperture,
+    panelHeightRatio: 0.26, // slider + tool rail = same compact as light
     tools: [
       {
         kind: 'slider',
@@ -303,6 +306,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'effect',
     labelKey: 'editor.adjustments.sections.effects',
     icon: Sparkles,
+    panelHeightRatio: 0.26, // slider + tool rail = same compact as light
     tools: [
       {
         kind: 'slider',
