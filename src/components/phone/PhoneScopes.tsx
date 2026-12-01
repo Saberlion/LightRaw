@@ -82,7 +82,7 @@ export default function PhoneScopes() {
         }
         onClick={onToggleWaveform}
       >
-        <ChartArea size={18} />
+        <ChartArea size={20} />
       </button>
       {isWaveformVisible && (
         <div className="absolute left-2 top-16 z-30 flex w-[72%] flex-col gap-1 rounded-2xl bg-bg-primary/95 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)] backdrop-blur">

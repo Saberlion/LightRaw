@@ -639,6 +639,51 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     }
   };
 
+  // Unified restore (2026-12-01 phone UX follow-up): one visible header button
+  // rolls the whole curves tool back — live curves, the point-mode stash AND
+  // the parametric settings — in a single history step. The per-mode context
+  // menu resets stay for channel-scoped rollbacks.
+  const handleResetAllCurves = () => {
+    const defaultPoints = [
+      { x: 0, y: 0 },
+      { x: 255, y: 255 },
+    ];
+    const defaultPointCurves = {
+      [ActiveChannel.Luma]: [...defaultPoints],
+      [ActiveChannel.Red]: [...defaultPoints],
+      [ActiveChannel.Green]: [...defaultPoints],
+      [ActiveChannel.Blue]: [...defaultPoints],
+    };
+    setLocalPoints(defaultPoints);
+    localPointsRef.current = defaultPoints;
+    setLocalParametricSettings(null);
+    localParametricSettingsRef.current = null;
+    setAdjustments((prev: any) => ({
+      ...prev,
+      curves: {
+        [ActiveChannel.Luma]: [...defaultPoints],
+        [ActiveChannel.Red]: [...defaultPoints],
+        [ActiveChannel.Green]: [...defaultPoints],
+        [ActiveChannel.Blue]: [...defaultPoints],
+      },
+      pointCurves: defaultPointCurves,
+      parametricCurve: {
+        luma: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+        red: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+        green: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+        blue: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+      },
+    }));
+  };
+
+  const areCurvesDirty =
+    (Object.keys(CHANNEL_COLORS) as Array<ActiveChannel>).some(
+      (channel) =>
+        !isDefaultCurve(adjustments.curves?.[channel]) ||
+        !isDefaultCurve(adjustments.pointCurves?.[channel]) ||
+        !isDefaultParametricCurve(adjustments.parametricCurve?.[channel]),
+    ) || !isDefaultParametricCurve(parametricCurves[activeChannel]);
+
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -870,6 +915,21 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
             type="button"
           >
             <Settings2 size={16} />
+          </button>
+          {/* Unified restore (2026-12-01): the context-menu resets were the only
+              rollback path and are undiscoverable on touch; this header button
+              rolls the whole tool back in one history step. */}
+          <div className="w-px h-5 bg-border-color mx-0.5" aria-hidden />
+          <button
+            className="w-8 h-8 rounded-md flex items-center justify-center transition-all text-text-secondary hover:text-text-primary disabled:opacity-40 disabled:hover:text-text-secondary"
+            onClick={handleResetAllCurves}
+            disabled={!areCurvesDirty}
+            data-tooltip={t(
+              isParametricMode ? 'adjustments.curves.resetAllParametric' : 'adjustments.curves.resetAllPoint',
+            )}
+            type="button"
+          >
+            <RotateCcw size={16} />
           </button>
         </div>
 

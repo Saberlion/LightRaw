@@ -141,7 +141,7 @@ export function PhoneInspectorGroupBar({ activeGroup, onTapGroup }: PhoneInspect
               tabIndex={isClipped ? -1 : undefined}
               onClick={() => onTapGroup(group.id)}
             >
-              <Icon size={20} className="shrink-0" />
+              <Icon size={16} className="shrink-0" />
               <span className="max-w-full truncate px-0.5 text-[11px] leading-none font-medium">
                 {t(group.labelKey)}
               </span>

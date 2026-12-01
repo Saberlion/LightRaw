@@ -207,10 +207,16 @@ function PhoneAlbumsTab({ onSelectAlbum, onNewAlbum }: PhoneAlbumsTabProps) {
       </div>
 
       {albumTree.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 pb-16">
-          <FolderHeart size={40} className="text-text-secondary opacity-40" />
+        <div className="flex-1 flex flex-col items-center justify-center gap-2 pb-16 text-center">
+          {/* Empty-state composition mirrors PhoneMasks (56px circle + 24px icon +
+              title + CTA): the previous bare 40px icon read oversized against
+              every other phone screen's 20-24px functional band. */}
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-surface">
+            <FolderHeart size={24} className="text-text-secondary" />
+          </div>
+          <div className="text-sm font-semibold text-text-primary">{t('library.folders.sections.albums')}</div>
           <button
-            className="h-12 px-6 rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity"
+            className="mt-2 h-12 px-6 rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity"
             onClick={onNewAlbum}
           >
             {t('contextMenus.albums.newAlbum')}
