@@ -1121,7 +1121,10 @@ export default class EntryAbility extends RustAbility {
         this.handleRevokeFolderGrants(req, requestId, resolveRevokeGrants);
         break;
       default:
-        console.warn(`[RapidRAW] unknown bridge op '${op}'`);
+        // BUG-2026-12-01-06: an op the Rust side parks a oneshot for must never
+        // go unanswered; the Rust request now times out, but log loudly so a
+        // template/protocol drift is visible in hilog instead of a silent hang.
+        console.error(`[RapidRAW] unknown bridge op '${op}' (requestId ${req?.['requestId']}) - Rust side will time out`);
     }
   }
 

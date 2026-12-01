@@ -864,68 +864,79 @@ pub async fn get_or_init_denoise_model(
             .as_deref()
             .is_some_and(|backend| backend == "npu");
         if npu_selected {
-            // Prefer a side-loaded/downloaded .om; otherwise extract the copy
-            // bundled into a release HAP (build-ohos.ps1 -Release).
-            let om_path = match provision_bundled_model(app_handle, DENOISE_OM_FILENAME) {
-                Ok(Some(path)) => path,
-                Ok(None) => models_dir.join(DENOISE_OM_FILENAME),
-                Err(e) => {
-                    log::warn!(
-                        "NPU mode: bundled {} extraction failed ({e}), trying .ms/ORT fallback.",
-                        DENOISE_OM_FILENAME
-                    );
-                    models_dir.join(DENOISE_OM_FILENAME)
-                }
-            };
-            if om_path.exists() {
-                match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
-                    Ok(model) if denoise_om_contract_matches(&model) => {
-                        log::info!("NPU mode: using CANN .om denoise model.");
-                        let denoise_model = Arc::new(DenoiseSession::Cann(Mutex::new(model)));
-                        crate::register_exit_handler();
-                        ai_state_mutex
-                            .lock()
-                            .unwrap()
-                            .get_or_insert_with(AiState::default)
-                            .denoise_model = Some(denoise_model.clone());
-                        return Ok(denoise_model);
-                    }
-                    Ok(_) => {
+            // BUG-2026-12-01-12: on packages without the CANN runtime every
+            // first denoise paid for a dlopen failure plus a doomed .ms
+            // download before falling back to ORT. Probe once and skip.
+            if !crate::ohos_integration::om::cann_runtime_present() {
+                log::info!(
+                    "NPU mode: CANN runtime not loadable in this package, going straight to ORT."
+                );
+            } else {
+                // Prefer a side-loaded/downloaded .om; otherwise extract the copy
+                // bundled into a release HAP (build-ohos.ps1 -Release).
+                let om_path = match provision_bundled_model(app_handle, DENOISE_OM_FILENAME) {
+                    Ok(Some(path)) => path,
+                    Ok(None) => models_dir.join(DENOISE_OM_FILENAME),
+                    Err(e) => {
                         log::warn!(
-                            "NPU mode: {} IO contract mismatch, trying .ms/ORT fallback.",
+                            "NPU mode: bundled {} extraction failed ({e}), trying .ms/ORT fallback.",
                             DENOISE_OM_FILENAME
                         );
+                        models_dir.join(DENOISE_OM_FILENAME)
                     }
-                    Err(e) => {
-                        log::warn!(
-                            "NPU mode: .om denoise init failed ({e}), trying .ms/ORT fallback."
-                        );
+                };
+                if om_path.exists() {
+                    match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                        Ok(model) if denoise_om_contract_matches(&model) => {
+                            log::info!("NPU mode: using CANN .om denoise model.");
+                            let denoise_model = Arc::new(DenoiseSession::Cann(Mutex::new(model)));
+                            crate::register_exit_handler();
+                            ai_state_mutex
+                                .lock()
+                                .unwrap()
+                                .get_or_insert_with(AiState::default)
+                                .denoise_model = Some(denoise_model.clone());
+                            return Ok(denoise_model);
+                        }
+                        Ok(_) => {
+                            log::warn!(
+                                "NPU mode: {} IO contract mismatch, trying .ms/ORT fallback.",
+                                DENOISE_OM_FILENAME
+                            );
+                        }
+                        Err(e) => {
+                            log::warn!(
+                                "NPU mode: .om denoise init failed ({e}), trying .ms/ORT fallback."
+                            );
+                        }
                     }
                 }
-            }
 
-            match try_provision_ms_model(app_handle, &models_dir).await {
-                Ok(Some(ms_path)) => match crate::ohos_integration::ms_lite::MsModel::new(&ms_path)
-                {
-                    Ok(ms_model) => {
-                        log::info!("NPU mode: using MindSpore Lite .ms denoise model.");
-                        let denoise_model = Arc::new(DenoiseSession::Nnrt(Mutex::new(ms_model)));
-                        crate::register_exit_handler();
-                        ai_state_mutex
-                            .lock()
-                            .unwrap()
-                            .get_or_insert_with(AiState::default)
-                            .denoise_model = Some(denoise_model.clone());
-                        return Ok(denoise_model);
+                match try_provision_ms_model(app_handle, &models_dir).await {
+                    Ok(Some(ms_path)) => {
+                        match crate::ohos_integration::ms_lite::MsModel::new(&ms_path) {
+                            Ok(ms_model) => {
+                                log::info!("NPU mode: using MindSpore Lite .ms denoise model.");
+                                let denoise_model =
+                                    Arc::new(DenoiseSession::Nnrt(Mutex::new(ms_model)));
+                                crate::register_exit_handler();
+                                ai_state_mutex
+                                    .lock()
+                                    .unwrap()
+                                    .get_or_insert_with(AiState::default)
+                                    .denoise_model = Some(denoise_model.clone());
+                                return Ok(denoise_model);
+                            }
+                            Err(e) => {
+                                log::warn!(
+                                    "NPU mode: MsModel build failed ({e}), falling back to ORT CPU."
+                                );
+                            }
+                        }
                     }
-                    Err(e) => {
-                        log::warn!(
-                            "NPU mode: MsModel build failed ({e}), falling back to ORT CPU."
-                        );
+                    _ => {
+                        log::warn!("NPU mode: .ms model not available, falling back to ORT CPU.");
                     }
-                },
-                _ => {
-                    log::warn!("NPU mode: .ms model not available, falling back to ORT CPU.");
                 }
             }
         }

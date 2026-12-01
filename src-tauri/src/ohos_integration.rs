@@ -671,6 +671,11 @@ pub fn get_ohos_ai_npu_status(app_handle: tauri::AppHandle) -> Result<OhosAiNpuS
 mod file_bridge {
     use std::collections::HashMap;
     use std::sync::Mutex;
+
+    /// Upper bound for an ArkTS bridge round-trip (BUG-2026-12-01-06). Picker
+    /// dialogs are user-paced; 30s covers slow FUSE walks while still failing
+    /// fast on a dead channel instead of parking the command forever.
+    const BRIDGE_TIMEOUT_SECS: u64 = 30;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use napi_ohos::bindgen_prelude::Result;
@@ -793,9 +798,16 @@ mod file_bridge {
     pub(crate) async fn request(
         payload: serde_json::Value,
     ) -> std::result::Result<serde_json::Value, String> {
-        let (_id, rx) = request_payload(payload)?;
-        let raw = rx
+        let (id, rx) = request_payload(payload)?;
+        // BUG-2026-12-01-06: an ArkTS side that never responds (unknown op,
+        // dead webview, template drift) used to park this oneshot forever and
+        // hang the calling command. Bound the wait and drop the sender.
+        let raw = tokio::time::timeout(std::time::Duration::from_secs(BRIDGE_TIMEOUT_SECS), rx)
             .await
+            .map_err(|_| {
+                remove_sender(id);
+                format!("OHOS bridge did not respond within {BRIDGE_TIMEOUT_SECS}s")
+            })?
             .map_err(|_| "OHOS bridge channel closed without a result".to_string())?;
         parse_result(raw)
     }
@@ -1894,6 +1906,15 @@ pub mod om {
     use anyhow::Result;
 
     const VENDOR_LIB_DIR: &str = "/vendor/lib64/passthrough/indirect";
+
+    /// BUG-2026-12-01-12: one-shot probe for whether the CANN HCL facade can
+    /// be loaded at all (vendor passthrough dir or HAP-injected lib set).
+    /// Lets NPU-selected builds without CANN skip straight to ORT instead of
+    /// paying a dlopen failure + doomed .ms download on every first denoise.
+    pub fn cann_runtime_present() -> bool {
+        static PRESENT: OnceLock<bool> = OnceLock::new();
+        *PRESENT.get_or_init(|| dlopen_lib("libai_fmk_hcl_model_runtime.so").is_ok())
+    }
     const RTLD_NOW: c_int = 0x2;
     const RTLD_LOCAL: c_int = 0x0;
     /// Harness parity: refuse absurd tensor counts.

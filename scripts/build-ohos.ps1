@@ -328,6 +328,17 @@ if (-not $SkipBuild) {
   # builds while the [default] unit dir kept vanishing). -f before the separator
   # aligns the initial pass with the `--`-passthrough; cargo merges duplicate
   # --features flags, so both spellings can coexist.
+  # BUG-2026-12-01-02: stale foreign-ABI artifacts under gen/ohos/entry/libs
+  # (e.g. a 409 MB x86_64 librapidraw_lib.so left by an emulator build) get
+  # packed into every intermediate HAP and only purged afterwards. Drop
+  # non-target ABIs up front so the intermediate package stays single-ABI.
+  $entryLibs = "$repo\src-tauri\gen\ohos\entry\libs"
+  if (Test-Path $entryLibs) {
+    Get-ChildItem -Path $entryLibs -Directory | Where-Object { $_.Name -ne $targetAbi } | ForEach-Object {
+      Write-Host "purging stale foreign ABI dir before build: $($_.FullName)"
+      Remove-Item -Recurse -Force $_.FullName
+    }
+  }
   # Release: hvigorfile.ts (synced from src-tauri/ohos/hvigorfile.template.ts) reads
   # LIGHTRAW_BUILD_MODE and forwards --release to dev-eco-studio-script itself, so the
   # old `-- --release` passthrough is no longer needed - keeping BOTH would duplicate
@@ -502,6 +513,7 @@ try {
     'libselinux.z.so',
     'libpcre2.z.so'
   )
+  $cannInjected = 0
   foreach ($cannLib in $cannLibs) {
     $cannSrc = "$repo\src-tauri\libs\ohos\$targetAbi\$cannLib"
     if (Test-Path $cannSrc) {
@@ -511,7 +523,19 @@ try {
         $zip, $cannSrc, "libs/$targetAbi/$cannLib",
         [IO.Compression.CompressionLevel]::Optimal) | Out-Null
       Write-Host "CANN lib injected into HAP libs/$targetAbi/: $cannLib"
+      $cannInjected++
     }
+  }
+  # BUG-2026-12-01-01: the silent skip meant an NPU device could receive a HAP
+  # with no CANN runtime and zero warning. Always summarize; a release build
+  # (AGC submission / hand-off) must not silently lose the NPU path.
+  if ($cannInjected -lt $cannLibs.Count) {
+    $cannMsg = "CANN injection: $cannInjected/$($cannLibs.Count) libs present under src-tauri\libs\ohos\$targetAbi (missing $($cannLibs.Count - $cannInjected))"
+    if ($Release) { Fail "$cannMsg - release builds require the full CANN set (see docs/HARMONYOS_PORTING.md NPU provisioning)" }
+    Write-Host "!! $cannMsg - NPU path degrades to ORT at runtime" -ForegroundColor Yellow
+  }
+  else {
+    Write-Host "CANN injection: $cannInjected/$($cannLibs.Count) libs OK"
   }
 
   # ---------- 3.6 bundled AI models (release only; debug ships none) ----------

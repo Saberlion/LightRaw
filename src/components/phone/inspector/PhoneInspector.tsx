@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
+import { Focus, Sparkles } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 
 import Slider from '../../ui/Slider';
@@ -20,7 +21,14 @@ import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { triggerDiscreteRender } from '../../../hooks/useImageProcessing';
-import { Adjustments, getActiveTools, toggleToolActive } from '../../../utils/adjustments';
+import {
+  Adjustments,
+  getActiveTools,
+  getAiDenoiseEnablePatch,
+  INITIAL_ADJUSTMENTS,
+  toggleToolActive,
+} from '../../../utils/adjustments';
+import Switch from '../../ui/Switch';
 import {
   getRelativeWhiteBalance,
   getWhiteBalanceMode,
@@ -57,6 +65,66 @@ function formatToolValue(value: number, step: number): string {
 /** Single-parameter big slider (P2 §3.1 band ①②). The shared Slider already
  * carries the whole label/reset/value/touch-drag affordance, so the band is
  * one instance with a semantic gradient track where the axis is bidirectional. */
+/** AI denoise as a first-class phone tool (BUG-2026-12-01-10): toggle + live
+ * progress + amount/detail sliders straight in the rail content, instead of
+ * four taps + a scroll dive into the shared Details section. */
+const DENOISE_SLIDERS: PhoneSliderTool[] = [
+  {
+    kind: 'slider',
+    id: 'aiDenoiseAmount',
+    labelKey: 'adjustments.effects.amount',
+    key: 'aiDenoiseAmount',
+    min: 0,
+    max: 100,
+    step: 1,
+    icon: Sparkles,
+  },
+  {
+    kind: 'slider',
+    id: 'aiDenoiseDetail',
+    labelKey: 'adjustments.details.aiDenoiseDetail',
+    key: 'aiDenoiseDetail',
+    min: 0,
+    max: 100,
+    step: 1,
+    icon: Focus,
+  },
+];
+
+function DenoiseToolContent() {
+  const { t } = useTranslation();
+  const adjustments = useEditorStore((state) => state.adjustments);
+  const aiDenoiseProgress = useEditorStore((state) =>
+    state.selectedImage ? state.aiDenoiseProgress[state.selectedImage.path] : undefined,
+  );
+  const appSettings = useSettingsStore((state) => state.appSettings);
+  const { setAdjustments } = useEditorActions();
+
+  const enabled = !!adjustments.aiDenoiseEnabled;
+
+  const handleToggle = (next: boolean) => {
+    setAdjustments((prev: Partial<Adjustments>) => ({
+      ...prev,
+      ...(next ? getAiDenoiseEnablePatch(appSettings?.aiProvider) : { aiDenoiseEnabled: false }),
+    }));
+    triggerDiscreteRender(600);
+  };
+
+  return (
+    <div className="flex flex-col gap-2 pb-1">
+      <div className="flex items-center justify-between gap-3">
+        <Switch label={t('adjustments.details.aiDenoise')} checked={enabled} onChange={handleToggle} />
+        {aiDenoiseProgress !== undefined && (
+          <span className="shrink-0 text-[11px] tabular-nums text-text-secondary">
+            {Math.round(aiDenoiseProgress * 100)}%
+          </span>
+        )}
+      </div>
+      {enabled && DENOISE_SLIDERS.map((sliderTool) => <ParamSlider key={sliderTool.id} tool={sliderTool} />)}
+    </div>
+  );
+}
+
 function ParamSlider({ tool }: { tool: PhoneSliderTool }) {
   const { t } = useTranslation();
   const adjustments = useEditorStore((state) => state.adjustments);
@@ -330,6 +398,10 @@ function ToolRail({
         const ToolIcon = 'icon' in tool ? tool.icon : undefined;
         const value = tool.kind === 'slider' ? formatToolValue(Number(adjustments[tool.key] ?? 0), tool.step) : '';
         const isAuto = tool.kind === 'auto';
+        // BUG-2026-12-01-08: non-selected chips need a "touched" marker or a
+        // bulk change (auto-adjust) leaves the rail looking untouched.
+        const isTouched =
+          tool.kind === 'slider' && Number(adjustments[tool.key] ?? 0) !== Number(INITIAL_ADJUSTMENTS[tool.key] ?? 0);
 
         return (
           <button
@@ -358,6 +430,10 @@ function ToolRail({
             <span className="whitespace-nowrap">{t(tool.labelKey)}</span>
             {/* A1: current value on the selected chip (PetalClip benchmark §7) */}
             {isActive && value && <span className="ml-0.5 text-[10px] tabular-nums opacity-70">{value}</span>}
+            {/* Touched dot on non-selected chips (BUG-2026-12-01-08) */}
+            {isTouched && !isActive && (
+              <span className="ml-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
+            )}
           </button>
         );
       })}
@@ -428,6 +504,9 @@ function ToolContent({
       </div>
     );
   }
+  if (tool.kind === 'denoise') {
+    return <DenoiseToolContent />;
+  }
   if (tool.kind === 'wb') {
     return <WbToolContent />;
   }
@@ -481,8 +560,22 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
     };
   }, [canvasPanelForTool, setPanel]);
 
+  const { handleAutoAdjustments } = useEditorActions();
+
   const selectTool = useCallback(
     (id: string) => {
+      // One-tap action chip (BUG-2026-12-01-09): auto-adjust fires on the tap
+      // itself and the rail parks on the first slider, so the chip never
+      // strands on an empty action slot; touched-dots + values give feedback.
+      const target = group.tools.find((candidate) => candidate.id === id);
+      if (target?.kind === 'auto') {
+        void handleAutoAdjustments();
+        const fallback = group.tools.find((candidate) => candidate.kind === 'slider');
+        setUI((state) => ({
+          phoneInspector: { ...state.phoneInspector, tool: fallback?.id ?? id },
+        }));
+        return;
+      }
       // Opening a sheet belongs to the tap, not to an effect on `tool`: the
       // defs are module constants, so an effect keyed on the tool object never
       // re-fires for a repeated tap on the same chip (see groups.sheetForTool).
@@ -492,7 +585,7 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
         ...(sheet ? { phoneSheet: sheet } : null),
       }));
     },
-    [phoneInspector.group, setUI],
+    [phoneInspector.group, setUI, group, handleAutoAdjustments],
   );
 
   const closeSheet = useCallback(() => setUI({ phoneSheet: null }), [setUI]);

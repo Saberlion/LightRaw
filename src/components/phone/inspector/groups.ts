@@ -113,8 +113,25 @@ export interface PhoneAutoTool {
   icon: LucideIcon;
 }
 
+/** AI denoise as a first-class tool (BUG-2026-12-01-10): the shared Details
+ * section buried it four taps + a scroll deep; this renders the toggle,
+ * progress and amount/detail sliders directly. */
+export interface PhoneDenoiseTool {
+  kind: 'denoise';
+  id: string;
+  labelKey: ParseKeys;
+  icon: LucideIcon;
+}
+
 export type PhoneTool =
-  PhoneSliderTool | PhoneWbTool | PhoneSectionTool | PhonePanelTool | PhoneSheetTool | PhoneMasksTool | PhoneAutoTool;
+  | PhoneSliderTool
+  | PhoneWbTool
+  | PhoneSectionTool
+  | PhonePanelTool
+  | PhoneSheetTool
+  | PhoneMasksTool
+  | PhoneAutoTool
+  | PhoneDenoiseTool;
 
 export interface PhoneToolGroupDef {
   id: PhoneToolGroup;
@@ -270,6 +287,9 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     icon: Aperture,
     panelHeightRatio: 0.26, // slider + tool rail = same compact as light
     tools: [
+      // AI denoise first-class (BUG-2026-12-01-10): was 4 taps + scroll deep
+      // inside the shared Details section.
+      { kind: 'denoise', id: 'denoise', labelKey: 'adjustments.details.aiDenoise', icon: Sparkles },
       {
         kind: 'slider',
         id: 'clarity',

@@ -233,19 +233,28 @@ fn heal_bloated_exif(meta: &mut ImageMetadata) -> bool {
 fn quarantine_sidecar(sidecar_path: &Path, error: &impl std::fmt::Display) {
     let mut quarantined = sidecar_path.as_os_str().to_os_string();
     quarantined.push(format!(".corrupt-{}", Utc::now().format("%Y%m%d%H%M%S")));
-    match fs::rename(sidecar_path, &quarantined) {
-        Ok(()) => log::error!(
+    // BUG-2026-12-01-11: media-store mounts (/storage/el2/media) do not
+    // implement rename() (os error 38, ENOSYS); fall back to copy + unlink,
+    // the same pattern as the FUSE fallback in ai/models.rs.
+    let moved = match fs::rename(sidecar_path, &quarantined) {
+        Ok(()) => true,
+        Err(_) => fs::copy(sidecar_path, &quarantined)
+            .and_then(|_| fs::remove_file(sidecar_path))
+            .is_ok(),
+    };
+    if moved {
+        log::error!(
             "Unreadable sidecar {} ({}), moved to {}",
             sidecar_path.display(),
             error,
             Path::new(&quarantined).display()
-        ),
-        Err(e) => log::error!(
-            "Unreadable sidecar {} ({}), could not move it aside: {}",
+        );
+    } else {
+        log::error!(
+            "Unreadable sidecar {} ({}), could not move it aside",
             sidecar_path.display(),
-            error,
-            e
-        ),
+            error
+        );
     }
 }
 
