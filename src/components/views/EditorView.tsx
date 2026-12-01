@@ -307,6 +307,11 @@ export default function EditorView({
               imageList={sortedImageList}
               selectedPath={selectedImage?.path}
               rating={imageRatings[selectedImage?.path || ''] || 0}
+              bottomOffset={
+                isFullScreen
+                  ? 12
+                  : Math.round(isCompactSheetOpen ? compactEditorPanelHeight : compactEditorPanelCollapsedHeight) + 12
+              }
               onImageSelect={(path) => handleImageClick(path, {} as React.MouseEvent)}
               onRate={(path, rating) => handleRate(rating, [path])}
               onRequestThumbnails={requestThumbnails}

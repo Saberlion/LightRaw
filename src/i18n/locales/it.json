@@ -1908,6 +1908,9 @@
     "inspector": {
       "moreTools": "Altre regolazioni"
     },
+    "masks": {
+      "emptyHint": "Crea una maschera per applicare le regolazioni a un'area specifica della foto"
+    },
     "sheet": {
       "close": "Chiudi"
     }

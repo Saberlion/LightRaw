@@ -1865,6 +1865,9 @@
     "inspector": {
       "moreTools": "Weitere Anpassungen"
     },
+    "masks": {
+      "emptyHint": "Erstelle eine Maske, um Anpassungen auf einen bestimmten Bereich des Fotos anzuwenden"
+    },
     "sheet": {
       "close": "Schließen"
     }

@@ -1960,6 +1960,9 @@
     "inspector": {
       "moreTools": "Fler justeringar"
     },
+    "masks": {
+      "emptyHint": "Skapa en mask för att använda justeringar på ett specifikt område av fotot"
+    },
     "sheet": {
       "close": "Stäng"
     }

@@ -11,6 +11,10 @@ interface PhoneFilmstripProps {
   imageList: Array<ImageFile>;
   selectedPath?: string;
   rating: number;
+  /** Distance in CSS px from the container's bottom edge. Keeps the trigger
+   * above the floating inspector panel (open or collapsed) instead of
+   * underneath/overlapping it. */
+  bottomOffset: number;
   onImageSelect(path: string): void;
   onRate(path: string, rating: number): void;
   onRequestThumbnails(paths: Array<string>): void;
@@ -21,6 +25,7 @@ export default function PhoneFilmstrip({
   imageList,
   selectedPath,
   rating,
+  bottomOffset,
   onImageSelect,
   onRate,
   onRequestThumbnails,
@@ -52,7 +57,8 @@ export default function PhoneFilmstrip({
       <button
         type="button"
         aria-label={t('editor.switcher.tooltips.filmstrip')}
-        className="absolute right-3 bottom-20 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-surface/80 text-text-primary backdrop-blur transition-colors active:bg-surface select-none"
+        className="absolute right-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-surface/80 text-text-primary backdrop-blur transition-colors active:bg-surface select-none"
+        style={{ bottom: bottomOffset }}
         onClick={() => setUI({ phoneFilmstripOpen: true })}
       >
         <Images size={18} />
@@ -74,10 +80,7 @@ export default function PhoneFilmstrip({
                   className="flex h-11 w-11 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
                   onClick={() => selectedPath && onRate(selectedPath, star)}
                 >
-                  <Star
-                    size={18}
-                    className={rating >= star ? 'fill-accent text-accent' : undefined}
-                  />
+                  <Star size={18} className={rating >= star ? 'fill-accent text-accent' : undefined} />
                 </button>
               ))}
             </div>

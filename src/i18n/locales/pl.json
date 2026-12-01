@@ -1951,6 +1951,9 @@
     "inspector": {
       "moreTools": "Więcej ustawień"
     },
+    "masks": {
+      "emptyHint": "Utwórz maskę, aby zastosować regulacje na wybranym obszarze zdjęcia"
+    },
     "sheet": {
       "close": "Zamknij"
     }

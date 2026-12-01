@@ -1857,6 +1857,9 @@
     "inspector": {
       "moreTools": "더 많은 조정"
     },
+    "masks": {
+      "emptyHint": "마스크를 만들어 사진의 특정 영역에 조정을 적용하세요"
+    },
     "sheet": {
       "close": "닫기"
     }

@@ -1865,6 +1865,9 @@
     "inspector": {
       "moreTools": "Meer aanpassingen"
     },
+    "masks": {
+      "emptyHint": "Maak een masker om aanpassingen op een specifiek gebied van de foto toe te passen"
+    },
     "sheet": {
       "close": "Sluiten"
     }

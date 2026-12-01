@@ -12,13 +12,14 @@ import {
   getDefaultCurves,
   areSectionPropsEqual,
 } from '../../utils/adjustments';
-import { Theme } from '../../types/settings';
+import { isLightThemeId } from '../../utils/themes';
 import { OPTION_SEPARATOR } from '../../types/ui';
 import { useContextMenu } from '../../context/ContextMenuContext';
 import Text from '../ui/Text';
 import Slider from '../ui/Slider';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { useEditorStore } from '../../store/useEditorStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../../utils/fineAdjustment';
 
 let curveClipboard: Array<Coord> | null = null;
@@ -502,8 +503,18 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
     };
   }, [draggingPointIndex, draggingSplitKey, isParametricMode]);
 
-  const isLightTheme = theme === Theme.Light || theme === Theme.Arctic;
+  // Theme-aware styling: `theme` may be the RAW settings value ('system' by
+  // default) — resolve it with the store's OS color scheme so light users get
+  // dark grid strokes / 0.6 histogram opacity (previously misread as dark).
+  const isSystemDark = useSettingsStore((state) => state.isSystemDark);
+  const isLightTheme = isLightThemeId(theme, isSystemDark);
   const histogramOpacity = isLightTheme ? 0.6 : 0.15;
+  // Grid guides were pure white at 10% — invisible on the light-theme canvas
+  // (bg-surface-secondary). Mirror them per theme so the 4x4 grid stays
+  // readable in both.
+  const gridStroke = isLightTheme ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.1)';
+  const diagonalStroke = isLightTheme ? 'rgba(0, 0, 0, 0.25)' : 'rgba(255, 255, 255, 0.2)';
+  const splitLineStroke = isLightTheme ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.12)';
 
   const inactiveChannels = (Object.keys(CHANNEL_COLORS) as Array<ActiveChannel>).filter(
     (channel) => channel !== activeChannel,
@@ -909,24 +920,16 @@ function CurveGraph({ adjustments, setAdjustments, theme, onDragStateChange }: C
                   ? 'M 0,63.75 H 255 M 0,127.5 H 255 M 0,191.25 H 255'
                   : 'M 63.75,0 V 255 M 127.5,0 V 255 M 191.25,0 V 255 M 0,63.75 H 255 M 0,127.5 H 255 M 0,191.25 H 255'
               }
-              stroke="rgba(255,255,255,0.1)"
+              stroke={gridStroke}
               strokeWidth="0.5"
             />
             <HistogramFill channel={activeChannel} opacity={histogramOpacity} />
-            <line
-              x1="0"
-              y1="255"
-              x2="255"
-              y2="0"
-              stroke="rgba(255,255,255,0.2)"
-              strokeWidth="1"
-              strokeDasharray="2 2"
-            />
+            <line x1="0" y1="255" x2="255" y2="0" stroke={diagonalStroke} strokeWidth="1" strokeDasharray="2 2" />
 
             {isParametricMode &&
               splitPositions.map(({ key, value }) => {
                 const x = (value / 100) * 255;
-                return <line key={key} x1={x} y1="0" x2={x} y2="255" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />;
+                return <line key={key} x1={x} y1="0" x2={x} y2="255" stroke={splitLineStroke} strokeWidth="1" />;
               })}
 
             {inactiveChannels

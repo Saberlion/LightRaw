@@ -16,6 +16,7 @@ export const THEMES: Array<ThemeProps> = [
       '--app-bg-primary': 'rgb(24, 24, 24)',
       '--app-bg-secondary': 'rgb(35, 35, 35)',
       '--app-surface': 'rgb(28, 28, 28)',
+      '--app-surface-secondary': 'rgb(43, 43, 43)',
       '--app-card-active': 'rgb(43, 43, 43)',
       '--app-button-text': 'rgb(0, 0, 0)',
       '--app-text-primary': 'rgb(232, 234, 237)',
@@ -33,6 +34,7 @@ export const THEMES: Array<ThemeProps> = [
       '--app-bg-primary': 'rgb(245, 245, 245)',
       '--app-bg-secondary': 'rgb(255, 255, 255)',
       '--app-surface': 'rgb(241, 241, 241)',
+      '--app-surface-secondary': 'rgb(232, 232, 232)',
       '--app-card-active': 'rgb(250, 250, 250)',
       '--app-button-text': 'rgb(255, 255, 255)',
       '--app-text-primary': 'rgb(20, 20, 20)',
@@ -50,6 +52,7 @@ export const THEMES: Array<ThemeProps> = [
       '--app-bg-primary': 'rgb(112, 112, 112)',
       '--app-bg-secondary': 'rgb(118, 118, 118)',
       '--app-surface': 'rgb(108, 108, 108)',
+      '--app-surface-secondary': 'rgb(125, 125, 125)',
       '--app-card-active': 'rgb(133, 133, 133)',
       '--app-button-text': 'rgb(45, 45, 45)',
       '--app-text-primary': 'rgb(240, 240, 240)',
@@ -67,3 +70,14 @@ export const DEFAULT_THEME_ID = Theme.System;
 // the OS color scheme (OHOS bridge event or prefers-color-scheme elsewhere).
 export const resolveThemeId = (themeId: string, isSystemDark: boolean | null): Theme =>
   themeId === Theme.System ? (isSystemDark ? Theme.Dark : Theme.Light) : (themeId as Theme);
+
+// Canonical light-appearance check for components that receive the RAW
+// settings theme (which may be 'system'). Snow/Arctic resolve to the light
+// palette at apply time; mirrors App.tsx's isLightTheme. Consumers used to
+// hand-roll `theme === Theme.Light` checks that silently misclassified the
+// DEFAULT 'system' theme as dark (white-on-light grid strokes, faint
+// histogram, wrong waveform filter).
+const LIGHT_THEME_IDS: ReadonlyArray<string> = [Theme.Light, Theme.Snow, Theme.Arctic];
+
+export const isLightThemeId = (themeId: string | undefined | null, isSystemDark: boolean | null): boolean =>
+  !!themeId && LIGHT_THEME_IDS.includes(resolveThemeId(themeId, isSystemDark));

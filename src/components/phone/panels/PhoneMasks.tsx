@@ -2,24 +2,15 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { v4 as uuidv4 } from 'uuid';
-import { Plus, Trash2, Undo2, Eye, EyeOff } from 'lucide-react';
+import { Plus, Trash2, Undo2, Eye, EyeOff, Layers } from 'lucide-react';
 
 import Slider from '../../ui/Slider';
-import {
-  MASK_AI_TYPES,
-  MASK_BASIC_TYPES,
-  MASK_RANGE_TYPES,
-  MASK_ICON_MAP,
-} from '../../panel/right/Masks';
+import { MASK_AI_TYPES, MASK_BASIC_TYPES, MASK_RANGE_TYPES, MASK_ICON_MAP } from '../../panel/right/Masks';
 import { Mask, SubMask, ToolType } from '../../../types/masks';
 import { createSubMask } from '../../../utils/maskUtils';
 import { ImageDimensions } from '../../../hooks/useImageRenderSize';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
-import {
-  Adjustments,
-  INITIAL_MASK_CONTAINER,
-  MaskContainer,
-} from '../../../utils/adjustments';
+import { Adjustments, INITIAL_MASK_CONTAINER, MaskContainer } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
 import type { BrushSettings } from '../../../types/editor';
 import { useEditorActions } from '../../../hooks/useEditorActions';
@@ -184,7 +175,10 @@ export default function PhoneMasks() {
     setEditor({ activeMaskContainerId: newContainer.id, activeMaskId: subMask.id });
     if (type === Mask.Brush || type === Mask.Flow || type === Mask.MatchBrush) {
       setEditor((state) => ({
-        brushSettings: { ...(state.brushSettings ?? { size: 100, feather: 50, tool: ToolType.Brush }), tool: ToolType.Brush },
+        brushSettings: {
+          ...(state.brushSettings ?? { size: 100, feather: 50, tool: ToolType.Brush }),
+          tool: ToolType.Brush,
+        },
       }));
     }
     startAiGeneration(type, subMask.id, subMask.parameters);
@@ -263,44 +257,65 @@ export default function PhoneMasks() {
 
   return (
     <div className="flex flex-col gap-2 pb-2">
-      {/* Container cards (P2 §5.1): horizontal rail, active = accent border + check. */}
-      <div className="phone-inspector-rail flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
-        {containers.map((m) => {
-          const Icon = MASK_ICON_MAP[m.subMasks[0]?.type ?? Mask.All];
-          const isActive = m.id === activeMaskContainerId;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              aria-current={isActive ? 'true' : undefined}
-              className={clsx(
-                'relative flex h-16 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 transition-colors select-none',
-                isActive ? 'bg-surface ring-2 ring-accent' : 'bg-surface/60 active:bg-surface',
-              )}
-              onClick={() =>
-                setEditor({
-                  activeMaskContainerId: m.id,
-                  activeMaskId: m.subMasks[0]?.id ?? null,
-                })
-              }
-            >
-              <Icon size={18} className={isActive ? 'text-accent' : 'text-text-secondary'} />
-              <span className="max-w-full truncate text-[11px] leading-none text-text-secondary">{m.name}</span>
-              {isActive && <span aria-hidden className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accent" />}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="flex h-16 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border-color px-2 transition-colors active:bg-surface select-none"
-          onClick={() => setIsCreating(true)}
-        >
-          <Plus size={18} className="text-text-secondary" />
-          <span className="max-w-full truncate px-1 text-[11px] leading-none text-text-secondary">
+      {containers.length === 0 ? (
+        /* Empty state (12-shot audit: the lone + button floated in ~200dp of
+           dead frosted space). Same CTA action, but with a title, hint and a
+           primary button so the panel reads as an intentional screen. */
+        <div className="flex flex-col items-center gap-2 pb-3 pt-6 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-surface">
+            <Layers size={24} className="text-text-secondary" />
+          </div>
+          <div className="text-sm font-semibold text-text-primary">{t('editor.masks.masksTitle')}</div>
+          <div className="max-w-64 text-xs leading-relaxed text-text-secondary">{t('phone.masks.emptyHint')}</div>
+          <button
+            type="button"
+            className="mt-2 flex h-11 items-center gap-2 rounded-full bg-text-primary px-6 text-sm font-medium text-bg-primary transition-colors active:opacity-80 select-none"
+            onClick={() => setIsCreating(true)}
+          >
+            <Plus size={16} />
             {t('editor.masks.addNewMask')}
-          </span>
-        </button>
-      </div>
+          </button>
+        </div>
+      ) : (
+        /* Container cards (P2 §5.1): horizontal rail, active = accent border + check. */
+        <div className="phone-inspector-rail flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
+          {containers.map((m) => {
+            const Icon = MASK_ICON_MAP[m.subMasks[0]?.type ?? Mask.All];
+            const isActive = m.id === activeMaskContainerId;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-current={isActive ? 'true' : undefined}
+                className={clsx(
+                  'relative flex h-16 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 transition-colors select-none',
+                  isActive ? 'bg-surface ring-2 ring-accent' : 'bg-surface/60 active:bg-surface',
+                )}
+                onClick={() =>
+                  setEditor({
+                    activeMaskContainerId: m.id,
+                    activeMaskId: m.subMasks[0]?.id ?? null,
+                  })
+                }
+              >
+                <Icon size={18} className={isActive ? 'text-accent' : 'text-text-secondary'} />
+                <span className="max-w-full truncate text-[11px] leading-none text-text-secondary">{m.name}</span>
+                {isActive && <span aria-hidden className="absolute top-1 right-1 h-2 w-2 rounded-full bg-accent" />}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className="flex h-16 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border-color px-2 transition-colors active:bg-surface select-none"
+            onClick={() => setIsCreating(true)}
+          >
+            <Plus size={18} className="text-text-secondary" />
+            <span className="max-w-full truncate px-1 text-[11px] leading-none text-text-secondary">
+              {t('editor.masks.addNewMask')}
+            </span>
+          </button>
+        </div>
+      )}
 
       {container && (
         <>
@@ -338,7 +353,9 @@ export default function PhoneMasks() {
                   aria-current={isActive ? 'true' : undefined}
                   className={clsx(
                     'flex h-8 min-w-14 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
-                    isActive ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
+                    isActive
+                      ? 'bg-text-primary text-bg-primary'
+                      : 'bg-surface text-text-secondary active:text-text-primary',
                   )}
                   onClick={() => setEditor({ activeMaskId: sm.id })}
                 >
@@ -360,7 +377,9 @@ export default function PhoneMasks() {
                   onClick={() => updateSubMask(activeSubMask.id, { invert: !activeSubMask.invert })}
                 />
                 <OpChip
-                  label={activeSubMask.visible ? t('editor.masks.actions.hideMask') : t('editor.masks.actions.showMask')}
+                  label={
+                    activeSubMask.visible ? t('editor.masks.actions.hideMask') : t('editor.masks.actions.showMask')
+                  }
                   icon={activeSubMask.visible ? <EyeOff size={14} /> : <Eye size={14} />}
                   onClick={() => updateSubMask(activeSubMask.id, { visible: !activeSubMask.visible })}
                 />
@@ -391,7 +410,10 @@ export default function PhoneMasks() {
                     min={1}
                     fillOrigin="min"
                     onChange={(event) =>
-                      setBrushSettings((settings) => ({ ...withBrushDefaults(settings), size: Number(event.target.value) }))
+                      setBrushSettings((settings) => ({
+                        ...withBrushDefaults(settings),
+                        size: Number(event.target.value),
+                      }))
                     }
                     onDragStateChange={onDragStateChange}
                     step={1}

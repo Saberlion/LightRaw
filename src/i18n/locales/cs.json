@@ -1951,6 +1951,9 @@
     "inspector": {
       "moreTools": "Další úpravy"
     },
+    "masks": {
+      "emptyHint": "Vytvořte masku a aplikujte úpravy na konkrétní oblast fotografie"
+    },
     "sheet": {
       "close": "Zavřít"
     }

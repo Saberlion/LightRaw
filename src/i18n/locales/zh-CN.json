@@ -1857,6 +1857,9 @@
     "inspector": {
       "moreTools": "更多调整"
     },
+    "masks": {
+      "emptyHint": "创建蒙版，对照片的局部区域应用调整"
+    },
     "sheet": {
       "close": "关闭"
     }

@@ -1991,6 +1991,9 @@
     "inspector": {
       "moreTools": "Daugiau reguliavimų"
     },
+    "masks": {
+      "emptyHint": "Sukurkite kaukę, kad pritaikytumėte koregavimus konkrečiai nuotraukos sričiai"
+    },
     "sheet": {
       "close": "Uždaryti"
     }

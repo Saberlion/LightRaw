@@ -4,6 +4,8 @@ import { AlertOctagon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisplayMode } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
+import { isLightThemeId } from '../../../utils/themes';
 
 interface WaveformProps {
   hasWaveform: boolean;
@@ -472,7 +474,10 @@ function Waveform({
   const [isHovered, setIsHovered] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isLightTheme = theme ? ['light', 'snow', 'arctic'].includes(theme) : false;
+  // Resolve the RAW theme ('system' by default) with the OS color scheme so
+  // the invert filter picks the right polarity for light users too.
+  const isSystemDark = useSettingsStore((state) => state.isSystemDark);
+  const isLightTheme = isLightThemeId(theme, isSystemDark);
   const isHistogram = displayMode === DisplayMode.Histogram;
   const isVectorscope = displayMode === DisplayMode.Vectorscope;
   const isReady = isHistogram ? hasHistogram : hasWaveform;

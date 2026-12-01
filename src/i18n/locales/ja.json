@@ -1857,6 +1857,9 @@
     "inspector": {
       "moreTools": "その他の調整"
     },
+    "masks": {
+      "emptyHint": "マスクを作成して、写真の特定の範囲に調整を適用できます"
+    },
     "sheet": {
       "close": "閉じる"
     }
