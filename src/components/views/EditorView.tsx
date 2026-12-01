@@ -270,7 +270,7 @@ export default function EditorView({
         )}
         style={
           layoutMode === 'compact'
-            ? ({ '--phone-panel-overlap': `${Math.round(compactEditorPanelHeight * 0.55)}px` } as React.CSSProperties)
+            ? ({ '--phone-panel-overlap': `${Math.round(compactEditorPanelHeight * 0.3)}px` } as React.CSSProperties)
             : undefined
         }
       >
