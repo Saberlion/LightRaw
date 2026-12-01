@@ -436,7 +436,15 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'crop',
     labelKey: 'editor.switcher.tooltips.crop',
     icon: Crop,
-    panelHeightRatio: 0.52, // rotation slider + transform buttons + aspect chips + last row (was clipped at 0.44)
+    // Measured on device (Mate 80, 420x907dp): the shared CropPanel's full
+    // content is ~558 CSS px (title + 10 ratio chips + width/height + rotation
+    // slider + orientation buttons) — it cannot fit next to a visible preview
+    // on a 907px viewport, so the panel scrolls (the vertical scroller keeps a
+    // visible thin scrollbar). Image visibility wins for a crop tool: 0.56 puts
+    // the panel top at ~1197px, just clear of a 4:3 preview that ends at
+    // ~1122px, whereas 0.62 overlapped it and the 0.72 needed to show every
+    // control would cover ~46% of the image.
+    panelHeightRatio: 0.56,
     tools: [
       {
         kind: 'panel',
