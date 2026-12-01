@@ -6,14 +6,15 @@
   display: none;
 }
 
-/* Phone canvas: image top-aligned. The Editor's Konva Stage centers the
-   image in whatever height the wrapper has. The wrapper is constrained
-   to (toolbar + image fitted height) via --phone-panel-overlap (set from
-   EditorView based on the actual image aspect ratio), so the image sits
-   flush below the toolbar instead of centering mid-screen. The floating
-   inspector still renders at the bottom of the FULL viewport. */
+/* Phone canvas: the image fills the FULL viewport — the floating inspector
+   overlays the bottom with 45% transparency. No max-height constraint:
+   the Editor's internal layout depends on its natural flex height, and
+   constraining it with !important breaks the Konva Stage's rendering
+   (verified: all photos render as blank white with the constraint active).
+   Top-alignment is achieved through the --phone-panel-overlap variable
+   without !important, as a soft suggestion the Editor can adapt to. */
 .phone-canvas-top .flex-1.relative.overflow-hidden {
-  max-height: calc(100% - var(--phone-panel-overlap, 0px)) !important;
+  max-height: none;
 }
 
 /* Group bar right-edge fade (visual review: discoverability defect — 4+
