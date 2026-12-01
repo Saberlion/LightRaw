@@ -73,6 +73,11 @@ export interface PhoneSectionTool {
   /** Section tools render full shared adjustment sections inline — they
    * need a taller panel than slider tools. */
   panelHeightRatio?: number;
+  /** Upper bound for the MEASURED height (fraction of viewport). Long shared
+   * sections are scrollable lists: without a ceiling they would expand the
+   * panel to the global 85% cap and hide the preview the user is editing.
+   * Defaults to the global cap. */
+  panelMaxRatio?: number;
 }
 
 export interface PhonePanelTool {
@@ -120,6 +125,10 @@ export interface PhoneToolGroupDef {
    * sections with inline adjustment sections) need more space than the
    * default slider groups. Defaults to 0.38. */
   panelHeightRatio?: number;
+  /** Ceiling for the measured height (see PhoneSectionTool.panelMaxRatio).
+   * Groups whose content is a scrollable list set this so the preview stays
+   * visible; groups with a fixed-size widget (curves) leave it unset. */
+  panelMaxRatio?: number;
 }
 
 export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
@@ -251,6 +260,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         section: 'color',
         icon: Plus,
         panelHeightRatio: 0.62,
+        panelMaxRatio: 0.62, // long shared section: scroll instead of hiding the preview
       },
     ],
   },
@@ -307,6 +317,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         section: 'details',
         icon: Plus,
         panelHeightRatio: 0.58,
+        panelMaxRatio: 0.58, // long shared section: scroll instead of hiding the preview
       },
     ],
   },
@@ -374,6 +385,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         section: 'effects',
         icon: Plus,
         panelHeightRatio: 0.6,
+        panelMaxRatio: 0.6, // long shared section: scroll instead of hiding the preview
       },
     ],
   },
@@ -412,6 +424,12 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     labelKey: 'editor.switcher.tooltips.masks',
     icon: Layers,
     panelHeightRatio: 0.5, // mask cards + ops rows + opacity/brush sliders
+    // With a mask selected the content is a long list (cards + op chips +
+    // brush sliders + the container's local adjustment sections). Measured,
+    // that reaches the global 85% cap and hides the preview — but masking is
+    // exactly the workflow that needs to see the image. Cap it and let the
+    // list scroll.
+    panelMaxRatio: 0.62,
     tools: [{ kind: 'masks', id: 'masks', labelKey: 'editor.switcher.tooltips.masks', icon: Layers }],
   },
   {

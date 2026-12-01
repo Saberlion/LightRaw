@@ -68,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Shared files must not import components/phone
+      - name: Shared files must not import components/phone or reference phone UI state
         run: node scripts/check-phone-isolation.mjs
 
   clippy:

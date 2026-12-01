@@ -181,13 +181,15 @@ export default function EditorView({
   // every ratio needed re-tuning per device.
   const compactEditorPanelHeight = useMemo(() => {
     const { height: viewportH } = viewportSize;
-    const max = Math.max(PHONE_PANEL_MIN_HEIGHT, Math.min(Math.round(viewportH * 0.85), PHONE_PANEL_MAX_HEIGHT));
     const group = getPhoneToolGroup(phoneInspectorGroup);
     const tool = group.tools.find((candidate) => candidate.id === phoneInspectorTool);
+    const isSection = !!tool && tool.kind === 'section';
     const ratio =
-      (tool && tool.kind === 'section' ? tool.panelHeightRatio : undefined) ??
-      group.panelHeightRatio ??
-      PHONE_PANEL_DEFAULT_RATIO;
+      (isSection ? tool.panelHeightRatio : undefined) ?? group.panelHeightRatio ?? PHONE_PANEL_DEFAULT_RATIO;
+    // Ceiling: a group/tool whose content is a scrollable list caps below the
+    // global maximum so the preview stays visible while editing it.
+    const capRatio = (isSection ? tool.panelMaxRatio : undefined) ?? group.panelMaxRatio ?? 0.85;
+    const max = Math.max(PHONE_PANEL_MIN_HEIGHT, Math.min(Math.round(viewportH * capRatio), PHONE_PANEL_MAX_HEIGHT));
     const natural = phonePanelContentHeight ?? Math.round(viewportH * ratio);
     return Math.max(PHONE_PANEL_MIN_HEIGHT, Math.min(natural, max));
   }, [viewportSize.height, phoneInspectorGroup, phoneInspectorTool, phonePanelContentHeight]);
@@ -350,11 +352,19 @@ export default function EditorView({
               imageList={sortedImageList}
               selectedPath={selectedImage?.path}
               rating={imageRatings[selectedImage?.path || ''] || 0}
-              bottomOffset={
-                isFullScreen
-                  ? 12
-                  : Math.round(isCompactSheetOpen ? compactEditorPanelHeight : compactEditorPanelCollapsedHeight) + 12
-              }
+              bottomOffset={(() => {
+                if (isFullScreen) return 12;
+                const panel = Math.round(
+                  isCompactSheetOpen ? compactEditorPanelHeight : compactEditorPanelCollapsedHeight,
+                );
+                // Float just above the panel, but never higher than just below
+                // the editor toolbar: a tall panel (masks/curves hit the 85%
+                // cap) would otherwise push the trigger into the toolbar row.
+                // 64 = editor chrome above the canvas, 44 = trigger height,
+                // 8 = breathing room.
+                const maxOffset = Math.max(12, viewportSize.height - 64 - 44 - 8);
+                return Math.min(panel + 12, maxOffset);
+              })()}
               onImageSelect={(path) => handleImageClick(path, {})}
               onRate={(path, rating) => handleRate(rating, [path])}
               onRequestThumbnails={requestThumbnails}

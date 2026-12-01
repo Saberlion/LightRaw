@@ -332,7 +332,9 @@ export default function MetadataPanel() {
       return String(KEY_CAMERA_SETTINGS_MAP.Model.format!(value as number)).trim();
     })();
     const modelIncludesMake = cameraMake !== '' && cameraModel.toLowerCase().startsWith(cameraMake.toLowerCase());
-    const cameraMakeModel = [cameraMake, modelIncludesMake ? '' : cameraModel].filter(Boolean).join(' ');
+    // When Model already carries the make, Model alone is the complete string —
+    // dropping Model instead would lose the actual model name ("HUAWEI").
+    const cameraMakeModel = modelIncludesMake ? cameraModel : [cameraMake, cameraModel].filter(Boolean).join(' ');
     const cameraMakeModelSetting = {
       key: 'Model',
       label: t('editor.metadata.camera.model'),
