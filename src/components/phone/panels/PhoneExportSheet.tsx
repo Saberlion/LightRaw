@@ -86,22 +86,24 @@ export default function PhoneExportSheet({ onClose, isBatch = false }: PhoneExpo
       {/* BUG-2026-12-01-07: the sheet body is content-height (capped at 85%), so
           ExportPanel's `h-full` root collapsed and its shrink-0 CTA footer fell
           below the clip — unreachable by touch or a11y. This wrapper gives the
-          panel a definite height so its internal middle scrolls and the CTA
-          footer stays pinned inside the sheet. */}
-      <div className="flex h-[62vh] min-h-0 flex-col">
-        <ExportPanel
-          exportState={exportState}
-          multiSelectedPaths={pathsToExport}
-          selectedImage={selectedImage ?? null}
-          setExportState={setExportState}
-          appSettings={appSettings}
-          onSettingsChange={handleSettingsChange}
-          rootPaths={rootPaths}
-          // The guard above guarantees this render is the one on screen, so the
-          // panel's `isVisible` gating (preset init + size estimation) is live.
-          isVisible={true}
-          onClose={isBatch ? handleClose : undefined}
-        />
+          panel a definite height AND clips overflow, so the panel's internal
+          middle scrolls and the CTA footer stays pinned inside the sheet. */}
+      <div className="h-[62vh] min-h-0 overflow-hidden">
+        <div className="flex h-full min-h-0 flex-col">
+          <ExportPanel
+            exportState={exportState}
+            multiSelectedPaths={pathsToExport}
+            selectedImage={selectedImage ?? null}
+            setExportState={setExportState}
+            appSettings={appSettings}
+            onSettingsChange={handleSettingsChange}
+            rootPaths={rootPaths}
+            // The guard above guarantees this render is the one on screen, so the
+            // panel's `isVisible` gating (preset init + size estimation) is live.
+            isVisible={true}
+            onClose={isBatch ? handleClose : undefined}
+          />
+        </div>
       </div>
     </BottomSheet>
   );
