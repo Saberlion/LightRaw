@@ -6,16 +6,11 @@
   display: none;
 }
 
-/* Phone canvas: the image fills the FULL viewport — the floating inspector
-   overlays the bottom with 45% transparency. No max-height constraint:
-   the Editor's internal layout depends on its natural flex height, and
-   constraining it with !important breaks the Konva Stage's rendering
-   (verified: all photos render as blank white with the constraint active).
-   Top-alignment is achieved through the --phone-panel-overlap variable
-   without !important, as a soft suggestion the Editor can adapt to. */
-.phone-canvas-top .flex-1.relative.overflow-hidden {
-  max-height: none;
-}
+/* Phone canvas top-alignment is handled by a JS-computed wrapper height in
+   EditorView (compact mode): the editor node gets exactly chrome + fitted
+   image height, so the Konva Stage centers the image flush below the
+   toolbar. No CSS constraint here — earlier max-height rules matched
+   multiple nested Editor containers and broke Stage rendering. */
 
 /* Group bar right-edge fade (visual review: discoverability defect — 4+
    groups hidden off-screen with no hint). A subtle darkening on the right

@@ -1,0 +1,36 @@
+fix(phone): dynamic canvas height via JS computation — top-aligned preview without touching Editor internals
+
+Replaces the CSS max-height approach (9dfa3684, reverted in 6a25d705) with
+a mount-point wrapper whose height is computed dynamically in EditorView:
+
+  compactCanvasHeight = min(viewportH, chrome + width-fitted image height)
+
+- chrome = Editor root p-2 (16) + max-h-25 toolbar (100) + gap-2 (8) = 116
+  CSS px (0 in fullscreen)
+- image content size comes from useEditorStore(useShallow(getZoomContentSize))
+  — orientation- and crop-aware, so rotation/crop aspect changes recompute
+  the wrapper height reactively
+- window resize tracked via a resize listener
+- editorNode sits in the sized wrapper (flexShrink: 0); the floating
+  inspector, scopes overlay and filmstrip stay anchored to the full-height
+  parent, so the panel still hugs the viewport bottom
+- portrait/tall images clamp to the full viewport and keep filling it edge
+  to edge (still extending behind the 45% inspector)
+
+Why the CSS approach broke rendering: the selector
+.phone-canvas-top .flex-1.relative.overflow-hidden matched THREE nested
+Editor containers (Editor root, viewport div, image container) — each
+subtracted the overlap value, driving the Konva Stage container height
+negative/zero → blank white canvas for every photo. The new approach sizes
+a single wrapper we own, outside the shared Editor component.
+
+Verified on Mate 80 (1260x2720), real camera photo IMG_20261129_233932.jpg:
+- image renders correctly (no blank canvas regression)
+- content starts at y=440, toolbar bottom y=350 → 90px gap (30 CSS px,
+  was ~360px when centered mid-screen)
+- image bottom y=2080 extends behind the panel top y=2010 (visible
+  through the 45% inspector)
+- canvas top position stable across group switches (color/curves/detail)
+
+Gates: typecheck 0, eslint phone +0 new (9 pre-existing in EditorView
+props), isolation OK, vite build OK.

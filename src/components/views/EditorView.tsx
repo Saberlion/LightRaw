@@ -1,4 +1,4 @@
-import { type RefObject, type PointerEvent as ReactPointerEvent, useState } from 'react';
+import { type RefObject, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,7 +13,7 @@ import { defaultToolFor } from '../phone/inspector/groups';
 import PhoneScopes from '../phone/PhoneScopes';
 import PhoneFilmstrip from '../phone/PhoneFilmstrip';
 
-import { useEditorStore } from '../../store/useEditorStore';
+import { getZoomContentSize, useEditorStore } from '../../store/useEditorStore';
 import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
@@ -149,6 +149,34 @@ export default function EditorView({
   const isCompactSheetOpen = !isCompactPanelCollapsed;
 
   const phoneInspectorGroup = useUIStore((state) => state.phoneInspector.group);
+
+  // Dynamic canvas height (compact): size the editor area to chrome +
+  // width-fitted image height so the preview top-aligns instead of
+  // centering mid-screen. Uses the orientation/crop-aware content size
+  // from the editor store, so rotation and crop changes recompute it.
+  // Portrait/tall images clamp to the full viewport height and still fill
+  // it edge to edge (extending behind the floating inspector).
+  const imageContentSize = useEditorStore(useShallow(getZoomContentSize));
+  const [viewportSize, setViewportSize] = useState(() =>
+    typeof window === 'undefined' ? { w: 0, h: 0 } : { w: window.innerWidth, h: window.innerHeight },
+  );
+  useEffect(() => {
+    const onResize = () => setViewportSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const compactCanvasHeight = useMemo(() => {
+    if (layoutMode !== 'compact' || !imageContentSize.width || !imageContentSize.height) return undefined;
+    const { w: viewportW, h: viewportH } = viewportSize;
+    if (!viewportW || !viewportH) return undefined;
+    // Editor root chrome (Editor.tsx): p-2 padding (8+8) + max-h-25 toolbar
+    // (100) + gap-2 (8), all in CSS px; padding collapses in fullscreen.
+    const chrome = isFullScreen ? 0 : 116;
+    const editorPaddingW = isFullScreen ? 0 : 16;
+    const fittedH = ((viewportW - editorPaddingW) * imageContentSize.height) / imageContentSize.width;
+    return Math.round(Math.min(viewportH, chrome + fittedH));
+  }, [layoutMode, imageContentSize.width, imageContentSize.height, viewportSize, isFullScreen]);
+
   const handlePhoneGroupTap = (id: typeof phoneInspectorGroup) => {
     if (id === phoneInspectorGroup && !isCompactPanelCollapsed) {
       setCompactPanelCollapsed(true);
@@ -261,35 +289,17 @@ export default function EditorView({
   return (
     <div className={clsx('flex grow h-full min-h-0', 'flex-col')}>
       {/* Canvas fills the FULL viewport in compact — the inspector floats on
-          top of it (PetalClip immersive pattern) instead of being a sibling
-          that compresses the canvas. */}
-      <div
-        className={clsx(
-          'relative flex-1 flex flex-col min-w-0 min-h-0',
-          layoutMode === 'compact' && 'phone-canvas-top',
-        )}
-        style={
-          layoutMode === 'compact'
-            ? ({
-                '--phone-panel-overlap': `${Math.max(0, Math.round(
-                  (typeof window !== 'undefined' ? window.innerHeight : 0) -
-                  Math.round((typeof window !== 'undefined' ? window.innerHeight : 0) * 0.11) -
-                  Math.round(
-                    (typeof window !== 'undefined' ? window.innerWidth : 1) /
-                    (() => {
-                      const { originalSize } = useEditorStore.getState();
-                      const steps = useEditorStore.getState().adjustments?.orientationSteps || 0;
-                      if (!originalSize.width || !originalSize.height) return 1;
-                      const aspect = originalSize.width / originalSize.height;
-                      return steps % 2 !== 0 ? 1 / aspect : aspect;
-                    })(),
-                  ),
-                ))}px`,
-              } as React.CSSProperties)
-            : undefined
-        }
-      >
-        {editorNode}
+          top of it (PetalClip immersive pattern). The editorNode wrapper gets
+          a JS-computed height (chrome + fitted image height) so the image
+          top-aligns; the floating panel/scopes/filmstrip stay anchored to
+          this full-height parent. */}
+      <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0')}>
+        <div
+          className={clsx('flex flex-col min-w-0 min-h-0', !compactCanvasHeight && 'flex-1')}
+          style={compactCanvasHeight ? { height: compactCanvasHeight, flexShrink: 0 } : undefined}
+        >
+          {editorNode}
+        </div>
         {layoutMode === 'compact' && (
           <>
             <PhoneScopes />
