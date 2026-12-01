@@ -230,11 +230,18 @@ export default function EditorView({
     </div>
   );
 
+  // PetalClip immersive layout (benchmark §1.1): the canvas fills the ENTIRE
+  // viewport; the inspector overlays the bottom as a floating panel — the
+  // preview image extends behind the tool rail and group bar. The top-edge
+  // shadow + border creates the "floating card" look even when the image
+  // content is light (backdrop-filter alone is too subtle on ArkWeb).
   const editorMobilePanelNode =
     layoutMode === 'compact' ? (
       <div
         className={clsx(
-          'flex overflow-hidden shrink-0 flex-col bg-bg-secondary rounded-lg',
+          'absolute bottom-0 inset-x-0 z-20 flex flex-col overflow-hidden',
+          'rounded-t-3xl border-t border-x border-border-color/40',
+          'shadow-[0_-8px_32px_rgba(0,0,0,0.18)]',
           !isResizing && !isInstantTransition && 'transition-all duration-300 ease-in-out',
         )}
         style={{
@@ -260,8 +267,11 @@ export default function EditorView({
     ) : null;
 
   return (
-    <div className={clsx('flex grow h-full min-h-0', layoutMode === 'compact' ? 'flex-col gap-2' : 'flex-col')}>
-      <div className={clsx('relative flex-1 flex flex-col min-w-0', layoutMode === 'compact' && 'min-h-0')}>
+    <div className={clsx('flex grow h-full min-h-0', 'flex-col')}>
+      {/* Canvas fills the FULL viewport in compact — the inspector floats on
+          top of it (PetalClip immersive pattern) instead of being a sibling
+          that compresses the canvas. */}
+      <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0')}>
         {editorNode}
         {layoutMode === 'compact' && (
           <>
@@ -276,11 +286,13 @@ export default function EditorView({
             />
           </>
         )}
+        {/* Inspector overlays the canvas bottom — image shows through */}
+        {editorMobilePanelNode}
         <AnimatePresence>
           {isFilmstripInSidePanel && isDraggingFilmstrip && <FilmstripDropzone height={bottomPanelHeight} />}
         </AnimatePresence>
       </div>
-      {layoutMode === 'compact' ? editorMobilePanelNode : editorBottomBarNode}
+      {layoutMode !== 'compact' && editorBottomBarNode}
     </div>
   );
 }

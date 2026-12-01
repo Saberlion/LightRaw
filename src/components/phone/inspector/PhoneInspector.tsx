@@ -458,10 +458,10 @@ export default function PhoneInspector({
   const closeSheet = useCallback(() => setUI({ phoneSheet: null }), [setUI]);
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
-      {/* ── Scrollable content zone (resizable, content anchored to BOTTOM
-           so the parameter row + slider sit directly above the tool rail,
-           and any spare space goes to the canvas — PetalClip layout fix) ── */}
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg-primary/80">
+      {/* ── Scrollable content zone (content anchored to BOTTOM so the
+           parameter row + slider sit directly above the tool rail;
+           semi-transparent — the preview image shows through) ── */}
       {!isCollapsed && (
         <AdjustmentSliderResetProvider>
           <div className="phone-inspector-rail min-h-0 flex-1 overflow-y-auto custom-scrollbar px-[15px] pt-2 pb-1">
@@ -473,15 +473,14 @@ export default function PhoneInspector({
       )}
       {isCollapsed && <div className="shrink-0 border-t border-surface">{bottomBar}</div>}
 
-      {/* ── FIXED bottom zone (shrink-0, never scrolls, never moves) ── */}
+      {/* ── FIXED bottom zone (shrink-0, never scrolls, never moves;
+           semi-transparent so the image continues behind it) ── */}
       <div className="shrink-0 px-[15px] pt-1.5 pb-1">
         {!isCollapsed && group.tools.length > 1 && (
           <ToolRail group={group} activeToolId={tool.id} onSelect={selectTool} />
         )}
       </div>
-      {/* Separator sits between the tool rail and the group bar — the group
-          bar reads as the fixed bottom navigation (PetalClip benchmark A). */}
-      <div className="shrink-0 border-t border-surface px-1 pb-1.5">
+      <div className="shrink-0 border-t border-border-color/30 px-1 pb-1.5">
         <PhoneInspectorGroupBar activeGroup={group.id} onTapGroup={onTapGroup} />
       </div>
 
