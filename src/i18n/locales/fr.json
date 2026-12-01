@@ -956,6 +956,7 @@
       },
       "title": "Paramètres prédéfinis",
       "toasts": {
+        "importError": "Échec de l'importation des préréglages : {{error}}",
         "importFailed": "Échec de l'importation de {{fileName}} : {{error}}"
       },
       "tooltips": {

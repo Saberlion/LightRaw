@@ -956,6 +956,7 @@
       },
       "title": "Ajustes preestablecidos",
       "toasts": {
+        "importError": "Error al importar los ajustes: {{error}}",
         "importFailed": "No se pudo importar {{fileName}}: {{error}}"
       },
       "tooltips": {

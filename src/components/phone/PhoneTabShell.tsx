@@ -4,7 +4,6 @@ import clsx from 'clsx';
 import {
   Images,
   FolderHeart,
-  SwatchBook,
   Settings,
   Camera,
   Plus,
@@ -24,7 +23,6 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { AlbumItem, Album, ImageFlag } from '../../types/library';
 import { FLAG_ICONS } from '../../utils/imageFlags';
 import { PhoneTab } from '../../types/ui';
-import PresetsPanel from '../panel/right/PresetsPanel';
 
 // Shared flag glyphs (utils/imageFlags) so the batch menu reads exactly like
 // the desktop flag toggles (Flag / Ban) instead of inventing local icons.
@@ -301,7 +299,6 @@ export default function PhoneTabShell({
     [
       { id: 'gallery', label: t('library.header.title'), Icon: Images },
       { id: 'albums', label: t('library.folders.sections.albums'), Icon: FolderHeart },
-      { id: 'presets', label: t('editor.presets.title'), Icon: SwatchBook },
       ...(tetheringSupported ? [{ id: 'connect' as PhoneTab, label: t('tethering.title'), Icon: Camera }] : []),
       { id: 'me', label: t('settings.title'), Icon: Settings },
     ];
@@ -330,11 +327,6 @@ export default function PhoneTabShell({
       {phoneTab === 'albums' && (
         <div className="flex-1 min-h-0 flex flex-col pb-20">
           <PhoneAlbumsTab onSelectAlbum={onSelectAlbum} onNewAlbum={onNewAlbum} />
-        </div>
-      )}
-      {phoneTab === 'presets' && (
-        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar pb-20">
-          <PresetsPanel />
         </div>
       )}
       {phoneTab === 'connect' && (

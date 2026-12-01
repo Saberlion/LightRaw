@@ -931,6 +931,7 @@
       },
       "title": "Voorinstellingen",
       "toasts": {
+        "importError": "Presets importeren mislukt: {{error}}",
         "importFailed": "Importeren van {{fileName}} mislukt: {{error}}"
       },
       "tooltips": {

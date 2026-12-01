@@ -29,7 +29,13 @@ export const OPTION_SEPARATOR = 'separator';
 // Bottom tab shell for the OHOS phone (compact) library layout — see
 // docs/HARMONYOS_PHONE_LAYOUT.md §3. Tabs are view-level only: the library
 // data flow keeps running underneath, switching tabs never remounts it.
-export type PhoneTab = 'gallery' | 'albums' | 'presets' | 'connect' | 'me';
+//
+// Presets are deliberately NOT a tab. The shared PresetsPanel gates its whole
+// list on a selected image (every card renders a live preview of the current
+// photo), so on the home screen it could only ever render "no image selected".
+// Presets stay in the editor's inspector group, where an image is selected —
+// matching PetalClip / Huawei Gallery, which keep filters inside the editor.
+export type PhoneTab = 'gallery' | 'albums' | 'connect' | 'me';
 
 // Phone editor inspector groups (docs/HARMONYOS_PHONE_UI_P2.md §3.3). The
 // compact editor drives its whole bottom sheet from this group rail instead of

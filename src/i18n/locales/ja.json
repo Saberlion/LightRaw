@@ -928,6 +928,7 @@
       },
       "title": "プリセット",
       "toasts": {
+        "importError": "プリセットの読み込みに失敗しました：{{error}}",
         "importFailed": "{{fileName}} のインポートに失敗しました: {{error}}"
       },
       "tooltips": {

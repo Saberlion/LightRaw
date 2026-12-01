@@ -956,6 +956,7 @@
       },
       "title": "Predefiniti",
       "toasts": {
+        "importError": "Importazione dei preset non riuscita: {{error}}",
         "importFailed": "Importazione di {{fileName}} non riuscita: {{error}}"
       },
       "tooltips": {

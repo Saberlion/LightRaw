@@ -1186,6 +1186,11 @@ export default function PresetsPanel() {
       });
     } catch (error) {
       console.error('Failed to import presets:', error);
+      // Surface it: a silent catch made a failed OHOS FileKit pick (consent
+      // gate, picker error, cancelled sheet) indistinguishable from a dead
+      // button. The picker's own empty-"Recent" landing page already reads as
+      // "nothing happened", so the failure path must not be mute too.
+      toast.error(t('editor.presets.toasts.importError', { error: String(error) }));
     }
   };
 

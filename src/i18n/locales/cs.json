@@ -981,6 +981,7 @@
       },
       "title": "Předvolby",
       "toasts": {
+        "importError": "Import přednastavení se nezdařil: {{error}}",
         "importFailed": "Import souboru {{fileName}} se nezdařil: {{error}}"
       },
       "tooltips": {

@@ -928,6 +928,7 @@
       },
       "title": "预设",
       "toasts": {
+        "importError": "导入预设失败：{{error}}",
         "importFailed": "导入 {{fileName}} 失败: {{error}}"
       },
       "tooltips": {

@@ -981,6 +981,7 @@
       },
       "title": "Пресети",
       "toasts": {
+        "importError": "Не вдалося імпортувати пресети: {{error}}",
         "importFailed": "Не вдалося імпортувати {{fileName}}: {{error}}"
       },
       "tooltips": {

@@ -956,6 +956,7 @@
       },
       "title": "Predefinições",
       "toasts": {
+        "importError": "Falha ao importar predefinições: {{error}}",
         "importFailed": "Falha ao importar {{fileName}}: {{error}}"
       },
       "tooltips": {

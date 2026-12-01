@@ -981,6 +981,7 @@
       },
       "title": "Presety",
       "toasts": {
+        "importError": "Nie udało się zaimportować presetów: {{error}}",
         "importFailed": "Nie udało się zaimportować {{fileName}}: {{error}}"
       },
       "tooltips": {

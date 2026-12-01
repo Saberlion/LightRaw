@@ -1020,6 +1020,7 @@
       },
       "title": "Išankstiniai nustatymai",
       "toasts": {
+        "importError": "Nepavyko importuoti išankstinių nustatymų: {{error}}",
         "importFailed": "Nepavyko importuoti {{fileName}}: {{error}}"
       },
       "tooltips": {

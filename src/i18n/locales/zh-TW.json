@@ -928,6 +928,7 @@
       },
       "title": "預設",
       "toasts": {
+        "importError": "匯入預設集失敗：{{error}}",
         "importFailed": "匯入 {{fileName}} 失敗: {{error}}"
       },
       "tooltips": {

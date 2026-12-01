@@ -933,6 +933,7 @@
       },
       "title": "Förinställningar",
       "toasts": {
+        "importError": "Kunde inte importera förinställningar: {{error}}",
         "importFailed": "Det gick inte att importera {{fileName}}: {{error}}"
       },
       "tooltips": {
