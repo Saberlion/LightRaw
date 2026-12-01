@@ -27,6 +27,18 @@ const DEFAULT_SIZE: RenderSize = {
 
 export type CanvasVerticalAlign = 'center' | 'top';
 
+/**
+ * Vertical offset of a `contentHeight` box inside a `containerHeight` viewport.
+ * Single source of truth for the anchor: the fitted preview, the crop-view
+ * preview layer and the crop frame rect must all agree, or the crop frame
+ * visibly floats off the image it is supposed to frame.
+ */
+export const getVerticalOffset = (
+  containerHeight: number,
+  contentHeight: number,
+  verticalAlign: CanvasVerticalAlign,
+): number => (verticalAlign === 'top' ? 0 : (containerHeight - contentHeight) / 2);
+
 export const getFitRenderSize = (
   containerWidth: number,
   containerHeight: number,
@@ -54,7 +66,7 @@ export const getFitRenderSize = (
   // pan still have the whole viewport to work with. Everything downstream
   // (transform bounds, mask/crop overlays, ROI) reads offsetY, so this single
   // value keeps the whole pipeline consistent.
-  const offsetY = verticalAlign === 'top' ? 0 : (containerHeight - height) / 2;
+  const offsetY = getVerticalOffset(containerHeight, height, verticalAlign);
 
   return { width, height, scale: width / imgWidth, offsetX, offsetY, containerWidth, containerHeight };
 };

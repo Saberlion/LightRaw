@@ -24,7 +24,7 @@ import { AppSettings } from '../../../types/settings';
 import { BrushSettings, SelectedImage, TransformState, type OverlayMode } from '../../../types/editor';
 import { Invokes } from '../../../types/invokes';
 import { Panel } from '../../../types/ui';
-import { RenderSize } from '../../../hooks/useImageRenderSize';
+import { CanvasVerticalAlign, getVerticalOffset, RenderSize } from '../../../hooks/useImageRenderSize';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { useTranslation } from 'react-i18next';
 import { useEditorStore, WgpuPhase } from '../../../store/useEditorStore';
@@ -70,6 +70,10 @@ interface ImageCanvasProps {
   activeMaskId: string | null;
   adjustments: Adjustments;
   brushSettings: BrushSettings | null;
+  /** Vertical anchoring of the fitted preview inside the canvas viewport.
+   * The crop-view preview layer AND the crop frame rect must share this anchor,
+   * otherwise the frame floats off the image it is supposed to frame. */
+  canvasVerticalAlign?: CanvasVerticalAlign;
   crop: Crop | null;
   finalPreviewUrl: string | null;
   handleCropComplete(c: Crop, cp: PercentCrop): void;
@@ -1405,6 +1409,7 @@ const ImageCanvas = memo(
     activeMaskId,
     adjustments,
     brushSettings,
+    canvasVerticalAlign = 'center',
     crop,
     finalPreviewUrl,
     handleCropComplete,
@@ -2089,11 +2094,14 @@ const ImageCanvas = memo(
       if (!uncroppedImageRenderSize?.width || !uncroppedImageRenderSize?.height) return null;
       return {
         left: (viewportWidth - uncroppedImageRenderSize.width) / 2,
-        top: (viewportHeight - uncroppedImageRenderSize.height) / 2,
+        // Same anchor as the crop-view preview layer: the frame is drawn over
+        // that layer, so a centred frame on a top-anchored image (or vice
+        // versa) leaves the handles floating in empty canvas.
+        top: getVerticalOffset(viewportHeight, uncroppedImageRenderSize.height, canvasVerticalAlign),
         width: uncroppedImageRenderSize.width,
         height: uncroppedImageRenderSize.height,
       };
-    }, [uncroppedImageRenderSize, viewportWidth, viewportHeight]);
+    }, [uncroppedImageRenderSize, viewportWidth, viewportHeight, canvasVerticalAlign]);
 
     const getCropPointer = useCallback(
       (stage: Konva.Stage) => (cropRect ? toLocalPoint(stage, cropRect.left, cropRect.top) : null),
@@ -3746,12 +3754,11 @@ const ImageCanvas = memo(
         <div
           className="absolute inset-0 w-full h-full flex justify-center transition-opacity duration-200"
           style={{
-            // Match the main preview's vertical anchoring. When the fitted image
-            // is top-anchored (offsetY 0 with letterbox room below), re-centring
-            // the crop view would visibly jump the image down the screen on
-            // entering the crop group. When the image fills the height, offsetY
-            // is 0 too and start/center are identical, so this stays correct.
-            alignItems: imageRenderSize.offsetY === 0 ? 'flex-start' : 'center',
+            // Match the main preview's vertical anchoring, and keep it in sync
+            // with cropRect.top (both use canvasVerticalAlign) — the ReactCrop
+            // frame is positioned from cropRect and drawn over this layer, so
+            // inferring the anchor here instead would let them drift apart.
+            alignItems: canvasVerticalAlign === 'top' ? 'flex-start' : 'center',
             opacity: isCropViewVisible ? 1 : 0,
             pointerEvents: isCropViewVisible ? 'auto' : 'none',
           }}

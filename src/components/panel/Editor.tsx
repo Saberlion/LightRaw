@@ -2818,6 +2818,7 @@ export default function Editor({
               isCropping={isCropping}
               isMaskControlHovered={isMaskControlHovered}
               isMasking={isMasking}
+              canvasVerticalAlign={canvasVerticalAlign}
               isStraightenActive={isStraightenActive}
               isRotationActive={isRotationActive}
               isSliderDragging={isSliderDragging}
