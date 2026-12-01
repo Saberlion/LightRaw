@@ -838,7 +838,11 @@ export default function ExportPanel({
       <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
         <Text variant={TextVariants.title}>{t('export.title')}</Text>
       </div>
-      <div className="grow overflow-y-auto p-3 space-y-8">
+      {/* min-h-0: without it the flex child's min-height:auto refuses to shrink
+          below content height, so in height-constrained containers (phone
+          BottomSheet) the middle expands, pushes the shrink-0 CTA footer out
+          of the clip and makes export unreachable (BUG-2026-12-01-07). */}
+      <div className="grow min-h-0 overflow-y-auto p-3 space-y-8">
         {numImages > 0 ? (
           <>
             <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
