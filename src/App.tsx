@@ -416,12 +416,21 @@ function App() {
     return Math.max(halfScreenHeight, calculatedBottomHeight);
   };
 
-  // Panel height scales per group (PetalClip dynamic layout): slider groups
-  // get the default 38%, taller groups (curves/masks) get more space from
-  // their panelHeightRatio in groups.ts. The bottom bar never jumps during
-  // canvas interaction — it only transitions when switching groups.
+  // Panel height scales per group AND per tool (dynamic layout): slider
+  // tools get the group's default ratio; section tools (inline shared
+  // adjustment sections) override with their own taller ratio. The bottom
+  // bar never jumps during canvas interaction — it only transitions when
+  // switching groups/tools.
   const phoneInspectorGroup = useUIStore((state) => state.phoneInspector.group);
-  const groupPanelRatio = getPhoneToolGroup(phoneInspectorGroup).panelHeightRatio ?? 0.38;
+  const phoneInspectorTool = useUIStore((state) => state.phoneInspector.tool);
+  const activeGroupDef = getPhoneToolGroup(phoneInspectorGroup);
+  const activeToolDef = activeGroupDef.tools.find((t) => t.id === phoneInspectorTool);
+  // Section tools declare their own ratio; other tools fall back to the
+  // group's ratio; groups without a ratio default to 0.38.
+  const groupPanelRatio =
+    activeToolDef && activeToolDef.kind === 'section' && activeToolDef.panelHeightRatio
+      ? activeToolDef.panelHeightRatio
+      : (activeGroupDef.panelHeightRatio ?? 0.38);
   const compactEditorPanelDefaultHeight =
     viewportSize.height > 0 ? Math.round(viewportSize.height * groupPanelRatio) : 300;
   const compactEditorPanelHeight = Math.max(

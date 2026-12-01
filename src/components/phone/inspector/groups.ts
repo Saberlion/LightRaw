@@ -70,6 +70,9 @@ export interface PhoneSectionTool {
   /** Renders the shared adjustment section (transitionally inline). */
   section: 'color' | 'details' | 'effects' | 'curves';
   icon: LucideIcon;
+  /** Section tools render full shared adjustment sections inline — they
+   * need a taller panel than slider tools. */
+  panelHeightRatio?: number;
 }
 
 export interface PhonePanelTool {
@@ -245,7 +248,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
       },
       { kind: 'sheet', id: 'hsl', labelKey: 'adjustments.color.colorMixer', sheet: 'hsl', icon: Palette },
       { kind: 'sheet', id: 'grading', labelKey: 'adjustments.color.colorGrading', sheet: 'grading', icon: Sparkles },
-      { kind: 'section', id: 'color-all', labelKey: 'phone.inspector.moreTools', section: 'color', icon: Plus },
+      { kind: 'section', id: 'color-all', labelKey: 'phone.inspector.moreTools', section: 'color', icon: Plus, panelHeightRatio: 0.62 },
     ],
   },
   {
@@ -293,7 +296,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         step: 1,
         icon: Triangle,
       },
-      { kind: 'section', id: 'details-all', labelKey: 'phone.inspector.moreTools', section: 'details', icon: Plus },
+      { kind: 'section', id: 'details-all', labelKey: 'phone.inspector.moreTools', section: 'details', icon: Plus, panelHeightRatio: 0.58 },
     ],
   },
   {
@@ -352,7 +355,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         centerMarker: 'vignette',
         icon: Moon,
       },
-      { kind: 'section', id: 'effects-all', labelKey: 'phone.inspector.moreTools', section: 'effects', icon: Plus },
+      { kind: 'section', id: 'effects-all', labelKey: 'phone.inspector.moreTools', section: 'effects', icon: Plus, panelHeightRatio: 0.60 },
     ],
   },
   {
@@ -374,6 +377,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'preset',
     labelKey: 'editor.switcher.tooltips.presets',
     icon: SwatchBook,
+    panelHeightRatio: 0.50, // preset grid + folders
     tools: [
       {
         kind: 'panel',
@@ -395,6 +399,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'crop',
     labelKey: 'editor.switcher.tooltips.crop',
     icon: Crop,
+    panelHeightRatio: 0.44, // rotation slider + transform buttons + aspect chips
     tools: [
       {
         kind: 'panel',
@@ -415,6 +420,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'ai',
     labelKey: 'editor.switcher.tooltips.inpaint',
     icon: Paintbrush,
+    panelHeightRatio: 0.48, // brush controls + clone/heal + settings
     tools: [
       {
         kind: 'panel',
