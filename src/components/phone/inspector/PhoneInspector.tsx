@@ -458,7 +458,7 @@ export default function PhoneInspector({
   const closeSheet = useCallback(() => setUI({ phoneSheet: null }), [setUI]);
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg-primary/80">
+    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg-primary/60">
       {/* ── Scrollable content zone (content anchored to BOTTOM so the
            parameter row + slider sit directly above the tool rail;
            semi-transparent — the preview image shows through) ── */}
