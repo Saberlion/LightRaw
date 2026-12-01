@@ -407,7 +407,6 @@
       "removeFromAlbum_other": "从相册中移除 {{count}} 张图像",
       "renameImage_one": "重命名图像",
       "renameImage_other": "重命名 {{count}} 张图像",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "重置调整",
       "resetAdjustments_other": "重置 {{count}} 张图像的调整",
       "showExplorer": "在文件资源管理器中显示",
@@ -1854,6 +1853,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "更多"
+    },
     "inspector": {
       "moreTools": "更多调整"
     },

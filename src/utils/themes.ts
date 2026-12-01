@@ -72,12 +72,33 @@ export const resolveThemeId = (themeId: string, isSystemDark: boolean | null): T
   themeId === Theme.System ? (isSystemDark ? Theme.Dark : Theme.Light) : (themeId as Theme);
 
 // Canonical light-appearance check for components that receive the RAW
-// settings theme (which may be 'system'). Snow/Arctic resolve to the light
-// palette at apply time; mirrors App.tsx's isLightTheme. Consumers used to
-// hand-roll `theme === Theme.Light` checks that silently misclassified the
-// DEFAULT 'system' theme as dark (white-on-light grid strokes, faint
-// histogram, wrong waveform filter).
-const LIGHT_THEME_IDS: ReadonlyArray<string> = [Theme.Light, Theme.Snow, Theme.Arctic];
+// settings theme (which may be 'system'). Consumers used to hand-roll
+// `theme === Theme.Light` id lists, which silently misclassified the DEFAULT
+// 'system' theme as dark (white-on-light curve grid, faint histogram, wrong
+// waveform polarity).
+//
+// Lightness is derived from the palette that will actually be applied, not
+// from an id list: the Theme enum carries ids (snow/arctic/blue/sepia/
+// muted-green) that THEMES has no palette for, and useAppInitialization then
+// leaves the previously applied variables untouched — an id list would happily
+// claim "light" for a palette that is not on screen.
+const isLightColor = (color: string): boolean => {
+  const match = /rgba?\(([^)]+)\)/.exec(color);
+  if (!match) return false;
+  const [r, g, b] = match[1].split(',').map((part) => Number(part.trim()) || 0);
+  // >140 puts Light (245) on the light side and Grey (112, light-on-dark text)
+  // plus Dark (24) on the dark side, matching the previous id-list behaviour.
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+};
 
-export const isLightThemeId = (themeId: string | undefined | null, isSystemDark: boolean | null): boolean =>
-  !!themeId && LIGHT_THEME_IDS.includes(resolveThemeId(themeId, isSystemDark));
+export const isLightThemeId = (themeId: string | undefined | null, isSystemDark: boolean | null): boolean => {
+  const resolved = resolveThemeId(themeId ?? '', isSystemDark);
+  const palette = THEMES.find((candidate) => candidate.id === resolved);
+  if (palette) return isLightColor(String(palette.cssVariables['--app-bg-primary'] ?? ''));
+  // No palette for this id: whatever is currently applied is what the user sees.
+  if (typeof document !== 'undefined') {
+    const applied = getComputedStyle(document.documentElement).getPropertyValue('--app-bg-primary');
+    if (applied.trim()) return isLightColor(applied);
+  }
+  return false;
+};

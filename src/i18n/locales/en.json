@@ -407,8 +407,6 @@
       "removeFromAlbum_other": "Remove {{count}} Images from Album",
       "renameImage_one": "Rename Image",
       "renameImage_other": "Rename {{count}} Images",
-      "renameImage_other_one": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Reset Adjustments",
       "resetAdjustments_other": "Reset Adjustments on {{count}} Images",
       "showExplorer": "Show in File Explorer",
@@ -1862,6 +1860,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "More"
+    },
     "inspector": {
       "moreTools": "More adjustments"
     },

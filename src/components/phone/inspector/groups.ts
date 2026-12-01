@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import type { ParseKeys } from 'i18next';
 
-import { Panel, PhoneToolGroup } from '../../../types/ui';
+import { Panel, PhoneSheet, PhoneToolGroup } from '../../../types/ui';
 import { Adjustments } from '../../../utils/adjustments';
 
 // Phone inspector group + tool definitions (docs/HARMONYOS_PHONE_UI_P2.md
@@ -109,13 +109,7 @@ export interface PhoneAutoTool {
 }
 
 export type PhoneTool =
-  | PhoneSliderTool
-  | PhoneWbTool
-  | PhoneSectionTool
-  | PhonePanelTool
-  | PhoneSheetTool
-  | PhoneMasksTool
-  | PhoneAutoTool;
+  PhoneSliderTool | PhoneWbTool | PhoneSectionTool | PhonePanelTool | PhoneSheetTool | PhoneMasksTool | PhoneAutoTool;
 
 export interface PhoneToolGroupDef {
   id: PhoneToolGroup;
@@ -250,7 +244,14 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
       },
       { kind: 'sheet', id: 'hsl', labelKey: 'adjustments.color.colorMixer', sheet: 'hsl', icon: Palette },
       { kind: 'sheet', id: 'grading', labelKey: 'adjustments.color.colorGrading', sheet: 'grading', icon: Sparkles },
-      { kind: 'section', id: 'color-all', labelKey: 'phone.inspector.moreTools', section: 'color', icon: Plus, panelHeightRatio: 0.62 },
+      {
+        kind: 'section',
+        id: 'color-all',
+        labelKey: 'phone.inspector.moreTools',
+        section: 'color',
+        icon: Plus,
+        panelHeightRatio: 0.62,
+      },
     ],
   },
   {
@@ -299,7 +300,14 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         step: 1,
         icon: Triangle,
       },
-      { kind: 'section', id: 'details-all', labelKey: 'phone.inspector.moreTools', section: 'details', icon: Plus, panelHeightRatio: 0.58 },
+      {
+        kind: 'section',
+        id: 'details-all',
+        labelKey: 'phone.inspector.moreTools',
+        section: 'details',
+        icon: Plus,
+        panelHeightRatio: 0.58,
+      },
     ],
   },
   {
@@ -359,7 +367,14 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
         centerMarker: 'vignette',
         icon: Moon,
       },
-      { kind: 'section', id: 'effects-all', labelKey: 'phone.inspector.moreTools', section: 'effects', icon: Plus, panelHeightRatio: 0.60 },
+      {
+        kind: 'section',
+        id: 'effects-all',
+        labelKey: 'phone.inspector.moreTools',
+        section: 'effects',
+        icon: Plus,
+        panelHeightRatio: 0.6,
+      },
     ],
   },
   {
@@ -396,7 +411,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'mask',
     labelKey: 'editor.switcher.tooltips.masks',
     icon: Layers,
-    panelHeightRatio: 0.50, // mask cards + ops rows + opacity/brush sliders
+    panelHeightRatio: 0.5, // mask cards + ops rows + opacity/brush sliders
     tools: [{ kind: 'masks', id: 'masks', labelKey: 'editor.switcher.tooltips.masks', icon: Layers }],
   },
   {
@@ -454,5 +469,34 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
 export const getPhoneToolGroup = (id: PhoneToolGroup): PhoneToolGroupDef =>
   PHONE_TOOL_GROUPS.find((group) => group.id === id) ?? PHONE_TOOL_GROUPS[0];
 
-/** Tool remembered per group switch: falls back to the group's first tool. */
-export const defaultToolFor = (id: PhoneToolGroup): string => getPhoneToolGroup(id).tools[0].id;
+/** Panel height clamps (CSS px). The floating inspector is sized from the
+ * MEASURED content height (PhoneInspector publishes it through the UI store);
+ * these bounds keep a degenerate measurement from collapsing the strip or
+ * covering the whole preview. */
+export const PHONE_PANEL_MIN_HEIGHT = 220;
+export const PHONE_PANEL_MAX_HEIGHT = 850;
+/** Fallback height fraction while nothing has been measured yet (first paint
+ * of a group, before ResizeObserver reports). */
+export const PHONE_PANEL_DEFAULT_RATIO = 0.38;
+/** Collapsed state: rating row + group strip only. */
+export const PHONE_PANEL_COLLAPSED_HEIGHT = 124;
+
+/** Tool a group lands on when switched to: the first real parameter surface.
+ * `auto` is a one-tap action chip, not a band ①② parameter tool — landing on
+ * it shows an action button where the user expects a slider (the store's
+ * cold-start default is 'exposure' for exactly this reason). */
+export const defaultToolFor = (id: PhoneToolGroup): string => {
+  const tools = getPhoneToolGroup(id).tools;
+  return (tools.find((tool) => tool.kind !== 'auto') ?? tools[0]).id;
+};
+
+/** Sheet a tool opens, if any. Opening a sheet is event-driven: the tap
+ * handlers call this and write `phoneSheet` in the same update. An effect
+ * keyed on the tool object cannot work — the defs are module constants, so
+ * the reference never changes (re-tapping the same chip would not re-open the
+ * sheet) and it fires spuriously on mount (re-opening a sheet the user closed
+ * the last time they were in the editor). */
+export const sheetForTool = (group: PhoneToolGroup, toolId: string): PhoneSheet => {
+  const tool = getPhoneToolGroup(group).tools.find((candidate) => candidate.id === toolId);
+  return tool && tool.kind === 'sheet' ? tool.sheet : null;
+};

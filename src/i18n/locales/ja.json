@@ -407,7 +407,6 @@
       "removeFromAlbum_other": "{{count}} 枚の画像をアルバムから削除",
       "renameImage_one": "画像名を変更",
       "renameImage_other": "{{count}} 枚の画像名を変更",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "補正設定をリセット",
       "resetAdjustments_other": "{{count}} 枚の画像の補正設定をリセット",
       "showExplorer": "エクスプローラーで表示",
@@ -1854,6 +1853,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "その他"
+    },
     "inspector": {
       "moreTools": "その他の調整"
     },

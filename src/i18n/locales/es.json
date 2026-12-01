@@ -423,9 +423,6 @@
       "renameImage_one": "Renombrar imagen",
       "renameImage_many": "Renombrar {{count}} imágenes",
       "renameImage_other": "Renombrar {{count}} imágenes",
-      "renameImage_other_one": "",
-      "renameImage_other_many": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Restablecer ajustes",
       "resetAdjustments_many": "Restablecer ajustes en {{count}} imágenes",
       "resetAdjustments_other": "Restablecer ajustes en {{count}} imágenes",
@@ -1905,6 +1902,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "Más"
+    },
     "inspector": {
       "moreTools": "Más ajustes"
     },

@@ -1,28 +1,75 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChartArea, X } from 'lucide-react';
+import clsx from 'clsx';
+import {
+  AlertOctagon,
+  BarChart3,
+  ChartArea,
+  CircleDot,
+  Columns3,
+  Palette,
+  Sun,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ParseKeys } from 'i18next';
 
 import ConnectedWaveform from '../panel/editor/ConnectedWaveform';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useEditorActions } from '../../hooks/useEditorActions';
 import { useWaveformControls } from '../../hooks/useWaveformControls';
+import { DisplayMode } from '../../utils/adjustments';
+
+interface PhoneScopeMode {
+  mode: DisplayMode;
+  labelKey: ParseKeys;
+  icon: LucideIcon;
+}
+
+// The shared waveform renders its channel switcher + clipping toggle inside a
+// mouse-hover overlay (Waveform.tsx `isHovered`, 250ms after `mouseenter`), so
+// on a touch screen those controls are unreachable — and their 28px buttons sit
+// far below the 44px touch budget. The phone panel therefore carries its own
+// always-visible control bar driving the same stores instead of requesting a
+// `forceShowControls` prop on the shared component (M5).
+const PHONE_SCOPE_MODES: PhoneScopeMode[] = [
+  { mode: DisplayMode.Luma, labelKey: 'ui.waveform.tooltips.luma', icon: Sun },
+  { mode: DisplayMode.Rgb, labelKey: 'ui.waveform.tooltips.rgb', icon: Palette },
+  { mode: DisplayMode.Parade, labelKey: 'ui.waveform.tooltips.parade', icon: Columns3 },
+  { mode: DisplayMode.Vectorscope, labelKey: 'ui.waveform.tooltips.vectorscope', icon: CircleDot },
+  { mode: DisplayMode.Histogram, labelKey: 'ui.waveform.tooltips.histogram', icon: BarChart3 },
+];
 
 /**
  * Canvas scopes overlay (P2 §6): a floating trigger on the canvas opens the
- * shared waveform (histogram/parade + channel switcher + clipping toggle) in
- * a compact top-left panel. Reuses the editor-store visibility flag and the
- * ConnectedWaveform pipeline — zero new scope logic.
+ * shared waveform (histogram/parade) in a compact top-left panel, together with
+ * a touch-sized channel switcher + clipping toggle. Reuses the editor-store
+ * visibility flag and the ConnectedWaveform pipeline — zero new scope logic.
  */
 export default function PhoneScopes() {
   const { t } = useTranslation();
   const isWaveformVisible = useEditorStore((state) => state.isWaveformVisible);
+  const activeChannel = useEditorStore((state) => state.activeWaveformChannel);
+  const showClipping = useEditorStore((state) => state.adjustments.showClipping ?? false);
   const theme = useSettingsStore((state) => state.theme);
-  const setEditor = useEditorStore((state) => state.setEditor);
-  const { onToggleWaveform } = useWaveformControls();
+  // Channel changes go through the shared hook on purpose: it sets the editor
+  // store AND persists `activeWaveformChannel` into appSettings, exactly like
+  // the desktop panel — a bare setEditor() call lost the choice on restart and
+  // diverged from desktop behaviour (M6).
+  const { onToggleWaveform, setActiveWaveformChannel } = useWaveformControls();
   const { setAdjustments } = useEditorActions();
 
-  const setDisplayMode = useCallback((mode: string) => setEditor({ activeWaveformChannel: mode }), [setEditor]);
+  // Same store mutation ConnectedWaveform performs for the desktop overlay.
+  const onToggleClipping = useCallback(
+    () => setAdjustments((prev) => ({ ...prev, showClipping: !prev.showClipping })),
+    [setAdjustments],
+  );
+
+  // The panel headline doubles as the "current channel" readout: the mode
+  // buttons are icon-only (44px budget, ~360px viewport), so the active mode's
+  // name is spelled out here.
+  const activeModeLabelKey = PHONE_SCOPE_MODES.find((entry) => entry.mode === activeChannel)?.labelKey;
 
   return (
     <>
@@ -31,7 +78,6 @@ export default function PhoneScopes() {
         aria-label={t('editor.adjustments.tooltips.toggleAnalytics')}
         aria-pressed={isWaveformVisible}
         className={
-
           'absolute right-3 top-28 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-surface/80 text-text-primary backdrop-blur transition-colors active:bg-surface select-none'
         }
         onClick={onToggleWaveform}
@@ -39,24 +85,69 @@ export default function PhoneScopes() {
         <ChartArea size={18} />
       </button>
       {isWaveformVisible && (
-        <div className="absolute left-2 top-16 z-20 flex w-[62%] flex-col gap-1 rounded-2xl bg-bg-primary/85 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)] backdrop-blur">
-          <div className="flex items-center justify-between gap-2 pl-1">
+        <div className="absolute left-2 top-16 z-20 flex w-[72%] flex-col gap-1 rounded-2xl bg-bg-primary/85 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)] backdrop-blur">
+          <div className="flex items-center justify-between gap-1 pl-1">
             <span className="min-w-0 truncate text-xs font-semibold text-text-primary">
-              {t('editor.adjustments.tooltips.toggleAnalytics')}
+              {t(activeModeLabelKey ?? 'editor.adjustments.tooltips.toggleAnalytics')}
             </span>
-            <button
-              type="button"
-              aria-label={t('phone.sheet.close')}
-              className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
-              onClick={onToggleWaveform}
-            >
-              <X size={16} />
-            </button>
+            <div className="flex shrink-0 items-center">
+              {/* Clipping toggle: 44px target in the header instead of the
+                  shared 28px hover button. */}
+              <button
+                type="button"
+                aria-label={
+                  showClipping ? t('ui.waveform.tooltips.hideClipping') : t('ui.waveform.tooltips.showClipping')
+                }
+                aria-pressed={showClipping}
+                className={clsx(
+                  'flex h-11 w-11 items-center justify-center rounded-full transition-colors',
+                  showClipping ? 'bg-accent text-button-text' : 'text-text-secondary active:bg-surface',
+                )}
+                onClick={onToggleClipping}
+              >
+                <AlertOctagon size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label={t('phone.sheet.close')}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
+                onClick={onToggleWaveform}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+          {/* Channel switcher: fixed 44px touch targets, scrollable on the
+              narrowest layouts. `phone-inspector-rail` drops the permanent
+              thick phone scrollbar in favour of the edge-clipped last item. */}
+          <div className="phone-inspector-rail flex items-center gap-1 overflow-x-auto pb-0.5">
+            {PHONE_SCOPE_MODES.map(({ mode, labelKey, icon: Icon }) => {
+              const isActive = activeChannel === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-label={t(labelKey)}
+                  aria-pressed={isActive}
+                  className={clsx(
+                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors select-none',
+                    isActive ? 'bg-accent text-button-text' : 'bg-surface text-text-secondary active:text-text-primary',
+                  )}
+                  onClick={() => setActiveWaveformChannel(mode)}
+                >
+                  <Icon size={16} />
+                </button>
+              );
+            })}
           </div>
           {/* The shared waveform fills its parent (h-full) — give it a fixed
-              band, mirroring the desktop panel's 256px default at ~62% width. */}
+              band, mirroring the desktop panel's 256px default at ~72% width. */}
           <div className="h-40">
-            <ConnectedWaveform setDisplayMode={setDisplayMode} setAdjustments={setAdjustments} theme={theme} />
+            <ConnectedWaveform
+              setDisplayMode={setActiveWaveformChannel}
+              setAdjustments={setAdjustments}
+              theme={theme}
+            />
           </div>
         </div>
       )}

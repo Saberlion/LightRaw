@@ -50,10 +50,20 @@ export type PhoneToolGroup =
   | 'ai'
   | 'export';
 
+/** Responsive layout bucket computed by App from the viewport + device class.
+ * Published through the UI store so non-visual consumers (the back-gesture
+ * chain) can tell whether the phone inspector is actually on screen instead of
+ * re-deriving the breakpoint rules. */
+export type LayoutMode = 'compact' | 'wide' | 'full';
+
 export interface PhoneInspectorState {
   group: PhoneToolGroup;
   /** Active tool/parameter id within the group (group-local). */
   tool: string;
+  /** Sheet collapsed to the group strip. Lives in the store (not in the mount
+   * host's local state) so the back-gesture chain can collapse the inspector
+   * before it falls through to exiting the editor. */
+  collapsed: boolean;
 }
 
 // Bottom sheets opened from the phone editor (P2 §4). One at a time; the

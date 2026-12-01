@@ -318,14 +318,21 @@ export default function MetadataPanel() {
             : '-',
     };
 
-    const cameraMakeModel = (['Make', 'Model'] as const)
-      .map((key) => {
-        const value = exif[key];
-        if (value === undefined || value === null || value === '') return '';
-        return String(KEY_CAMERA_SETTINGS_MAP[key].format!(value as number)).trim();
-      })
-      .filter(Boolean)
-      .join(' ');
+    // Make + Model, deduplicated: plenty of cameras write the maker into the
+    // model tag as well ("HUAWEI" + "HUAWEI Mate 60 Pro"), which used to
+    // render as "HUAWEI HUAWEI Mate 60 Pro".
+    const cameraMake = (() => {
+      const value = exif.Make;
+      if (value === undefined || value === null || value === '') return '';
+      return String(KEY_CAMERA_SETTINGS_MAP.Make.format!(value as number)).trim();
+    })();
+    const cameraModel = (() => {
+      const value = exif.Model;
+      if (value === undefined || value === null || value === '') return '';
+      return String(KEY_CAMERA_SETTINGS_MAP.Model.format!(value as number)).trim();
+    })();
+    const modelIncludesMake = cameraMake !== '' && cameraModel.toLowerCase().startsWith(cameraMake.toLowerCase());
+    const cameraMakeModel = [cameraMake, modelIncludesMake ? '' : cameraModel].filter(Boolean).join(' ');
     const cameraMakeModelSetting = {
       key: 'Model',
       label: t('editor.metadata.camera.model'),

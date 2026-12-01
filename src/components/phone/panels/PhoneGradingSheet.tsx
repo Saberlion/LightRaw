@@ -56,7 +56,10 @@ export default function PhoneGradingSheet({ onClose }: { onClose(): void }) {
 
   return (
     <BottomSheet title={t('adjustments.color.colorGrading')} onClose={onClose} heightPx={460}>
-      <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1" role="tablist">
+      <div
+        className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1"
+        role="tablist"
+      >
         {GRADING_RANGES.map((entry) => {
           const isActive = range === entry.id;
           return (
@@ -67,7 +70,9 @@ export default function PhoneGradingSheet({ onClose }: { onClose(): void }) {
               aria-selected={isActive}
               className={clsx(
                 'h-9 min-w-14 shrink-0 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
-                isActive ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
+                isActive
+                  ? 'bg-text-primary text-bg-primary'
+                  : 'bg-surface text-text-secondary active:text-text-primary',
               )}
               onClick={() => setRange(entry.id)}
             >

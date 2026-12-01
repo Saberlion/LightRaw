@@ -29,9 +29,7 @@ export interface AppNavigationProps {
   // useAppNavigation runs before useFileOperations in App.tsx while the latter
   // depends on this hook's handleSelectSubfolder - a cycle - so App.tsx stores
   // the importer in this ref right after useFileOperations returns.
-  importFilesRef?: React.MutableRefObject<
-    ((targetPath: string, source?: 'files' | 'album') => Promise<void>) | null
-  >;
+  importFilesRef?: React.MutableRefObject<((targetPath: string, source?: 'files' | 'album') => Promise<void>) | null>;
   refs: {
     transformWrapperRef: React.RefObject<any>;
     preloadedDataRef: React.RefObject<any>;
@@ -179,7 +177,17 @@ export function useAppNavigation({ clearThumbnailQueue, importFilesRef, refs }: 
     // isFullScreen must not survive an editor exit: it is only cleared inside
     // toggleFullScreen otherwise, and re-entering the editor would reopen into
     // the chrome-less preview (no toolbar/sheet, keyboard-only exits).
-    setUI({ activeView: 'library', slideDirection: 1, isFullScreen: false });
+    // The phone overlays are editor-scoped for the same reason: a drawer or
+    // sheet left open here would (a) swallow the next back gesture in the
+    // library — the back chain closes overlays before navigating — and
+    // (b) reappear on top of the editor the next time it mounts.
+    setUI({
+      activeView: 'library',
+      slideDirection: 1,
+      isFullScreen: false,
+      phoneSheet: null,
+      phoneFilmstripOpen: false,
+    });
   }, [refs]);
 
   const handleImageSelect = useCallback(
@@ -251,7 +259,10 @@ export function useAppNavigation({ clearThumbnailQueue, importFilesRef, refs }: 
 
       setUI({
         isLibraryExportPanelVisible: false,
-        compactEditorPanelHeightOverride: null,
+        // A sheet belongs to the image it was opened for — do not carry it
+        // across images. The filmstrip drawer deliberately survives: browsing
+        // images from the drawer is its whole purpose.
+        phoneSheet: null,
       });
 
       if (isFrontendCached && cached) {
@@ -611,7 +622,7 @@ export function useAppNavigation({ clearThumbnailQueue, importFilesRef, refs }: 
             }
             selectedPath = internalRoot;
           } else {
-            selectedPath = ((await invoke<string | null>(Invokes.PickOhosFolder)) ?? '');
+            selectedPath = (await invoke<string | null>(Invokes.PickOhosFolder)) ?? '';
           }
         } else {
           const selected = await open({ directory: true, multiple: false, defaultPath: await homeDir() });
@@ -729,12 +740,8 @@ export function useAppNavigation({ clearThumbnailQueue, importFilesRef, refs }: 
       // depend on a grant that must be re-activated on every launch (the
       // entire failure chain of porting doc §6.40). The app-internal library
       // root is the recommended default. Warn once — not on every launch.
-      const isFuseUserStorage = (p: string) =>
-        p.startsWith('/storage/Users/') || p.startsWith('/storage/media/');
-      if (
-        rootFolders.some(isFuseUserStorage) &&
-        !localStorage.getItem('lightraw.fuse-root-notice')
-      ) {
+      const isFuseUserStorage = (p: string) => p.startsWith('/storage/Users/') || p.startsWith('/storage/media/');
+      if (rootFolders.some(isFuseUserStorage) && !localStorage.getItem('lightraw.fuse-root-notice')) {
         localStorage.setItem('lightraw.fuse-root-notice', '1');
         toast.info(i18n.t('library.toasts.fuseRootNotice'), { autoClose: 10000 });
       }

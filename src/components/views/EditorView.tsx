@@ -1,4 +1,4 @@
-import { type RefObject, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from 'react';
+import { type RefObject, type PointerEvent as ReactPointerEvent, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,7 +9,15 @@ import Editor from '../panel/Editor';
 import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
 import PhoneInspector from '../phone/inspector/PhoneInspector';
-import { defaultToolFor } from '../phone/inspector/groups';
+import {
+  defaultToolFor,
+  getPhoneToolGroup,
+  PHONE_PANEL_COLLAPSED_HEIGHT,
+  PHONE_PANEL_DEFAULT_RATIO,
+  PHONE_PANEL_MAX_HEIGHT,
+  PHONE_PANEL_MIN_HEIGHT,
+  sheetForTool,
+} from '../phone/inspector/groups';
 import PhoneScopes from '../phone/PhoneScopes';
 import PhoneFilmstrip from '../phone/PhoneFilmstrip';
 
@@ -18,6 +26,7 @@ import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { getImageFlag } from '../../utils/imageFlags';
+import { useViewportSize } from '../../hooks/useViewportSize';
 
 import { ImageFile } from '../../types/library';
 import { Orientation, Panel } from '../../types/ui';
@@ -28,8 +37,6 @@ interface EditorViewProps {
   isResizing: boolean;
   layoutMode: 'compact' | 'wide' | 'full';
   isTouchUi: boolean;
-  compactEditorPanelHeight: number;
-  compactEditorPanelCollapsedHeight: number;
   thumbnailAspectRatio: ThumbnailAspectRatio;
   sortedImageList: ImageFile[];
   createResizeHandler: (stateKey: string, startSize: number) => (e: ReactPointerEvent<HTMLDivElement>) => void;
@@ -38,15 +45,23 @@ interface EditorViewProps {
   handleEditorContextMenu: (...args: any) => void;
   handleThumbnailContextMenu: (...args: any) => void;
   handleMainLibraryContextMenu?: (...args: any) => void;
-  handleImageClick: (...args: any) => void;
+  handleImageClick: (path: string, modifiers?: PhoneImageClickModifiers) => void;
   handleClearSelection: () => void;
   handleCopyAdjustments: () => void;
   handlePasteAdjustments: () => void;
   handleRate: (...args: any) => void;
   handleZoomChange: (zoom: number) => void;
-  handlePanelSelect: (panelId: any) => void;
   requestThumbnails: any;
-  renderAppPanel: (panelId: any, opts?: { compact?: boolean }) => React.ReactNode;
+  renderAppPanel: (panelId: any) => React.ReactNode;
+}
+
+/** The subset of a pointer/mouse event the image-click handler actually reads.
+ * Phone surfaces (filmstrip drawer) have no DOM event to forward, and casting
+ * `{}` to React.MouseEvent only works until some layer calls preventDefault. */
+export interface PhoneImageClickModifiers {
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
 }
 
 function FilmstripDropzone({ height }: { height: number }) {
@@ -80,8 +95,6 @@ export default function EditorView({
   isResizing,
   layoutMode,
   isTouchUi,
-  compactEditorPanelHeight,
-  compactEditorPanelCollapsedHeight,
   thumbnailAspectRatio,
   sortedImageList,
   createResizeHandler,
@@ -144,11 +157,41 @@ export default function EditorView({
   // Phone sheet (P2 §3): the group strip is always visible; the inspector body
   // collapses when the active group is tapped again. Group tap semantics:
   // tapping the open group collapses the sheet, tapping another group switches
-  // and keeps the sheet open.
-  const [isCompactPanelCollapsed, setCompactPanelCollapsed] = useState(false);
+  // and keeps the sheet open. The collapsed flag lives in the UI store (not in
+  // this mount host's local state) so the back-gesture chain can collapse the
+  // inspector before it falls through to leaving the editor.
+  const { isCompactPanelCollapsed, phoneInspectorGroup, phoneInspectorTool, phonePanelContentHeight } = useUIStore(
+    useShallow((state) => ({
+      isCompactPanelCollapsed: state.phoneInspector.collapsed,
+      phoneInspectorGroup: state.phoneInspector.group,
+      phoneInspectorTool: state.phoneInspector.tool,
+      phonePanelContentHeight: state.phonePanelContentHeight,
+    })),
+  );
   const isCompactSheetOpen = !isCompactPanelCollapsed;
 
-  const phoneInspectorGroup = useUIStore((state) => state.phoneInspector.group);
+  const viewportSize = useViewportSize();
+
+  // Floating inspector height: driven by the MEASURED content height that
+  // PhoneInspector publishes (content + fixed bottom zone), clamped to the
+  // phone bounds. The per-group `panelHeightRatio` in groups.ts only seeds the
+  // first paint, before ResizeObserver has reported — hand-tuned ratios alone
+  // cannot track content that scales with viewport WIDTH (the curve canvas is
+  // `aspect-square`) while the panel scales with viewport HEIGHT, which is why
+  // every ratio needed re-tuning per device.
+  const compactEditorPanelHeight = useMemo(() => {
+    const { height: viewportH } = viewportSize;
+    const max = Math.max(PHONE_PANEL_MIN_HEIGHT, Math.min(Math.round(viewportH * 0.85), PHONE_PANEL_MAX_HEIGHT));
+    const group = getPhoneToolGroup(phoneInspectorGroup);
+    const tool = group.tools.find((candidate) => candidate.id === phoneInspectorTool);
+    const ratio =
+      (tool && tool.kind === 'section' ? tool.panelHeightRatio : undefined) ??
+      group.panelHeightRatio ??
+      PHONE_PANEL_DEFAULT_RATIO;
+    const natural = phonePanelContentHeight ?? Math.round(viewportH * ratio);
+    return Math.max(PHONE_PANEL_MIN_HEIGHT, Math.min(natural, max));
+  }, [viewportSize.height, phoneInspectorGroup, phoneInspectorTool, phonePanelContentHeight]);
+  const compactEditorPanelCollapsedHeight = PHONE_PANEL_COLLAPSED_HEIGHT;
 
   // Dynamic canvas height (compact): size the editor area to chrome +
   // width-fitted image height so the preview top-aligns instead of
@@ -157,36 +200,36 @@ export default function EditorView({
   // Portrait/tall images clamp to the full viewport height and still fill
   // it edge to edge (extending behind the floating inspector).
   const imageContentSize = useEditorStore(useShallow(getZoomContentSize));
-  const [viewportSize, setViewportSize] = useState(() =>
-    typeof window === 'undefined' ? { w: 0, h: 0 } : { w: window.innerWidth, h: window.innerHeight },
-  );
-  useEffect(() => {
-    const onResize = () => setViewportSize({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
   const compactCanvasHeight = useMemo(() => {
-    if (layoutMode !== 'compact' || !imageContentSize.width || !imageContentSize.height) return undefined;
-    const { w: viewportW, h: viewportH } = viewportSize;
+    // Full-screen preview keeps the natural flex height: there is no toolbar
+    // chrome to reserve, and clamping to the fitted image height would pin a
+    // landscape image to the top of a portrait viewport with dead space below.
+    if (layoutMode !== 'compact' || isFullScreen) return undefined;
+    if (!imageContentSize.width || !imageContentSize.height) return undefined;
+    const { width: viewportW, height: viewportH } = viewportSize;
     if (!viewportW || !viewportH) return undefined;
-    // Editor root chrome (Editor.tsx): p-2 padding (8+8) + max-h-25 toolbar
-    // (100) + gap-2 (8), all in CSS px; padding collapses in fullscreen.
-    const chrome = isFullScreen ? 0 : 116;
-    const editorPaddingW = isFullScreen ? 0 : 16;
+    // Editor root chrome above the image viewport (Editor.tsx): p-2 top
+    // padding (8) + EditorToolbar root h-12 (48) + gap-2 (8) = 64 CSS px.
+    // NOTE: the toolbar container's max-h-25 is a CAP, not its height.
+    const chrome = 64;
+    const editorPaddingW = 16; // Editor root p-2, both sides
     const fittedH = ((viewportW - editorPaddingW) * imageContentSize.height) / imageContentSize.width;
     return Math.round(Math.min(viewportH, chrome + fittedH));
-  }, [layoutMode, imageContentSize.width, imageContentSize.height, viewportSize, isFullScreen]);
+  }, [layoutMode, isFullScreen, imageContentSize.width, imageContentSize.height, viewportSize]);
 
   const handlePhoneGroupTap = (id: typeof phoneInspectorGroup) => {
-    if (id === phoneInspectorGroup && !isCompactPanelCollapsed) {
-      setCompactPanelCollapsed(true);
+    if (id === phoneInspectorGroup) {
+      setUI((state) => ({
+        phoneInspector: { ...state.phoneInspector, collapsed: !state.phoneInspector.collapsed },
+      }));
       return;
     }
-    setCompactPanelCollapsed(false);
-    if (id !== phoneInspectorGroup) {
-      // Group switches close any open sheet — a sheet belongs to its tool.
-      setUI({ phoneInspector: { group: id, tool: defaultToolFor(id) }, phoneSheet: null });
-    }
+    // Switching groups expands the body and lands on the group's default tool.
+    // A group whose default tool is a sheet (info/export) opens it right away:
+    // sheet opening is event-driven because an effect keyed on the tool object
+    // cannot re-fire for a repeated tap (see groups.sheetForTool).
+    const tool = defaultToolFor(id);
+    setUI({ phoneInspector: { group: id, tool, collapsed: false }, phoneSheet: sheetForTool(id, tool) });
   };
 
   const editorNode = (
@@ -312,7 +355,7 @@ export default function EditorView({
                   ? 12
                   : Math.round(isCompactSheetOpen ? compactEditorPanelHeight : compactEditorPanelCollapsedHeight) + 12
               }
-              onImageSelect={(path) => handleImageClick(path, {} as React.MouseEvent)}
+              onImageSelect={(path) => handleImageClick(path, {})}
               onRate={(path, rating) => handleRate(rating, [path])}
               onRequestThumbnails={requestThumbnails}
             />

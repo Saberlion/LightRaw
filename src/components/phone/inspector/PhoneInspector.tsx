@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { AnimatePresence } from 'framer-motion';
@@ -8,7 +8,7 @@ import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import AdjustmentSliderResetProvider from '../../adjustments/AdjustmentSliderResetProvider';
 import { PhoneInspectorGroupBar } from './PhoneInspectorGroupBar';
 import { PHONE_SLIDER_TRACKS } from './adjustments/tracks';
-import { getPhoneToolGroup, PhoneSliderTool, PhoneTool, PhoneToolGroupDef } from './groups';
+import { getPhoneToolGroup, PhoneSliderTool, PhoneTool, PhoneToolGroupDef, sheetForTool } from './groups';
 import PhoneHslSheet from '../panels/PhoneHslSheet';
 import PhoneGradingSheet from '../panels/PhoneGradingSheet';
 import PhoneInfoSheet from '../panels/PhoneInfoSheet';
@@ -135,7 +135,10 @@ function WbToolContent() {
           return withKelvinWhiteBalance(prev, { ...resolveWhiteBalance(kelvinAsShot, prev), [key]: numericValue });
         }
         return prev.whiteBalance
-          ? withRelativeWhiteBalance(prev, { ...getRelativeWhiteBalance(asShotWhiteBalance, prev), [key]: numericValue })
+          ? withRelativeWhiteBalance(prev, {
+              ...getRelativeWhiteBalance(asShotWhiteBalance, prev),
+              [key]: numericValue,
+            })
           : { ...prev, [key]: numericValue };
       });
     },
@@ -155,7 +158,9 @@ function WbToolContent() {
             aria-selected={param === key}
             className={clsx(
               'h-8 rounded-full px-4 text-[13px] font-medium transition-colors select-none',
-              param === key ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
+              param === key
+                ? 'bg-text-primary text-bg-primary'
+                : 'bg-surface text-text-secondary active:text-text-primary',
             )}
             onClick={() => setParam(key)}
           >
@@ -166,8 +171,24 @@ function WbToolContent() {
       <Slider
         key={param}
         label={t(`adjustments.color.${param}`)}
-        max={param === 'temperature' ? (isKelvinMode ? MAX_TEMPERATURE : RELATIVE_RANGE) : isKelvinMode ? MAX_TINT : RELATIVE_RANGE}
-        min={param === 'temperature' ? (isKelvinMode ? MIN_TEMPERATURE : -RELATIVE_RANGE) : isKelvinMode ? -MAX_TINT : -RELATIVE_RANGE}
+        max={
+          param === 'temperature'
+            ? isKelvinMode
+              ? MAX_TEMPERATURE
+              : RELATIVE_RANGE
+            : isKelvinMode
+              ? MAX_TINT
+              : RELATIVE_RANGE
+        }
+        min={
+          param === 'temperature'
+            ? isKelvinMode
+              ? MIN_TEMPERATURE
+              : -RELATIVE_RANGE
+            : isKelvinMode
+              ? -MAX_TINT
+              : -RELATIVE_RANGE
+        }
         onChange={(event) => handleChange(param, event.target.value)}
         onDragStateChange={onDragStateChange}
         scale={param === 'temperature' && isKelvinMode ? kelvinSliderScale : undefined}
@@ -190,7 +211,7 @@ function SectionToolContent({ sectionName }: { sectionName: 'color' | 'details' 
   const sectionVisibility = useEditorStore((state) => state.adjustments.sectionVisibility);
   const appSettings = useSettingsStore((state) => state.appSettings);
   const theme = useSettingsStore((state) => state.theme);
-  const { setAdjustments } = useEditorActions();
+  const { setAdjustments, handleLutSelect } = useEditorActions();
 
   const activeTools = useMemo(
     () => getActiveTools({ activeTools: activeToolsState, sectionVisibility }),
@@ -223,6 +244,11 @@ function SectionToolContent({ sectionName }: { sectionName: 'color' | 'details' 
       onToggleTool={onToggleTool}
       adjustments={adjustments}
       setAdjustments={setAdjustments}
+      // Effects.tsx declares handleLutSelect as a REQUIRED prop and wires it
+      // straight into LUTControl's onLutSelect. AdjustmentSection forwards
+      // props through a Record<string, any>, so omitting it type-checks and
+      // then throws a TypeError the first time a LUT is tapped on the phone.
+      handleLutSelect={handleLutSelect}
       theme={theme}
       appSettings={appSettings}
       asShotWhiteBalance={selectedImage?.asShotWhiteBalance}
@@ -298,12 +324,11 @@ function ToolRail({
   const adjustments = useEditorStore((state) => state.adjustments);
 
   return (
-    <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar" role="tablist">
+    <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto" role="tablist">
       {group.tools.map((tool) => {
         const isActive = tool.id === activeToolId;
         const ToolIcon = 'icon' in tool ? tool.icon : undefined;
-        const value =
-          tool.kind === 'slider' ? formatToolValue(Number(adjustments[tool.key] ?? 0), tool.step) : '';
+        const value = tool.kind === 'slider' ? formatToolValue(Number(adjustments[tool.key] ?? 0), tool.step) : '';
         const isAuto = tool.kind === 'auto';
 
         return (
@@ -317,7 +342,9 @@ function ToolRail({
               // Auto chip gets an accent-tinted icon + trailing divider so it
               // reads as a one-tap action, not another slider param
               // (PetalClip benchmark §7 A3 review).
-              isAuto && !isActive && 'text-accent after:absolute after:-right-1.5 after:h-4 after:w-px after:bg-border-color',
+              isAuto &&
+                !isActive &&
+                'text-accent after:absolute after:-right-1.5 after:h-4 after:w-px after:bg-border-color',
             )}
             onClick={() => onSelect(tool.id)}
           >
@@ -330,9 +357,7 @@ function ToolRail({
             )}
             <span className="whitespace-nowrap">{t(tool.labelKey)}</span>
             {/* A1: current value on the selected chip (PetalClip benchmark §7) */}
-            {isActive && value && (
-              <span className="ml-0.5 text-[10px] tabular-nums opacity-70">{value}</span>
-            )}
+            {isActive && value && <span className="ml-0.5 text-[10px] tabular-nums opacity-70">{value}</span>}
           </button>
         );
       })}
@@ -426,12 +451,7 @@ function ToolContent({
  * scrollable content area by a border — they stay anchored regardless of
  * content scroll or canvas interaction.
  */
-export default function PhoneInspector({
-  isCollapsed,
-  bottomBar,
-  renderPanel,
-  onTapGroup,
-}: PhoneInspectorProps) {
+export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, onTapGroup }: PhoneInspectorProps) {
   const phoneInspector = useUIStore((state) => state.phoneInspector);
   const phoneSheet = useUIStore((state) => state.phoneSheet);
   const setUI = useUIStore((state) => state.setUI);
@@ -439,34 +459,102 @@ export default function PhoneInspector({
   const group = getPhoneToolGroup(phoneInspector.group);
   const tool = group.tools.find((candidate) => candidate.id === phoneInspector.tool) ?? group.tools[0];
 
-  // Selecting a sheet tool opens its sheet (rail tap or group default). The
-  // effect only reacts to tool changes, so closing the sheet leaves the tool
-  // parked on its re-open card until the user switches tools.
+  // The shared canvas gates every mask interaction — brush strokes, gradient
+  // drag-to-draw, color/luminance sampling, the AI subject box and the red
+  // overlay — on `activePanel === Panel.Masks` (Editor.tsx `isMasking`). The
+  // phone inspector replaces the desktop panel switcher, and the only other
+  // setter is a physical-keyboard shortcut, so the inspector must drive the
+  // flag itself; without it most mask types are inert on touch.
+  const isMaskTool = tool.kind === 'masks';
+  const setPanel = useUIStore((state) => state.setPanel);
   useEffect(() => {
-    if (tool.kind === 'sheet') {
-      setUI({ phoneSheet: tool.sheet });
-    }
-  }, [tool, setUI]);
+    if (!isMaskTool) return;
+    const previous = useUIStore.getState().activePanel;
+    setPanel(Panel.Masks);
+    return () => {
+      // Restore whatever the desktop layout had selected so rotating/resizing
+      // into a wide layout does not strand the user in the masks panel.
+      if (previous) setPanel(previous);
+    };
+  }, [isMaskTool, setPanel]);
 
   const selectTool = useCallback(
     (id: string) => {
-      setUI((state) => ({ phoneInspector: { group: state.phoneInspector.group, tool: id } }));
+      // Opening a sheet belongs to the tap, not to an effect on `tool`: the
+      // defs are module constants, so an effect keyed on the tool object never
+      // re-fires for a repeated tap on the same chip (see groups.sheetForTool).
+      const sheet = sheetForTool(phoneInspector.group, id);
+      setUI((state) => ({
+        phoneInspector: { ...state.phoneInspector, tool: id },
+        ...(sheet ? { phoneSheet: sheet } : null),
+      }));
     },
-    [setUI],
+    [phoneInspector.group, setUI],
   );
 
   const closeSheet = useCallback(() => setUI({ phoneSheet: null }), [setUI]);
+
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const chromeRef = useRef<HTMLDivElement>(null);
+
+  // Publish the height the inspector actually needs (natural content +
+  // padding + fixed bottom zone). The mount host sizes the floating panel from
+  // it, so the panel fits its content on ANY device instead of relying on the
+  // hand-tuned per-group viewport ratio (which cannot track content that scales
+  // with viewport width — the curve canvas is aspect-square — while the panel
+  // scales with viewport height). ResizeObserver covers group/tool switches,
+  // locale changes and rotation.
+  useEffect(() => {
+    // Collapsed uses a constant strip height; publishing here would make the
+    // expand transition start from the wrong value.
+    if (isCollapsed) return;
+    // Desktop panels rendered inline (crop / AI / presets / export / LUT) are
+    // `h-full`: they fill whatever height the panel gives them and scroll
+    // internally, so they have NO intrinsic height to measure. Feeding their
+    // measured height back into the panel height would ratchet it to the
+    // maximum (taller panel -> taller h-full content -> taller measurement).
+    // Those tools keep the group's ratio; publishing null makes the mount host
+    // fall back to it.
+    if (tool.kind === 'panel') {
+      if (useUIStore.getState().phonePanelContentHeight !== null) {
+        setUI({ phonePanelContentHeight: null });
+      }
+      return;
+    }
+    const measure = () => {
+      const content = contentRef.current?.offsetHeight ?? 0;
+      const scrollerStyle = scrollerRef.current ? getComputedStyle(scrollerRef.current) : null;
+      const paddingY = scrollerStyle
+        ? (parseFloat(scrollerStyle.paddingTop) || 0) + (parseFloat(scrollerStyle.paddingBottom) || 0)
+        : 0;
+      const chrome = chromeRef.current?.offsetHeight ?? 0;
+      const next = Math.ceil(content + paddingY + chrome);
+      if (next > 0 && next !== useUIStore.getState().phonePanelContentHeight) {
+        setUI({ phonePanelContentHeight: next });
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    if (contentRef.current) observer.observe(contentRef.current);
+    if (chromeRef.current) observer.observe(chromeRef.current);
+    measure();
+    return () => observer.disconnect();
+  }, [isCollapsed, setUI, tool.kind]);
 
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg-primary/45">
       {/* ── Scrollable content zone (content anchored to BOTTOM so the
            parameter row + slider sit directly above the tool rail;
-           semi-transparent — the preview image shows through) ── */}
+           semi-transparent — the preview image shows through). The inner
+           wrapper is what gets measured: min-h-full stretches it to the
+           scroller, so only its child reports the natural content height. ── */}
       {!isCollapsed && (
         <AdjustmentSliderResetProvider>
-          <div className="phone-inspector-rail min-h-0 flex-1 overflow-y-auto custom-scrollbar px-[15px] pt-2 pb-1">
+          <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto px-[15px] pt-2 pb-1">
             <div className="flex min-h-full flex-col justify-end">
-              <ToolContent group={group} tool={tool} renderPanel={renderPanel} />
+              <div ref={contentRef}>
+                <ToolContent group={group} tool={tool} renderPanel={renderPanel} />
+              </div>
             </div>
           </div>
         </AdjustmentSliderResetProvider>
@@ -474,14 +562,22 @@ export default function PhoneInspector({
       {isCollapsed && <div className="shrink-0 border-t border-surface">{bottomBar}</div>}
 
       {/* ── FIXED bottom zone (shrink-0, never scrolls, never moves;
-           semi-transparent so the image continues behind it) ── */}
-      <div className="shrink-0 px-[15px] pt-1.5 pb-1">
-        {!isCollapsed && group.tools.length > 1 && (
-          <ToolRail group={group} activeToolId={tool.id} onSelect={selectTool} />
-        )}
-      </div>
-      <div className="shrink-0 border-t border-border-color/30 px-1 pb-1.5 phone-inspector-group-bar">
-        <PhoneInspectorGroupBar activeGroup={group.id} onTapGroup={onTapGroup} />
+           semi-transparent so the image continues behind it). Measured as a
+           unit so the panel height always includes it. The group bar clears
+           the OHOS gesture indicator via the native avoid-area bridge —
+           env(safe-area-inset-*) is unreliable in ArkWeb. ── */}
+      <div ref={chromeRef} className="shrink-0">
+        <div className="px-[15px] pt-1.5 pb-1">
+          {!isCollapsed && group.tools.length > 1 && (
+            <ToolRail group={group} activeToolId={tool.id} onSelect={selectTool} />
+          )}
+        </div>
+        <div
+          className="shrink-0 border-t border-border-color/30 px-1"
+          style={{ paddingBottom: 'calc(6px + var(--safe-bottom, 0px))' }}
+        >
+          <PhoneInspectorGroupBar activeGroup={group.id} onTapGroup={onTapGroup} />
+        </div>
       </div>
 
       {/* Bottom sheets (z-50 overlay, above the fixed zone) */}

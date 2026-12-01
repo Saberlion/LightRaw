@@ -11,7 +11,16 @@ import {
   MergePreview,
   MergeSettings,
 } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, CollapsibleSectionsState, PhoneTab, PhoneInspectorState, PhoneSheet } from '../types/ui';
+import {
+  Panel,
+  UiVisibility,
+  PanelRegion,
+  CollapsibleSectionsState,
+  PhoneTab,
+  PhoneInspectorState,
+  PhoneSheet,
+  LayoutMode,
+} from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import { pickCropGeometry } from '../utils/adjustments';
@@ -330,6 +339,14 @@ export interface UIState {
   // Phone editor filmstrip drawer (P2 §7): transient canvas overlay for
   // switching/rating images without leaving the editor.
   phoneFilmstripOpen: boolean;
+  // Measured natural height (content + fixed bottom zone, CSS px) of the phone
+  // inspector, published by PhoneInspector via ResizeObserver. The mount host
+  // sizes the floating panel from it so the panel fits its content instead of
+  // a hand-tuned per-group viewport ratio. `null` until the first measurement.
+  phonePanelContentHeight: number | null;
+  // Current responsive layout bucket (see types/ui LayoutMode). Synced by App;
+  // `null` before the first layout pass.
+  layoutMode: LayoutMode | null;
 
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -338,7 +355,6 @@ export interface UIState {
   rightTopHeight: number;
   filmstripColumns: number;
   filmstripShowFileInfo: boolean;
-  compactEditorPanelHeightOverride: number | null;
 
   panelLayout: Record<PanelRegion, Panel[]>;
   activePanels: Record<PanelRegion, Panel | null>;
@@ -406,9 +422,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   isLibraryExportPanelVisible: false,
   isSettingsOpen: false,
   phoneTab: 'gallery',
-  phoneInspector: { group: 'light', tool: 'exposure' },
+  phoneInspector: { group: 'light', tool: 'exposure', collapsed: false },
   phoneSheet: null,
   phoneFilmstripOpen: false,
+  phonePanelContentHeight: null,
+  layoutMode: null,
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,
@@ -417,7 +435,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   rightTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
   filmstripColumns: DEFAULT_FILMSTRIP_COLUMNS,
   filmstripShowFileInfo: false,
-  compactEditorPanelHeightOverride: null,
 
   panelLayout: {
     leftTop: [Panel.Metadata, Panel.FolderTree, Panel.Export],

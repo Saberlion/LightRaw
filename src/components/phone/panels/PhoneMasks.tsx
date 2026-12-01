@@ -1,29 +1,47 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { v4 as uuidv4 } from 'uuid';
-import { Plus, Trash2, Undo2, Eye, EyeOff, Layers } from 'lucide-react';
+import { Plus, Trash2, Undo2, Eye, EyeOff, Layers, Loader2 } from 'lucide-react';
 
 import Slider from '../../ui/Slider';
+import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import { MASK_AI_TYPES, MASK_BASIC_TYPES, MASK_RANGE_TYPES, MASK_ICON_MAP } from '../../panel/right/Masks';
-import { Mask, SubMask, ToolType } from '../../../types/masks';
+import { Mask, MaskType, SubMask, ToolType } from '../../../types/masks';
 import { createSubMask } from '../../../utils/maskUtils';
 import { ImageDimensions } from '../../../hooks/useImageRenderSize';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
-import { Adjustments, INITIAL_MASK_CONTAINER, MaskContainer } from '../../../utils/adjustments';
+import {
+  Adjustments,
+  getActiveTools,
+  INITIAL_MASK_CONTAINER,
+  MaskAdjustments,
+  MaskContainer,
+  toggleToolActive,
+} from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
 import type { BrushSettings } from '../../../types/editor';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
-import { useProcessStore } from '../../../store/useProcessStore';
+import { selectAiModelDownloadStatus, useProcessStore } from '../../../store/useProcessStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import type { ParseKeys } from 'i18next';
+
+/** Local-adjustment sections exposed on the phone. A mask's entire visual
+ * effect comes from its container's own `adjustments` (read at
+ * `render/uniforms.rs`), so basic + color are the two sections that actually
+ * make a mask do something; the remaining desktop sections stay out of the
+ * phone's scroll budget. */
+const LOCAL_ADJUSTMENT_SECTIONS = ['basic', 'color'] as const;
+type LocalAdjustmentSection = (typeof LOCAL_ADJUSTMENT_SECTIONS)[number];
 
 /** Compact section heading. */
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return <div className="pt-2 pb-1 text-xs font-semibold text-text-secondary">{children}</div>;
 }
 
-/** Pill chip used for mask operations. */
+/** Pill chip used for mask operations. h-11 keeps the 44px touch budget the
+ * phone layout uses elsewhere (see PhoneTabShell's tab bar comment). */
 function OpChip({
   label,
   icon,
@@ -42,7 +60,7 @@ function OpChip({
       type="button"
       onClick={onClick}
       className={clsx(
-        'flex h-8 min-w-14 shrink-0 items-center justify-center gap-1 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
+        'flex h-11 min-w-14 shrink-0 items-center justify-center gap-1 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
         active
           ? 'bg-text-primary text-bg-primary'
           : destructive
@@ -67,6 +85,10 @@ function OpChip({
 export default function PhoneMasks() {
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<LocalAdjustmentSection, boolean>>({
+    basic: true,
+    color: false,
+  });
 
   const { setAdjustments } = useEditorActions();
   const {
@@ -77,17 +99,23 @@ export default function PhoneMasks() {
     handleCancelAiTask,
   } = useAiMasking();
 
-  const masks = useEditorStore((state) => state.adjustments.masks);
+  const adjustments = useEditorStore((state) => state.adjustments);
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const activeMaskContainerId = useEditorStore((state) => state.activeMaskContainerId);
   const activeMaskId = useEditorStore((state) => state.activeMaskId);
   const brushSettings = useEditorStore((state) => state.brushSettings);
   const setEditor = useEditorStore((state) => state.setEditor);
   const activeAiTasks = useProcessStore((state) => state.activeAiTasks);
+  const aiModelDownloadStatus = useProcessStore(selectAiModelDownloadStatus);
+  const appSettings = useSettingsStore((state) => state.appSettings);
+  // The ai-free setting promises "no AI features at all" (and OHOS only ever
+  // runs cpu / ai-free), so the AI rail disappears entirely in that mode.
+  const isAiFree = appSettings?.aiProvider === 'ai-free';
 
-  const containers: Array<MaskContainer> = masks ?? [];
+  const containers: Array<MaskContainer> = adjustments.masks ?? [];
   const container = containers.find((m) => m.id === activeMaskContainerId);
   const activeSubMask = container?.subMasks.find((sm) => sm.id === activeMaskId);
+  const generatingSubMask = container?.subMasks.find((sm) => !!activeAiTasks[sm.id]);
 
   const onDragStateChange = useCallback(
     (isDragging: boolean) => useEditorStore.getState().setEditor({ isSliderDragging: isDragging }),
@@ -110,37 +138,106 @@ export default function PhoneMasks() {
       ),
     }));
 
+  // Local adjustments target the container's own `adjustments`, not the global
+  // ones (the renderer reads per-mask adjustments at uniforms.rs). Same shape
+  // as MasksPanel's setMaskContainerAdjustments, and it goes through the shared
+  // setAdjustments so every slider drag lands on the undo stack.
+  const containerId: string | null = container?.id ?? null;
+  const setContainerAdjustments = useCallback(
+    (updater: MaskAdjustments | ((prev: MaskAdjustments) => MaskAdjustments)) => {
+      if (!containerId) return;
+      setAdjustments((prev: Adjustments) => ({
+        ...prev,
+        masks: (prev.masks ?? []).map((m) =>
+          m.id === containerId
+            ? { ...m, adjustments: typeof updater === 'function' ? updater(m.adjustments) : updater }
+            : m,
+        ),
+      }));
+    },
+    [containerId, setAdjustments],
+  );
+
+  const containerAdjustments = container?.adjustments;
+  const activeTools = useMemo(
+    () =>
+      getActiveTools({
+        activeTools: containerAdjustments?.activeTools,
+        sectionVisibility: containerAdjustments?.sectionVisibility,
+      }),
+    [containerAdjustments],
+  );
+
+  const onToggleContainerTool = useCallback(
+    (id: string) => {
+      setContainerAdjustments((prev) => ({ ...prev, activeTools: toggleToolActive(getActiveTools(prev), id) }));
+    },
+    [setContainerAdjustments],
+  );
+
+  // Fallback selection sweep (M2, mirrors MasksPanel): deleting, undoing or
+  // bulk-reloading masks can strand the active ids. A stranded container id
+  // leaves the cards unhighlighted and the canvas without a sub-mask, so the
+  // dangling id is dropped here instead of lingering.
+  useEffect(() => {
+    if (!activeMaskContainerId) return;
+    if (!containers.some((m) => m.id === activeMaskContainerId)) {
+      setEditor({ activeMaskContainerId: null, activeMaskId: null });
+    }
+  }, [containers, activeMaskContainerId, setEditor]);
+
   // Mirrors MasksPanel.createMaskLogic: initial parameters per type so the
-  // canvas layer starts in a sane state (geometry placeholders, depth range).
+  // canvas layer starts in a sane state. Linear/Radial and Color/Luminance are
+  // seeded separately — a radial mask's feather is a 0..1 fraction on the Rust
+  // side (shapes.rs clamps it), so handing it the range-picker's 35 would flood
+  // the whole mask and leave no solid core.
   const buildSubMask = (type: Mask) => {
     const subMask = selectedImage
       ? createSubMask(type, selectedImage)
       : createSubMask(type, { width: 1000, height: 1000 } as ImageDimensions);
 
+    const steps = adjustments?.orientationSteps || 0;
+    const isRotated = steps === 1 || steps === 3;
+    const imgWidth = (isRotated ? selectedImage?.height : selectedImage?.width) || 1000;
+    const imgHeight = (isRotated ? selectedImage?.width : selectedImage?.height) || 1000;
+
     if (type === Mask.Linear && subMask.parameters) {
-      const isRotated = (useEditorStore.getState().adjustments?.orientationSteps || 0) % 2 !== 0;
-      const width = selectedImage?.width || 1000;
-      const height = selectedImage?.height || 1000;
-      subMask.parameters.range = Math.min(isRotated ? height : width, isRotated ? width : height) * 0.1;
+      subMask.parameters.range = Math.min(imgWidth, imgHeight) * 0.1;
     }
+
     if (type === Mask.Linear || type === Mask.Radial || type === Mask.Color || type === Mask.Luminance) {
-      subMask.parameters = {
-        ...subMask.parameters,
-        isInitialDraw: true,
-        startX: -10000,
-        startY: -10000,
-        endX: -10000,
-        endY: -10000,
-        centerX: -10000,
-        centerY: -10000,
-        radiusX: 0,
-        radiusY: 0,
-        targetX: -10000,
-        targetY: -10000,
-        tolerance: 20,
-        feather: 35,
-      };
+      if (!subMask.parameters) subMask.parameters = {};
+      subMask.parameters.isInitialDraw = true;
+      if (type === Mask.Linear || type === Mask.Radial) {
+        // Geometry sentinels only: the canvas layer replaces them with the
+        // first drag. Feather/rotation stay as createSubMask set them.
+        subMask.parameters.startX = -10000;
+        subMask.parameters.startY = -10000;
+        subMask.parameters.endX = -10000;
+        subMask.parameters.endY = -10000;
+        subMask.parameters.centerX = -10000;
+        subMask.parameters.centerY = -10000;
+        subMask.parameters.radiusX = 0;
+        subMask.parameters.radiusY = 0;
+      } else {
+        // Colour / luminance range masks: no geometry, just the picker's
+        // target sentinel and the default tolerance/feather (0..100 scale).
+        subMask.parameters.targetX = -10000;
+        subMask.parameters.targetY = -10000;
+        subMask.parameters.tolerance = 20;
+        subMask.parameters.feather = 35;
+      }
     }
+
+    if (type === Mask.MatchBrush && subMask.parameters) {
+      // Sample points are mapped output -> source image in match_brush.rs, so
+      // the orientation the mask was sampled in has to travel with it.
+      subMask.parameters.rotation = adjustments?.rotation || 0;
+      subMask.parameters.flipHorizontal = adjustments?.flipHorizontal || false;
+      subMask.parameters.flipVertical = adjustments?.flipVertical || false;
+      subMask.parameters.orientationSteps = steps;
+    }
+
     if (type === Mask.AiDepth) {
       subMask.parameters = {
         ...subMask.parameters,
@@ -159,8 +256,9 @@ export default function PhoneMasks() {
     else if (type === Mask.AiSky) handleGenerateAiSkyMask(subMaskId);
     else if (type === Mask.AiFace) handleGenerateAiFaceMask(subMaskId, parameters?.parts ?? []);
     else if (type === Mask.AiDepth) handleGenerateAiDepthMask(subMaskId, parameters);
-    // AiText needs a text prompt collected before generation — no auto-run on
-    // create (prompt entry is a follow-up surface).
+    // AiText is not offered here: it needs a prompt up front, and the phone has
+    // no prompt surface, so the rail filters it out instead of creating a mask
+    // that could never generate anything.
   };
 
   const handleCreate = (type: Mask) => {
@@ -212,41 +310,51 @@ export default function PhoneMasks() {
   const withBrushDefaults = (settings: BrushSettings | null): BrushSettings =>
     settings ?? { size: 100, feather: 50, tool: ToolType.Brush };
 
-  const renderTypeRail = (titleKey: ParseKeys, types: typeof MASK_AI_TYPES) => (
-    <>
-      <SectionLabel>{t(titleKey)}</SectionLabel>
-      <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
-        {types.map((maskType) => {
-          const Icon = MASK_ICON_MAP[maskType.type];
-          return (
-            <button
-              key={maskType.type}
-              type="button"
-              className={clsx(
-                'flex h-16 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface px-2 transition-colors active:bg-card-active select-none',
-              )}
-              onClick={() => handleCreate(maskType.type)}
-            >
-              <Icon size={18} className="text-text-primary" />
-              <span className="max-w-full truncate text-[11px] leading-none text-text-secondary">
-                {formatMaskTypeName(maskType.type)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
+  const renderTypeRail = (titleKey: ParseKeys, types: Array<MaskType>) => {
+    // `disabled` is the coming-soon flag from Masks.tsx; the desktop greys
+    // those tiles out and refuses the click, so the phone doesn't offer them —
+    // and a rail with nothing left renders no heading either.
+    const available = types.filter((maskType) => !maskType.disabled);
+    if (available.length === 0) return null;
+    return (
+      <>
+        <SectionLabel>{t(titleKey)}</SectionLabel>
+        <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+          {available.map((maskType) => {
+            const Icon = MASK_ICON_MAP[maskType.type];
+            return (
+              <button
+                key={maskType.type}
+                type="button"
+                className={clsx(
+                  'flex h-16 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface px-2 transition-colors active:bg-card-active select-none',
+                )}
+                onClick={() => handleCreate(maskType.type)}
+              >
+                <Icon size={18} className="text-text-primary" />
+                <span className="max-w-full truncate text-[11px] leading-none text-text-secondary">
+                  {formatMaskTypeName(maskType.type)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </>
+    );
+  };
+
+  // AI rail contents: nothing under ai-free, and no AiText (see startAiGeneration).
+  const aiTypes = isAiFree ? [] : MASK_AI_TYPES.filter((maskType) => maskType.type !== Mask.AiText);
 
   if (isCreating) {
     return (
       <div>
-        {renderTypeRail('editor.masks.aiTitle', MASK_AI_TYPES)}
+        {renderTypeRail('editor.masks.aiTitle', aiTypes)}
         {renderTypeRail('editor.masks.basicTitle', MASK_BASIC_TYPES)}
         {renderTypeRail('editor.masks.rangeTitle', MASK_RANGE_TYPES)}
         <button
           type="button"
-          className="mt-3 h-9 w-full rounded-full bg-surface text-sm font-medium text-text-secondary active:bg-card-active select-none"
+          className="mt-3 h-11 w-full rounded-full bg-surface text-sm font-medium text-text-secondary active:bg-card-active select-none"
           onClick={() => setIsCreating(false)}
         >
           {t('library.header.cancel')}
@@ -319,7 +427,10 @@ export default function PhoneMasks() {
 
       {container && (
         <>
-          {/* Container operations (P2 §5.2 row 1). */}
+          {/* Container operations (P2 §5.2 row 1). Delete sits at the far end
+             behind a divider: a thumb aiming for "hide" must not land on an
+             irreversible delete (undo is the safety net, so no confirm sheet,
+             same as the desktop row). */}
           <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
             <OpChip
               label={t('editor.masks.settings.invertMask')}
@@ -332,6 +443,7 @@ export default function PhoneMasks() {
               icon={container.visible ? <EyeOff size={14} /> : <Eye size={14} />}
               onClick={() => updateContainer(container.id!, { visible: !container.visible })}
             />
+            <span aria-hidden className="ml-auto h-6 w-px shrink-0 bg-border-color" />
             <OpChip
               label={t('editor.masks.actions.deleteMask')}
               icon={<Trash2 size={14} />}
@@ -340,7 +452,9 @@ export default function PhoneMasks() {
             />
           </div>
 
-          {/* Sub-mask chips: tap to make the sub-mask the canvas/parameter target. */}
+          {/* Sub-mask chips: tap to make the sub-mask the canvas/parameter
+             target — or, while it is generating, to cancel that generation
+             (M1: the only other way out was deleting the whole mask). */}
           <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
             {container.subMasks.map((sm) => {
               const isActive = sm.id === activeMaskId;
@@ -352,21 +466,41 @@ export default function PhoneMasks() {
                   type="button"
                   aria-current={isActive ? 'true' : undefined}
                   className={clsx(
-                    'flex h-8 min-w-14 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
+                    'flex h-11 min-w-14 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
                     isActive
                       ? 'bg-text-primary text-bg-primary'
                       : 'bg-surface text-text-secondary active:text-text-primary',
                   )}
-                  onClick={() => setEditor({ activeMaskId: sm.id })}
+                  onClick={() => (generating ? handleCancelAiTask(sm.id) : setEditor({ activeMaskId: sm.id }))}
                 >
-                  <Icon size={14} className={generating ? 'animate-pulse' : undefined} />
+                  {generating ? <Loader2 size={14} className="animate-spin" /> : <Icon size={14} />}
                   {getSubMaskName(sm)}
                 </button>
               );
             })}
           </div>
 
-          {/* Active sub-mask operations (P2 §5.2 row 2). */}
+          {/* Generation status (M1): also the model-download readout, since the
+             first SAM / DepthAnything run pulls hundreds of MB before the mask
+             arrives and previously looked like a hang. Tapping cancels. */}
+          {generatingSubMask && (
+            <button
+              type="button"
+              className="flex h-11 w-full items-center gap-2 rounded-full bg-surface px-3 text-xs font-medium text-text-secondary transition-colors active:bg-card-active select-none"
+              onClick={() => handleCancelAiTask(generatingSubMask.id)}
+            >
+              <Loader2 size={14} className="shrink-0 animate-spin text-accent" />
+              <span className="min-w-0 flex-1 truncate text-left">
+                {aiModelDownloadStatus
+                  ? `${t('editor.masks.settings.aiModelDownloading')}${aiModelDownloadStatus}`
+                  : t('editor.ai.settings.generating')}
+              </span>
+              <span className="shrink-0 text-text-primary">{t('library.header.cancel')}</span>
+            </button>
+          )}
+
+          {/* Active sub-mask operations (P2 §5.2 row 2). Same destructive-action
+             separation as the container row above. */}
           {activeSubMask && (
             <div className="flex flex-col gap-1">
               <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
@@ -383,6 +517,7 @@ export default function PhoneMasks() {
                   icon={activeSubMask.visible ? <EyeOff size={14} /> : <Eye size={14} />}
                   onClick={() => updateSubMask(activeSubMask.id, { visible: !activeSubMask.visible })}
                 />
+                <span aria-hidden className="ml-auto h-6 w-px shrink-0 bg-border-color" />
                 <OpChip
                   label={t('editor.masks.actions.deleteMask')}
                   icon={<Trash2 size={14} />}
@@ -454,6 +589,38 @@ export default function PhoneMasks() {
               )}
             </div>
           )}
+
+          {/* Local adjustments (C2 fix): the renderer only reads the container's
+             own adjustments, so without these sliders a mask changed nothing on
+             the image. Reuses the desktop section components (basic/color);
+             basic is open by default, color is one tap away to keep the
+             phone's scroll budget sane. */}
+          <div className="flex flex-col">
+            <SectionLabel>{t('editor.masks.maskAdjustmentsTitle')}</SectionLabel>
+            <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+              {LOCAL_ADJUSTMENT_SECTIONS.map((section) => (
+                <OpChip
+                  key={section}
+                  label={t(`editor.adjustments.sections.${section}` as ParseKeys)}
+                  active={openSections[section]}
+                  onClick={() => setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }))}
+                />
+              ))}
+            </div>
+            {LOCAL_ADJUSTMENT_SECTIONS.filter((section) => openSections[section]).map((section) => (
+              <AdjustmentSection
+                key={section}
+                sectionName={section}
+                activeTools={activeTools}
+                onToggleTool={onToggleContainerTool}
+                adjustments={container.adjustments}
+                setAdjustments={setContainerAdjustments}
+                isForMask
+                appSettings={appSettings}
+                onDragStateChange={onDragStateChange}
+              />
+            ))}
+          </div>
         </>
       )}
     </div>

@@ -1,8 +1,12 @@
 /* Phone inspector rails (P2 §3.1 bands ④/⑤): the horizontal scroll
    affordance is the edge-clipped last item by design, so the thick
    phone-shell scrollbar (styles.css .phone-tab-shell rule) would just sit
-   as a permanent bar under the pill rail. Hide it for these rails only. */
-.phone-inspector-rail::-webkit-scrollbar {
+   as a permanent bar under the pill rail. Hide it for HORIZONTAL rails only:
+   the very same class is also applied to the vertical `overflow-y-auto`
+   parameter zone (PhoneInspector.tsx), where the scrollbar is the only hint
+   that more sliders continue below — hiding it there removed the affordance
+   styles.css deliberately thickened for touch (M7). */
+.phone-inspector-rail.overflow-x-auto::-webkit-scrollbar {
   display: none;
 }
 
@@ -14,12 +18,15 @@
 
 /* Group bar right-edge fade (visual review: discoverability defect — 4+
    groups hidden off-screen with no hint). A subtle darkening on the right
-   edge suggests more content is scrollable. Works on any theme. */
-.phone-inspector-group-bar {
-  position: relative;
-}
-
-.phone-inspector-group-bar::after {
+   edge suggests more content is scrollable. Works on any theme.
+   Opt-in on purpose (L-css-fade): the class is attached by
+   PhoneInspectorGroupBar only while `scrollLeft + clientWidth < scrollWidth`,
+   so a rail whose groups all fit (wide screen / collapsed sheet) or that is
+   already scrolled to the end no longer shows a false "there is more" hint.
+   The element carrying the class must be `position: relative` and wrap the
+   scroll container — a ::after inside an overflow container would scroll away
+   with the content. */
+.phone-rail-fade::after {
   content: '';
   position: absolute;
   right: 0;
@@ -28,5 +35,5 @@
   width: 16px;
   pointer-events: none;
   border-radius: 0 999px 999px 0;
-  background: linear-gradient(to right, transparent, rgba(0, 0, 0, 0.10));
+  background: linear-gradient(to right, transparent, rgba(0, 0, 0, 0.1));
 }

@@ -22,7 +22,7 @@ export function useAndroidBackHandler() {
       // devices): which view/state the back gesture met and which branch ate
       // it. TC-PHONE-15/20 chain evidence.
       console.info(
-        `[ohos-back] view=${ui.activeView} fullscreen=${ui.isFullScreen} multi=${library.multiSelectedPaths.length} roots=${library.rootPaths?.length ?? 0}`,
+        `[ohos-back] view=${ui.activeView} layout=${ui.layoutMode} collapsed=${ui.phoneInspector.collapsed} fullscreen=${ui.isFullScreen} sheet=${ui.phoneSheet} multi=${library.multiSelectedPaths.length} roots=${library.rootPaths?.length ?? 0}`,
       );
 
       if (ui.confirmModalState.isOpen) {
@@ -115,6 +115,20 @@ export function useAndroidBackHandler() {
         return;
       }
 
+      // Phone editor inspector (P2 §3): the floating panel covers 26-64% of
+      // the screen, so back collapses it before it falls through to leaving
+      // the editor — otherwise one gesture both hides the tools and exits.
+      // Guarded on the published layout bucket: outside compact layout the
+      // inspector is not rendered, and collapsing it would swallow the gesture
+      // with no visible effect.
+      if (ui.activeView === 'editor' && ui.layoutMode === 'compact' && !ui.phoneInspector.collapsed) {
+        console.info('[ohos-back] -> collapse phone inspector');
+        ui.setUI((state) => ({
+          phoneInspector: { ...state.phoneInspector, collapsed: true },
+        }));
+        return;
+      }
+
       // Editor → library. Without this the OHOS back gesture fell through to
       // the ability default and terminated the app (D-25, TEST_REPORT_2026-11-04).
       // isFullScreen is reset defensively: it is otherwise only cleared inside
@@ -122,7 +136,13 @@ export function useAndroidBackHandler() {
       // the chrome-less preview with no touch way back out (TC-PHONE-20).
       if (ui.activeView === 'editor') {
         console.info('[ohos-back] -> editor -> library');
-        ui.setUI({ activeView: 'library', slideDirection: 1, isFullScreen: false });
+        ui.setUI({
+          activeView: 'library',
+          slideDirection: 1,
+          isFullScreen: false,
+          phoneSheet: null,
+          phoneFilmstripOpen: false,
+        });
         return;
       }
 

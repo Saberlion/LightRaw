@@ -1,4 +1,5 @@
 import { type PointerEvent as ReactPointerEvent, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -15,14 +16,10 @@ import {
 } from '@dnd-kit/core';
 import clsx from 'clsx';
 
-import { ArrowLeft } from 'lucide-react';
-import i18n from 'i18next';
 import TitleBar from './window/TitleBar';
 import FolderTree from './components/panel/right/FolderTree';
 import SettingsPanel from './components/panel/SettingsPanel';
 import ExportPanel from './components/panel/right/ExportPanel';
-import Text from './components/ui/Text';
-import { TextVariants } from './types/typography';
 import GlobalTooltip from './components/ui/GlobalTooltip';
 import AppModals from './components/modals/AppModals';
 import AgreementGate, { AGREEMENT_VERSION } from './components/AgreementGate';
@@ -45,7 +42,6 @@ import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
 import PhoneTabShell from './components/phone/PhoneTabShell';
 import PhoneExportSheet from './components/phone/panels/PhoneExportSheet';
-import { getPhoneToolGroup } from './components/phone/inspector/groups';
 
 import { ContextMenuProvider } from './context/ContextMenuContext';
 import { useSettingsStore } from './store/useSettingsStore';
@@ -85,12 +81,13 @@ import './i18n';
 
 import { Invokes } from './types/invokes';
 import { ImageFile, SortDirection } from './types/library';
-import { LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from './types/settings';
-import { Panel, PanelRegion } from './types/ui';
+import { LibraryViewMode, ThumbnailSize, ThumbnailAspectRatio } from './types/settings';
+import { LayoutMode, Panel, PanelRegion } from './types/ui';
 
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { isImmichAlbumId } from './utils/immichApi';
+import { isLightThemeId } from './utils/themes';
 import { useImmichEvents } from './hooks/useImmichEvents';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
@@ -158,11 +155,12 @@ function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; path
 function App() {
   const [activeImageDragItem, setActiveImageDragItem] = useState<{ path: string; paths: string[] } | null>(null);
 
-  const { appSettings, theme, osPlatform, isOhos, isOhosKnown, ohosDeviceType, handleSettingsChange } =
+  const { appSettings, theme, isSystemDark, osPlatform, isOhos, isOhosKnown, ohosDeviceType, handleSettingsChange } =
     useSettingsStore(
       useShallow((state) => ({
         appSettings: state.appSettings,
         theme: state.theme,
+        isSystemDark: state.isSystemDark,
         osPlatform: state.osPlatform,
         isOhos: state.isOhos,
         isOhosKnown: state.isOhosKnown,
@@ -180,14 +178,11 @@ function App() {
     uiVisibility,
     leftPanelWidth,
     rightPanelWidth,
-    compactEditorPanelHeightOverride,
     activePanel,
     activeLayoutDragItem,
     isSettingsOpen,
-    isLibraryExportPanelVisible,
     phoneSheet,
     setUI,
-    setPanel,
     setLayoutDragItem,
     dropPanel,
     dockFilmstripToBottom,
@@ -201,14 +196,11 @@ function App() {
       uiVisibility: state.uiVisibility,
       leftPanelWidth: state.leftPanelWidth,
       rightPanelWidth: state.rightPanelWidth,
-      compactEditorPanelHeightOverride: state.compactEditorPanelHeightOverride,
       activePanel: state.activePanel,
       activeLayoutDragItem: state.activeLayoutDragItem,
       isSettingsOpen: state.isSettingsOpen,
-      isLibraryExportPanelVisible: state.isLibraryExportPanelVisible,
       phoneSheet: state.phoneSheet,
       setUI: state.setUI,
-      setPanel: state.setPanel,
       setLayoutDragItem: state.setLayoutDragItem,
       dropPanel: state.dropPanel,
       dockFilmstripToBottom: state.dockFilmstripToBottom,
@@ -314,7 +306,6 @@ function App() {
 
   const isPortraitViewport = viewportSize.width > 0 && viewportSize.height > viewportSize.width;
 
-  type LayoutMode = 'compact' | 'wide' | 'full';
   const usePhoneLayout = isAndroid || isOhosPhone;
   const layoutMode: LayoutMode = usePhoneLayout
     ? viewportSize.width >= ANDROID_FULL_MIN_WIDTH
@@ -335,6 +326,13 @@ function App() {
 
   const useCompactPanels = layoutMode === 'compact';
   const useWidePanels = layoutMode === 'wide';
+
+  // Publish the bucket so consumers outside the React tree of the layout
+  // (the OHOS back-gesture chain) can tell whether the phone inspector is
+  // actually on screen, instead of re-deriving these breakpoint rules.
+  useEffect(() => {
+    if (useUIStore.getState().layoutMode !== layoutMode) setUI({ layoutMode });
+  }, [layoutMode, setUI]);
   // Phone tab shell (docs/HARMONYOS_PHONE_LAYOUT.md §3): only the OHOS phone
   // in its compact (portrait) layout gets the bottom tab navigation. Android
   // keeps its existing phone layout for now; landscape crosses 600px into
@@ -388,59 +386,6 @@ function App() {
     );
   }, [isOhos, ohosDeviceType, layoutMode, isTouchUi, viewportSize.width, viewportSize.height]);
 
-  const compactEditorPanelMinHeight = 220;
-  const compactEditorPanelMaxHeight =
-    viewportSize.height > 0
-      ? Math.max(compactEditorPanelMinHeight, Math.min(Math.round(viewportSize.height * 0.85), 850))
-      : 520;
-
-  const getDynamicCompactPanelHeight = () => {
-    const { originalSize, adjustments } = useEditorStore.getState();
-    const halfScreenHeight = viewportSize.height > 0 ? Math.round(viewportSize.height * 0.5) : 340;
-
-    if (!selectedImage || originalSize.width === 0 || originalSize.height === 0 || viewportSize.width === 0) {
-      return halfScreenHeight;
-    }
-    let effectiveRatio = originalSize.width / originalSize.height;
-    const orientationSteps = adjustments?.orientationSteps || 0;
-    if (orientationSteps % 2 !== 0) {
-      effectiveRatio = originalSize.height / originalSize.width;
-    }
-    if (adjustments?.aspectRatio && adjustments.aspectRatio > 0) {
-      effectiveRatio = adjustments.aspectRatio;
-    }
-    const desiredImageHeight = viewportSize.width / effectiveRatio;
-    const topUiEstimation = !appSettings?.decorations && !isWindowFullScreen ? 110 : 60;
-    const totalDesiredTopHeight = desiredImageHeight + topUiEstimation;
-    const calculatedBottomHeight = Math.round(viewportSize.height - totalDesiredTopHeight);
-    return Math.max(halfScreenHeight, calculatedBottomHeight);
-  };
-
-  // Panel height scales per group AND per tool (dynamic layout): slider
-  // tools get the group's default ratio; section tools (inline shared
-  // adjustment sections) override with their own taller ratio. The bottom
-  // bar never jumps during canvas interaction — it only transitions when
-  // switching groups/tools.
-  const phoneInspectorGroup = useUIStore((state) => state.phoneInspector.group);
-  const phoneInspectorTool = useUIStore((state) => state.phoneInspector.tool);
-  const activeGroupDef = getPhoneToolGroup(phoneInspectorGroup);
-  const activeToolDef = activeGroupDef.tools.find((t) => t.id === phoneInspectorTool);
-  // Section tools declare their own ratio; other tools fall back to the
-  // group's ratio; groups without a ratio default to 0.38.
-  const groupPanelRatio =
-    activeToolDef && activeToolDef.kind === 'section' && activeToolDef.panelHeightRatio
-      ? activeToolDef.panelHeightRatio
-      : (activeGroupDef.panelHeightRatio ?? 0.38);
-  const compactEditorPanelDefaultHeight =
-    viewportSize.height > 0 ? Math.round(viewportSize.height * groupPanelRatio) : 300;
-  const compactEditorPanelHeight = Math.max(
-    compactEditorPanelMinHeight,
-    Math.min(compactEditorPanelHeightOverride ?? compactEditorPanelDefaultHeight, compactEditorPanelMaxHeight),
-  );
-  // Collapsed strip (P2 §3.1): group bar (~66px incl. padding) + the rating /
-  // copy / paste row below it.
-  const compactEditorPanelCollapsedHeight = 124;
-
   const { handleCopyAdjustments, handlePasteAdjustments, handleResetAdjustments, handleZoomChange } =
     useEditorActions();
 
@@ -462,9 +407,7 @@ function App() {
   // Late-bound handleImportClick for useAppNavigation (see AppNavigationProps):
   // useFileOperations runs after useAppNavigation (it needs handleSelectSubfolder)
   // while the splash's handleOpenFolder needs the importer - the ref breaks the cycle.
-  const importFilesRef = useRef<((targetPath: string, source?: 'files' | 'album') => Promise<void>) | null>(
-    null,
-  );
+  const importFilesRef = useRef<((targetPath: string, source?: 'files' | 'album') => Promise<void>) | null>(null);
 
   const {
     handleGoHome,
@@ -639,7 +582,11 @@ function App() {
     return () => window.removeEventListener('contextmenu', handleGlobalContextMenu);
   }, []);
 
-  const isLightTheme = useMemo(() => [Theme.Light, Theme.Snow, Theme.Arctic].includes(theme as Theme), [theme]);
+  // Shared helper: resolves Theme.System (the default) through the OS color
+  // scheme. The previous inline id list misread 'system' as dark, so the
+  // 'light'/'dark' hint handed to children disagreed with the palette the
+  // theme hook actually applied.
+  const isLightTheme = useMemo(() => isLightThemeId(theme, isSystemDark), [theme, isSystemDark]);
 
   useEffect(() => {
     if (
@@ -732,15 +679,6 @@ function App() {
             uiVisibility: { ...state.uiVisibility, filmstrip: true },
           }));
         }
-      } else if (stateKey === 'compact') {
-        setUI({
-          compactEditorPanelHeightOverride: Math.round(
-            Math.max(
-              compactEditorPanelMinHeight,
-              Math.min(startSize - (moveEvent.clientY - startY), compactEditorPanelMaxHeight),
-            ),
-          ),
-        });
       }
     };
 
@@ -758,8 +696,7 @@ function App() {
       setIsResizing(false);
     };
 
-    document.documentElement.style.cursor =
-      stateKey === 'bottom' || stateKey === 'compact' ? 'row-resize' : 'col-resize';
+    document.documentElement.style.cursor = stateKey === 'bottom' ? 'row-resize' : 'col-resize';
 
     window.addEventListener('pointermove', doDrag, { passive: false });
     window.addEventListener('pointerup', stopDrag);
@@ -782,8 +719,6 @@ function App() {
         bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
         uiVisibility: { ...state.uiVisibility, filmstrip: true },
       }));
-    } else if (stateKey === 'compact') {
-      setUI({ compactEditorPanelHeightOverride: null });
     }
   };
 
@@ -804,13 +739,6 @@ function App() {
       unlistenPromise.then((unlisten: any) => unlisten());
     };
   }, [setUI]);
-
-  const handlePanelSelect = useCallback(
-    (panelId: Panel) => {
-      setPanel(panelId);
-    },
-    [setPanel],
-  );
 
   const handleToggleFolder = useCallback(
     async (path: string) => {
@@ -1166,8 +1094,6 @@ function App() {
                       isResizing={isResizing}
                       layoutMode={layoutMode}
                       isTouchUi={isTouchUi}
-                      compactEditorPanelHeight={compactEditorPanelHeight}
-                      compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
                       thumbnailAspectRatio={thumbnailAspectRatio}
                       sortedImageList={sortedImageList}
                       createResizeHandler={createResizeHandler}
@@ -1182,7 +1108,6 @@ function App() {
                       handlePasteAdjustments={handlePasteAdjustments}
                       handleRate={handleRate}
                       handleZoomChange={handleZoomChange}
-                      handlePanelSelect={handlePanelSelect}
                       requestThumbnails={requestThumbnails}
                       renderAppPanel={renderAppPanel}
                     />
@@ -1196,75 +1121,90 @@ function App() {
                 >
                   {usePhoneTabShell ? (
                     <>
-                    <PhoneTabShell
-                      onSelectAlbum={(album) => {
-                        handleSelectAlbum(album.id, album.name, album.images, false, false);
-                        setUI({ phoneTab: 'gallery' });
-                      }}
-                      onNewAlbum={() => setUI({ isCreateAlbumModalOpen: true })}
-                      onBatchDelete={handleDeleteSelected}
-                      onBatchExport={() =>
-                        setUI({ phoneSheet: 'export' })
-                      }
-                      onBatchCopy={handleCopyAdjustments}
-                      onBatchPaste={() => handlePasteAdjustments()}
-                      onBatchRate={handleRate}
-                      onBatchSetFlag={(flag, paths) => handleSetFlag(flag as 'pick' | 'reject', paths)}
-                      onBatchRenameFiles={handleRenameFiles}                      onClearSelection={handleClearSelection}
-                      tetheringSupported={tetheringSupported}
-                      renderTethering={() => (
-                        <div className="w-full h-full flex flex-col p-4">
-                          <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />
-                        </div>
-                      )}
-                      renderSettings={() => (
-                        <div className="w-full h-full flex flex-col p-4 pb-20 overflow-y-auto custom-scrollbar">
-                          <SettingsPanel
-                            appSettings={appSettings}
-                            onBack={() => setUI({ phoneTab: 'gallery' })}
-                            onLibraryRefresh={handleLibraryRefresh}
-                            onSettingsChange={handleSettingsChange}
-                            rootPaths={rootPaths}
-                          />
-                        </div>
-                      )}
-                    >
-                      <LibraryView
-                        sortedImageList={sortedImageList}
-                        groupBadgeInfo={groupBadgeInfo}
-                        thumbnailSize={thumbnailSize}
-                        thumbnailAspectRatio={thumbnailAspectRatio}
-                        libraryViewMode={libraryViewMode}
-                        isTouchUi={isTouchUi}
-                        layoutMode={layoutMode}
-                        setThumbnailSize={setThumbnailSize}
-                        setThumbnailAspectRatio={setThumbnailAspectRatio}
-                        setLibraryViewMode={setLibraryViewMode}
-                        handleClearSelection={handleClearSelection}
-                        handleLibraryImageSingleClick={handleLibraryImageSingleClick}
-                        handleImageSelect={handleImageSelect}
-                        handleRate={handleRate}
-                        handleThumbnailContextMenu={handleThumbnailContextMenu}
-                        handleMainLibraryContextMenu={handleMainLibraryContextMenu}
-                        handleContinueSession={handleContinueSession}
-                        handleGoHome={handleGoHome}
-                        handleOpenFolder={handleOpenFolder}
-                        handleNavigateToFolder={(path) => handleSelectSubfolder(path, false, undefined, true)}
-                        handleImportClick={handleImportClick}
-                        handleLibraryRefresh={handleLibraryRefresh}
-                        handleCopyAdjustments={handleCopyAdjustments}
-                        handlePasteAdjustments={handlePasteAdjustments}
-                        handleResetAdjustments={handleResetAdjustments}
-                        requestThumbnails={requestThumbnails}
-                        groupByDate
-                        isPhoneLayout
-                        gridBottomInset={80}
-                        hideBottomBar
-                      />
-                    </PhoneTabShell>
-                     {phoneSheet === 'export' && multiSelectedPaths.length > 0 && (
-                       <PhoneExportSheet key="batch-export" isBatch onClose={() => setUI({ phoneSheet: null })} />
-                     )}
+                      <PhoneTabShell
+                        onSelectAlbum={(album) => {
+                          handleSelectAlbum(album.id, album.name, album.images, false, false);
+                          setUI({ phoneTab: 'gallery' });
+                        }}
+                        onNewAlbum={() => setUI({ isCreateAlbumModalOpen: true })}
+                        onBatchDelete={handleDeleteSelected}
+                        onBatchExport={() => {
+                          // Guard in the action, not only in the render: a
+                          // render-time guard alone leaves phoneSheet === 'export'
+                          // behind once the selection is cleared, which then
+                          // swallows one back gesture and pops a (non-batch)
+                          // export sheet the next time the editor mounts.
+                          if (multiSelectedPaths.length === 0) return;
+                          setUI({ phoneSheet: 'export' });
+                        }}
+                        onBatchCopy={handleCopyAdjustments}
+                        onBatchPaste={() => handlePasteAdjustments()}
+                        onBatchRate={handleRate}
+                        onBatchSetFlag={(flag, paths) => handleSetFlag(flag as 'pick' | 'reject', paths)}
+                        onBatchRenameFiles={handleRenameFiles}
+                        onClearSelection={handleClearSelection}
+                        tetheringSupported={tetheringSupported}
+                        renderTethering={() => (
+                          <div className="w-full h-full flex flex-col p-4">
+                            <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />
+                          </div>
+                        )}
+                        renderSettings={() => (
+                          <div className="w-full h-full flex flex-col p-4 pb-20 overflow-y-auto custom-scrollbar">
+                            <SettingsPanel
+                              appSettings={appSettings}
+                              onBack={() => setUI({ phoneTab: 'gallery' })}
+                              onLibraryRefresh={handleLibraryRefresh}
+                              onSettingsChange={handleSettingsChange}
+                              rootPaths={rootPaths}
+                            />
+                          </div>
+                        )}
+                      >
+                        <LibraryView
+                          sortedImageList={sortedImageList}
+                          groupBadgeInfo={groupBadgeInfo}
+                          thumbnailSize={thumbnailSize}
+                          thumbnailAspectRatio={thumbnailAspectRatio}
+                          libraryViewMode={libraryViewMode}
+                          isTouchUi={isTouchUi}
+                          layoutMode={layoutMode}
+                          setThumbnailSize={setThumbnailSize}
+                          setThumbnailAspectRatio={setThumbnailAspectRatio}
+                          setLibraryViewMode={setLibraryViewMode}
+                          handleClearSelection={handleClearSelection}
+                          handleLibraryImageSingleClick={handleLibraryImageSingleClick}
+                          handleImageSelect={handleImageSelect}
+                          handleRate={handleRate}
+                          handleThumbnailContextMenu={handleThumbnailContextMenu}
+                          handleMainLibraryContextMenu={handleMainLibraryContextMenu}
+                          handleContinueSession={handleContinueSession}
+                          handleGoHome={handleGoHome}
+                          handleOpenFolder={handleOpenFolder}
+                          handleNavigateToFolder={(path) => handleSelectSubfolder(path, false, undefined, true)}
+                          handleImportClick={handleImportClick}
+                          handleLibraryRefresh={handleLibraryRefresh}
+                          handleCopyAdjustments={handleCopyAdjustments}
+                          handlePasteAdjustments={handlePasteAdjustments}
+                          handleResetAdjustments={handleResetAdjustments}
+                          requestThumbnails={requestThumbnails}
+                          groupByDate
+                          isPhoneLayout
+                          gridBottomInset={80}
+                          hideBottomBar
+                        />
+                      </PhoneTabShell>
+                      {/* Batch export sheet. The library container stays mounted
+                        (hidden) while the editor is open, so gate on the view
+                        too — otherwise this and the editor's own export sheet
+                        both mount and both run size estimation. Wrapped in
+                        AnimatePresence so BottomSheet's exit transition plays
+                        (the editor path already does). */}
+                      <AnimatePresence>
+                        {phoneSheet === 'export' && activeView !== 'editor' && multiSelectedPaths.length > 0 && (
+                          <PhoneExportSheet key="batch-export" isBatch onClose={() => setUI({ phoneSheet: null })} />
+                        )}
+                      </AnimatePresence>
                     </>
                   ) : (
                     <LibraryView

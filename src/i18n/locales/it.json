@@ -423,9 +423,6 @@
       "renameImage_one": "Rinomina Immagine",
       "renameImage_many": "Rinomina {{count}} Immagini",
       "renameImage_other": "Rinomina {{count}} Immagini",
-      "renameImage_other_one": "",
-      "renameImage_other_many": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Ripristina Regolazioni",
       "resetAdjustments_many": "Ripristina Regolazioni su {{count}} Immagini",
       "resetAdjustments_other": "Ripristina Regolazioni su {{count}} Immagini",
@@ -1905,6 +1902,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "Altro"
+    },
     "inspector": {
       "moreTools": "Altre regolazioni"
     },

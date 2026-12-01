@@ -439,10 +439,6 @@
       "renameImage_few": "Přejmenovat {{count}} snímky",
       "renameImage_many": "Přejmenovat {{count}} snímku",
       "renameImage_other": "Přejmenovat {{count}} snímků",
-      "renameImage_other_one": "",
-      "renameImage_other_few": "",
-      "renameImage_other_many": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Obnovit úpravy",
       "resetAdjustments_few": "Obnovit úpravy u {{count}} snímků",
       "resetAdjustments_many": "Obnovit úpravy u {{count}} snímku",
@@ -1948,6 +1944,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "Více"
+    },
     "inspector": {
       "moreTools": "Další úpravy"
     },

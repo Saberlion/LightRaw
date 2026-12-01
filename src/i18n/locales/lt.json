@@ -439,10 +439,6 @@
       "renameImage_few": "Pervadinti {{count}} nuotraukas",
       "renameImage_many": "Pervadinti {{count}} nuotraukų",
       "renameImage_other": "Pervadinti {{count}} nuotraukų",
-      "renameImage_other_one": "",
-      "renameImage_other_few": "",
-      "renameImage_other_many": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Atstatyti koregavimus {{count}} nuotraukai",
       "resetAdjustments_few": "Atstatyti koregavimus {{count}} nuotraukoms",
       "resetAdjustments_many": "Atstatyti koregavimus {{count}} nuotraukų",
@@ -1988,6 +1984,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "Daugiau"
+    },
     "inspector": {
       "moreTools": "Daugiau reguliavimų"
     },

@@ -439,10 +439,6 @@
       "renameImage_few": "Zmień nazwy {{count}} obrazów",
       "renameImage_many": "Zmień nazwy {{count}} obrazów",
       "renameImage_other": "Zmień nazwę {{count}} obrazów",
-      "renameImage_other_one": "",
-      "renameImage_other_few": "",
-      "renameImage_other_many": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Resetuj ustawienia",
       "resetAdjustments_few": "Resetuj ustawienia w {{count}} obrazach",
       "resetAdjustments_many": "Resetuj ustawienia w {{count}} obrazach",
@@ -1948,6 +1944,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "Więcej"
+    },
     "inspector": {
       "moreTools": "Więcej ustawień"
     },

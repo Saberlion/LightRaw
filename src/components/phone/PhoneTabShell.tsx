@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
@@ -16,15 +16,20 @@ import {
   Star,
   MoreHorizontal,
   PenLine,
-  Heart,
 } from 'lucide-react';
 
 import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useEditorStore } from '../../store/useEditorStore';
-import { AlbumItem, Album } from '../../types/library';
+import { AlbumItem, Album, ImageFlag } from '../../types/library';
+import { FLAG_ICONS } from '../../utils/imageFlags';
 import { PhoneTab } from '../../types/ui';
 import PresetsPanel from '../panel/right/PresetsPanel';
+
+// Shared flag glyphs (utils/imageFlags) so the batch menu reads exactly like
+// the desktop flag toggles (Flag / Ban) instead of inventing local icons.
+const PickFlagIcon = FLAG_ICONS[ImageFlag.Pick];
+const RejectFlagIcon = FLAG_ICONS[ImageFlag.Reject];
 
 interface PhoneTabButtonProps {
   Icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -55,12 +60,23 @@ interface PhoneBatchButtonProps {
   onClick(): void;
   disabled?: boolean;
   destructive?: boolean;
+  /** Set for a button that opens a menu (screen readers then announce it). */
+  ariaHaspopup?: 'menu';
+  ariaExpanded?: boolean;
 }
 
 // Same icon-over-label anatomy as PhoneTabButton so the batch bar reads as the
 // same container with different content (CamRAW pattern: the tab bar itself
 // is replaced by the batch actions during multi-select).
-const PhoneBatchButton = ({ Icon, label, onClick, disabled = false, destructive = false }: PhoneBatchButtonProps) => (
+const PhoneBatchButton = ({
+  Icon,
+  label,
+  onClick,
+  disabled = false,
+  destructive = false,
+  ariaHaspopup,
+  ariaExpanded,
+}: PhoneBatchButtonProps) => (
   <button
     className={clsx(
       'flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-1 rounded-full transition-colors duration-150 select-none',
@@ -70,6 +86,8 @@ const PhoneBatchButton = ({ Icon, label, onClick, disabled = false, destructive 
           ? 'text-red-400 active:text-red-500'
           : 'text-text-secondary active:text-text-primary',
     )}
+    aria-haspopup={ariaHaspopup}
+    aria-expanded={ariaExpanded}
     disabled={disabled}
     onClick={() => !disabled && onClick()}
   >
@@ -90,23 +108,33 @@ function PhoneAlbumsTab({ onSelectAlbum, onNewAlbum }: PhoneAlbumsTabProps) {
   const imageRatings = useLibraryStore((s) => s.imageRatings);
 
   // Smart collection counts (P2 §9 S7): rating stars — filter views, not new
-  // storage.
+  // storage. Buckets are cumulative (rating >= n), matching the library's own
+  // rating filter operator (`library.header.viewOptions.ratingOperator.gte`)
+  // — "★★★★" means "4 stars and up", so the bucket that ends up tappable
+  // shows the same number of images the filter will then render.
+  // Scope is the whole library (`imageList`), which is what a smart collection
+  // is; the grid underneath may show a narrower album/folder/filter slice.
   const ratingCounts = useMemo(() => {
     const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     imageList.forEach((img) => {
       const rating = imageRatings[img.path] || 0;
-      if (rating >= 1 && rating <= 5) counts[rating]++;
+      if (rating < 1) return;
+      for (let star = 1; star <= Math.min(rating, 5); star++) counts[star]++;
     });
     return counts;
   }, [imageList, imageRatings]);
 
+  // Read-only for now: there is no per-rating filter callback in
+  // PhoneTabShellProps yet (see the rating-filter gap in the port report), so
+  // these render as statistics — no button, no pressed state, nothing that
+  // promises a tap will do something.
   const smartCollections = [
-    { id: 5, label: '★★★★★', count: ratingCounts[5] },
-    { id: 4, label: '★★★★', count: ratingCounts[4] },
-    { id: 3, label: '★★★', count: ratingCounts[3] },
-    { id: 2, label: '★★', count: ratingCounts[2] },
-    { id: 1, label: '★', count: ratingCounts[1] },
-  ];
+    { id: 5, label: '★★★★★', labelKey: 'library.filters.rating.fiveOnly', count: ratingCounts[5] },
+    { id: 4, label: '★★★★', labelKey: 'library.filters.rating.fourAndUp', count: ratingCounts[4] },
+    { id: 3, label: '★★★', labelKey: 'library.filters.rating.threeAndUp', count: ratingCounts[3] },
+    { id: 2, label: '★★', labelKey: 'library.filters.rating.twoAndUp', count: ratingCounts[2] },
+    { id: 1, label: '★', labelKey: 'library.filters.rating.oneAndUp', count: ratingCounts[1] },
+  ] as const;
 
   const renderItem = useCallback(
     (item: AlbumItem, depth: number): React.ReactNode =>
@@ -161,13 +189,17 @@ function PhoneAlbumsTab({ onSelectAlbum, onNewAlbum }: PhoneAlbumsTabProps) {
         </div>
         <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
           {smartCollections.map((sc) => (
-            <button
+            <div
               key={sc.id}
-              className="flex h-12 min-w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-surface px-2 transition-colors active:bg-card-active select-none"
+              role="group"
+              aria-label={t(sc.labelKey)}
+              className="flex h-12 min-w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl bg-surface px-2"
             >
-              <span className="text-sm leading-none">{sc.label}</span>
-              <span className="text-[11px] text-text-secondary leading-none">{sc.count}</span>
-            </button>
+              <span aria-hidden className="text-sm leading-none">
+                {sc.label}
+              </span>
+              <span className="text-[11px] text-text-secondary leading-none tabular-nums">{sc.count}</span>
+            </div>
           ))}
         </div>
       </div>
@@ -275,6 +307,13 @@ export default function PhoneTabShell({
   // "cancel" tap away and never competes with the actions for space.
   const isBatchMode = phoneTab === 'gallery' && multiSelectedPaths.length > 0;
 
+  // Leaving multi-select unmounts the whole batch bar (menu included) but not
+  // this state, so without the reset the next multi-select would pop the menu
+  // open on its own.
+  useEffect(() => {
+    if (!isBatchMode) setMoreMenuOpen(false);
+  }, [isBatchMode]);
+
   return (
     <div className="relative flex flex-col flex-1 min-h-0 h-full">
       {/* Keep every tab mounted; hide the inactive ones so the library grid
@@ -333,49 +372,82 @@ export default function PhoneTabShell({
             <PhoneBatchButton Icon={FileInput} label={t('ui.bottomBar.tooltips.export')} onClick={onBatchExport} />
             <PhoneBatchButton
               Icon={MoreHorizontal}
-              label={t('library.header.selectItems') === 'Select Items' ? 'More' : '更多'}
+              label={t('phone.batch.more')}
               onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+              ariaHaspopup="menu"
+              ariaExpanded={moreMenuOpen}
             />
             {moreMenuOpen && (
-              <div className="absolute bottom-14 right-2 z-50 flex flex-col gap-1 rounded-2xl bg-bg-primary p-2 shadow-[0_4px_24px_rgba(0,0,0,0.5)]">
-                <div className="flex items-center gap-1 px-2 pb-1">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
-                      onClick={() => {
-                        onBatchRate(star, multiSelectedPaths);
-                        setMoreMenuOpen(false);
-                      }}
-                    >
-                      <Star size={16} />
-                    </button>
-                  ))}
+              <>
+                {/* Outside-tap catcher: a transparent layer between the bar and
+                    the menu closes the menu on any touch that misses it (no
+                    document listener to leak across mounts). */}
+                <div aria-hidden className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
+                <div
+                  role="menu"
+                  aria-label={t('phone.batch.more')}
+                  className="absolute bottom-14 right-2 z-40 flex flex-col gap-1 rounded-2xl bg-bg-primary p-2 shadow-[0_4px_24px_rgba(0,0,0,0.5)]"
+                >
+                  <div
+                    role="group"
+                    aria-label={t('contextMenus.editor.rating')}
+                    className="flex items-center gap-1 px-2 pb-1"
+                  >
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        role="menuitem"
+                        aria-label={t('ui.bottomBar.tooltips.rateStars', { count: star })}
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
+                        onClick={() => {
+                          onBatchRate(star, multiSelectedPaths);
+                          setMoreMenuOpen(false);
+                        }}
+                      >
+                        <Star size={16} />
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                    onClick={() => {
+                      onBatchSetFlag(ImageFlag.Pick, multiSelectedPaths);
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    {/* Same glyph pair as the desktop flag toggles (Flag / Ban). */}
+                    <PickFlagIcon size={16} className="text-accent" />
+                    {t('contextMenus.editor.flagPick')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                    onClick={() => {
+                      onBatchSetFlag(ImageFlag.Reject, multiSelectedPaths);
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <RejectFlagIcon size={16} className="text-text-secondary" />
+                    {t('contextMenus.editor.flagReject')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                    onClick={() => {
+                      onBatchRenameFiles(multiSelectedPaths);
+                      setMoreMenuOpen(false);
+                    }}
+                  >
+                    <PenLine size={16} className="text-text-secondary" />
+                    {t('editor.ai.actions.rename')}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
-                  onClick={() => {
-                    onBatchSetFlag('pick', multiSelectedPaths);
-                    setMoreMenuOpen(false);
-                  }}
-                >
-                  <Heart size={16} className="text-accent" />
-                  {t('contextMenus.editor.flagPick')}
-                </button>
-                <button
-                  type="button"
-                  className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
-                  onClick={() => {
-                    onBatchRenameFiles(multiSelectedPaths);
-                    setMoreMenuOpen(false);
-                  }}
-                >
-                  <PenLine size={16} className="text-text-secondary" />
-                  {t('editor.ai.actions.rename')}
-                </button>
-              </div>
+              </>
             )}
           </>
         ) : (

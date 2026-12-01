@@ -439,10 +439,6 @@
       "renameImage_few": "Переименовать {{count}} изображений",
       "renameImage_many": "Переименовать {{count}} изображений",
       "renameImage_other": "Переименовать {{count}} изображений",
-      "renameImage_other_one": "",
-      "renameImage_other_few": "",
-      "renameImage_other_many": "",
-      "renameImage_other_other": "",
       "resetAdjustments_one": "Сбросить настройки для {{count}} изображения",
       "resetAdjustments_few": "Сбросить настройки для {{count}} изображений",
       "resetAdjustments_many": "Сбросить настройки для {{count}} изображений",
@@ -1948,6 +1944,9 @@
     }
   },
   "phone": {
+    "batch": {
+      "more": "Ещё"
+    },
     "inspector": {
       "moreTools": "Ещё настройки"
     },

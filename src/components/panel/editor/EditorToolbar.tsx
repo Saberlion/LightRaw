@@ -237,7 +237,9 @@ const EditorToolbar = memo(
 
     useEffect(() => {
       if (showResolution) {
-        setDisplayedResolution(` - ${selectedImage.width} × ${selectedImage.height}`);
+        // Rendered in its own container (see the `ml-2` wrapper below), so no
+        // leading separator: it used to show as "- 4096 × 3072".
+        setDisplayedResolution(`${selectedImage.width} × ${selectedImage.height}`);
       }
     }, [showResolution, selectedImage.width, selectedImage.height]);
 
