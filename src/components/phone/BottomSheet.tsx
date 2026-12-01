@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useDragControls } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,6 +45,8 @@ export default function BottomSheet({
   const isTall = height === 'tall';
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  // BUG-2026-12-01-13: drag-to-close starts only from the grab handles below.
+  const dragControls = useDragControls();
 
   // Focus contract: move focus into the sheet on open (the close button is the
   // first control in DOM order) and hand it back to whatever owned it before —
@@ -94,7 +96,6 @@ export default function BottomSheet({
         aria-label={title}
         className={clsx(
           'relative flex w-full flex-col rounded-t-3xl bg-bg-primary shadow-[0_-4px_24px_rgba(0,0,0,0.4)]',
-          draggable && 'touch-none',
         )}
         // maxHeight is unconditional: a fixed `heightPx` (460px grading sheet)
         // would otherwise overflow a landscape phone (~360-400px tall) and push
@@ -106,6 +107,12 @@ export default function BottomSheet({
         exit={{ y: '100%' }}
         transition={{ type: 'spring', bounce: 0.12, duration: 0.4 }}
         drag={draggable ? 'y' : false}
+        // BUG-2026-12-01-13: drag-to-close is handle-scoped (drag bar + title
+        // row) via dragControls; a whole-panel dragListener with touch-none
+        // swallowed the inner content's touch scrolling and flick-closed the
+        // sheet mid-form-scroll (export sheet repeatedly dismissed).
+        dragListener={false}
+        dragControls={dragControls}
         dragConstraints={{ top: 0, bottom: 0 }}
         dragElastic={{ top: 0, bottom: 0.5 }}
         onDragEnd={(_event, info) => {
@@ -119,9 +126,18 @@ export default function BottomSheet({
           // bg-surface (241) on the sheet's bg-bg-primary (245) measured Δ4/255 —
           // the grab affordance was effectively invisible. Use a fraction of the
           // text colour so it reads on every theme.
-          <div className="mx-auto mt-2 mb-1 h-1 w-14 shrink-0 rounded-full bg-text-secondary/40" aria-hidden />
+          <div
+            className="mx-auto mt-2 mb-1 h-4 w-14 shrink-0 touch-none rounded-full"
+            onPointerDown={(event) => dragControls.start(event)}
+            aria-hidden
+          >
+            <div className="mx-auto mt-1.5 h-1 w-14 rounded-full bg-text-secondary/40" />
+          </div>
         )}
-        <div className="flex shrink-0 items-center justify-between px-4 pt-2 pb-1">
+        <div
+          className={clsx('flex shrink-0 items-center justify-between px-4 pt-2 pb-1', draggable && 'touch-none')}
+          onPointerDown={draggable ? (event) => dragControls.start(event) : undefined}
+        >
           <span className="min-w-0 truncate text-sm font-semibold text-text-primary">{title}</span>
           <button
             ref={closeButtonRef}
