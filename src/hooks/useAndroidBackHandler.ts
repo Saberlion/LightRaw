@@ -22,7 +22,7 @@ export function useAndroidBackHandler() {
       // devices): which view/state the back gesture met and which branch ate
       // it. TC-PHONE-15/20 chain evidence.
       console.info(
-        `[ohos-back] view=${ui.activeView} layout=${ui.layoutMode} collapsed=${ui.phoneInspector.collapsed} fullscreen=${ui.isFullScreen} sheet=${ui.phoneSheet} multi=${library.multiSelectedPaths.length} roots=${library.rootPaths?.length ?? 0}`,
+        `[ohos-back] view=${ui.activeView} layout=${ui.layoutMode} collapsed=${ui.phoneInspector.collapsed} menu=${ui.contextMenuOpen} fullscreen=${ui.isFullScreen} sheet=${ui.phoneSheet} multi=${library.multiSelectedPaths.length} roots=${library.rootPaths?.length ?? 0}`,
       );
 
       if (ui.confirmModalState.isOpen) {
@@ -112,6 +112,26 @@ export function useAndroidBackHandler() {
         window.innerWidth >= 700
       ) {
         ui.setUI((state: any) => ({ uiVisibility: { ...state.uiVisibility, rightPanel: false } }));
+        return;
+      }
+
+      // Context menu (long-press / right-click). It closes on a document-level
+      // Escape, so dispatch there — the window-level dispatch at the end of
+      // this chain never reaches the menu's document listener. Must run before
+      // the inspector collapse below, or the gesture collapses the panel and
+      // strands the menu on screen.
+      //
+      // bubbles:false is deliberate: the event still reaches the menu (its
+      // listener is on the dispatch target, so it fires in the target phase)
+      // but does NOT propagate to window, where the global shortcut handler
+      // would otherwise consume the Escape and tear down unrelated editor state
+      // (observed: the crop view was hidden by the same gesture that closed the
+      // menu).
+      if (ui.contextMenuOpen) {
+        console.info('[ohos-back] -> close context menu');
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: false, cancelable: true }),
+        );
         return;
       }
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { Option as AppOption, OPTION_SEPARATOR } from '../types/ui';
+import { useUIStore } from '../store/useUIStore';
 import clsx from 'clsx';
 
 interface ContextMenuProviderProps {
@@ -296,6 +297,17 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   const [menuId, setMenuId] = useState<number>(0);
   const menuRef = useRef<any>(null);
   const submenuTimeoutRef = useRef<any>(null);
+
+  // Mirror visibility into the UI store. The OHOS/Android back-gesture chain
+  // lives outside React and cannot read this context, so without the mirror it
+  // has no way to know a menu is open — it would fall through to collapsing the
+  // phone inspector or leaving the editor and strand the menu on screen.
+  useEffect(() => {
+    const open = !!menuState.isVisible;
+    if (useUIStore.getState().contextMenuOpen !== open) {
+      useUIStore.getState().setUI({ contextMenuOpen: open });
+    }
+  }, [menuState.isVisible]);
 
   const showContextMenu = useCallback((x: number, y: number, options: Array<Option>) => {
     const menuWidth = 320;

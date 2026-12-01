@@ -344,6 +344,11 @@ export interface UIState {
   // sizes the floating panel from it so the panel fits its content instead of
   // a hand-tuned per-group viewport ratio. `null` until the first measurement.
   phonePanelContentHeight: number | null;
+  // Whether the app-level context menu (ContextMenuProvider) is open. Mirrored
+  // into the store so non-React consumers — the OHOS/Android back-gesture chain
+  // — can close it before falling through to other exits. The menu itself lives
+  // in a React context, which the back handler cannot read.
+  contextMenuOpen: boolean;
   // Current responsive layout bucket (see types/ui LayoutMode). Synced by App;
   // `null` before the first layout pass.
   layoutMode: LayoutMode | null;
@@ -426,6 +431,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   phoneSheet: null,
   phoneFilmstripOpen: false,
   phonePanelContentHeight: null,
+  contextMenuOpen: false,
   layoutMode: null,
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
