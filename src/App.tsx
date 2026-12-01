@@ -45,6 +45,7 @@ import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
 import PhoneTabShell from './components/phone/PhoneTabShell';
 import PhoneExportSheet from './components/phone/panels/PhoneExportSheet';
+import { getPhoneToolGroup } from './components/phone/inspector/groups';
 
 import { ContextMenuProvider } from './context/ContextMenuContext';
 import { useSettingsStore } from './store/useSettingsStore';
@@ -415,12 +416,14 @@ function App() {
     return Math.max(halfScreenHeight, calculatedBottomHeight);
   };
 
-  // Fixed panel height (PetalClip benchmark layout fix): 38% of viewport for
-  // the inspector, 62% for the canvas — no longer recalculated on image
-  // changes, so the bottom bar never jumps while panning/zooming/switching.
-  // The Resizer still lets users drag to adjust.
+  // Panel height scales per group (PetalClip dynamic layout): slider groups
+  // get the default 38%, taller groups (curves/masks) get more space from
+  // their panelHeightRatio in groups.ts. The bottom bar never jumps during
+  // canvas interaction — it only transitions when switching groups.
+  const phoneInspectorGroup = useUIStore((state) => state.phoneInspector.group);
+  const groupPanelRatio = getPhoneToolGroup(phoneInspectorGroup).panelHeightRatio ?? 0.38;
   const compactEditorPanelDefaultHeight =
-    viewportSize.height > 0 ? Math.round(viewportSize.height * 0.38) : 300;
+    viewportSize.height > 0 ? Math.round(viewportSize.height * groupPanelRatio) : 300;
   const compactEditorPanelHeight = Math.max(
     compactEditorPanelMinHeight,
     Math.min(compactEditorPanelHeightOverride ?? compactEditorPanelDefaultHeight, compactEditorPanelMaxHeight),

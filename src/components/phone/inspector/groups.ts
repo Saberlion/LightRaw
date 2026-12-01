@@ -119,6 +119,10 @@ export interface PhoneToolGroupDef {
   labelKey: ParseKeys;
   icon: LucideIcon;
   tools: PhoneTool[];
+  /** Panel height as a fraction of viewport height. Taller groups (curves,
+   * sections with inline adjustment sections) need more space than the
+   * default slider groups. Defaults to 0.38. */
+  panelHeightRatio?: number;
 }
 
 export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
@@ -355,6 +359,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'curve',
     labelKey: 'editor.adjustments.sections.curves',
     icon: Spline,
+    panelHeightRatio: 0.56, // curve canvas (~200px) + channel buttons + ops
     tools: [
       {
         kind: 'section',
@@ -383,6 +388,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'mask',
     labelKey: 'editor.switcher.tooltips.masks',
     icon: Layers,
+    panelHeightRatio: 0.50, // mask cards + ops rows + opacity/brush sliders
     tools: [{ kind: 'masks', id: 'masks', labelKey: 'editor.switcher.tooltips.masks', icon: Layers }],
   },
   {
