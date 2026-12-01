@@ -366,7 +366,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'curve',
     labelKey: 'editor.adjustments.sections.curves',
     icon: Spline,
-    panelHeightRatio: 0.56, // curve canvas (~200px) + channel buttons + ops
+    panelHeightRatio: 0.64, // full CurveGraph point mode: mt-2 + channel row + aspect-square canvas (371 CSS ≈ full content width) + paddings ≈ 1329px measured — 0.60/0.56 still clipped the canvas bottom
     tools: [
       {
         kind: 'section',
