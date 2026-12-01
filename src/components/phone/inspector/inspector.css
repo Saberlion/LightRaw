@@ -5,3 +5,36 @@
 .phone-inspector-rail::-webkit-scrollbar {
   display: none;
 }
+
+/* Phone canvas: top-align the image preview (user request). The Editor's
+   internal canvas wrapper (flex-1 .relative .overflow-hidden .touch-none)
+   centers the image in whatever height the container gives it. In the
+   immersive layout the container is the full viewport, which centers the
+   image mid-screen. This rule constrains the wrapper's max-height to the
+   space above the floating inspector panel (via the --phone-panel-overlap
+   CSS variable set from EditorView), so the image centers in a smaller
+   region — pulling it toward the top. The floating inspector still renders
+   at the bottom of the full viewport (absolute bottom-0) and the image
+   still extends behind it at 45% opacity. */
+.phone-canvas-top .flex-1.relative.overflow-hidden {
+  max-height: calc(100% - var(--phone-panel-overlap, 240px)) !important;
+}
+
+/* Group bar right-edge fade (visual review: discoverability defect — 4+
+   groups hidden off-screen with no hint). A subtle darkening on the right
+   edge suggests more content is scrollable. Works on any theme. */
+.phone-inspector-group-bar {
+  position: relative;
+}
+
+.phone-inspector-group-bar::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 16px;
+  pointer-events: none;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(to right, transparent, rgba(0, 0, 0, 0.10));
+}

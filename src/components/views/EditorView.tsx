@@ -263,7 +263,17 @@ export default function EditorView({
       {/* Canvas fills the FULL viewport in compact — the inspector floats on
           top of it (PetalClip immersive pattern) instead of being a sibling
           that compresses the canvas. */}
-      <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0')}>
+      <div
+        className={clsx(
+          'relative flex-1 flex flex-col min-w-0 min-h-0',
+          layoutMode === 'compact' && 'phone-canvas-top',
+        )}
+        style={
+          layoutMode === 'compact'
+            ? ({ '--phone-panel-overlap': `${Math.round(compactEditorPanelHeight * 0.55)}px` } as React.CSSProperties)
+            : undefined
+        }
+      >
         {editorNode}
         {layoutMode === 'compact' && (
           <>

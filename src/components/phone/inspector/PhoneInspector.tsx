@@ -85,7 +85,7 @@ function ParamSlider({ tool }: { tool: PhoneSliderTool }) {
       onDragStateChange={onDragStateChange}
       resetKey={String(tool.key)}
       step={tool.step}
-      trackClassName={tool.track ? PHONE_SLIDER_TRACKS[tool.track] : undefined}
+      trackClassName={tool.track ? PHONE_SLIDER_TRACKS[tool.track] : 'bg-border-color'}
       value={Number(adjustments[tool.key] ?? 0)}
     />
   );
@@ -480,7 +480,7 @@ export default function PhoneInspector({
           <ToolRail group={group} activeToolId={tool.id} onSelect={selectTool} />
         )}
       </div>
-      <div className="shrink-0 border-t border-border-color/30 px-1 pb-1.5">
+      <div className="shrink-0 border-t border-border-color/30 px-1 pb-1.5 phone-inspector-group-bar">
         <PhoneInspectorGroupBar activeGroup={group.id} onTapGroup={onTapGroup} />
       </div>
 

@@ -377,7 +377,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'preset',
     labelKey: 'editor.switcher.tooltips.presets',
     icon: SwatchBook,
-    panelHeightRatio: 0.50, // preset grid + folders
+    panelHeightRatio: 0.42, // preset grid (empty state is just a + button; full grid at 42% is enough)
     tools: [
       {
         kind: 'panel',
@@ -399,7 +399,7 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'crop',
     labelKey: 'editor.switcher.tooltips.crop',
     icon: Crop,
-    panelHeightRatio: 0.44, // rotation slider + transform buttons + aspect chips
+    panelHeightRatio: 0.52, // rotation slider + transform buttons + aspect chips + last row (was clipped at 0.44)
     tools: [
       {
         kind: 'panel',
