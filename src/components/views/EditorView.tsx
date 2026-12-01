@@ -270,7 +270,22 @@ export default function EditorView({
         )}
         style={
           layoutMode === 'compact'
-            ? ({ '--phone-panel-overlap': `${Math.round(compactEditorPanelHeight * 0.3)}px` } as React.CSSProperties)
+            ? ({
+                '--phone-panel-overlap': `${Math.max(0, Math.round(
+                  (typeof window !== 'undefined' ? window.innerHeight : 0) -
+                  Math.round((typeof window !== 'undefined' ? window.innerHeight : 0) * 0.11) -
+                  Math.round(
+                    (typeof window !== 'undefined' ? window.innerWidth : 1) /
+                    (() => {
+                      const { originalSize } = useEditorStore.getState();
+                      const steps = useEditorStore.getState().adjustments?.orientationSteps || 0;
+                      if (!originalSize.width || !originalSize.height) return 1;
+                      const aspect = originalSize.width / originalSize.height;
+                      return steps % 2 !== 0 ? 1 / aspect : aspect;
+                    })(),
+                  ),
+                ))}px`,
+              } as React.CSSProperties)
             : undefined
         }
       >

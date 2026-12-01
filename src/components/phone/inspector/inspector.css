@@ -6,12 +6,14 @@
   display: none;
 }
 
-/* Phone canvas: the preview fills the FULL viewport — the image renders
-   behind the semi-transparent floating inspector at the bottom (user
-   request: canvas visible below the buttons). No max-height constraint;
-   the Editor's Konva Stage centers the image in the entire viewport. */
+/* Phone canvas: image top-aligned. The Editor's Konva Stage centers the
+   image in whatever height the wrapper has. The wrapper is constrained
+   to (toolbar + image fitted height) via --phone-panel-overlap (set from
+   EditorView based on the actual image aspect ratio), so the image sits
+   flush below the toolbar instead of centering mid-screen. The floating
+   inspector still renders at the bottom of the FULL viewport. */
 .phone-canvas-top .flex-1.relative.overflow-hidden {
-  max-height: none !important;
+  max-height: calc(100% - var(--phone-panel-overlap, 0px)) !important;
 }
 
 /* Group bar right-edge fade (visual review: discoverability defect — 4+
