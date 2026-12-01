@@ -459,24 +459,27 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
   const group = getPhoneToolGroup(phoneInspector.group);
   const tool = group.tools.find((candidate) => candidate.id === phoneInspector.tool) ?? group.tools[0];
 
-  // The shared canvas gates every mask interaction — brush strokes, gradient
-  // drag-to-draw, color/luminance sampling, the AI subject box and the red
-  // overlay — on `activePanel === Panel.Masks` (Editor.tsx `isMasking`). The
-  // phone inspector replaces the desktop panel switcher, and the only other
-  // setter is a physical-keyboard shortcut, so the inspector must drive the
-  // flag itself; without it most mask types are inert on touch.
-  const isMaskTool = tool.kind === 'masks';
+  // The shared canvas gates its per-panel interaction layers on `activePanel`:
+  // `isMasking` (brush strokes, gradient drag-to-draw, color/luminance sampling,
+  // AI subject box, red overlay), `isCropping` (crop preview, guides, straighten
+  // overlay) and `isAiEditing` (AI region selection) — see Editor.tsx:463-465.
+  // The phone inspector replaces the desktop panel switcher and the only other
+  // setter is a physical-keyboard shortcut, so the inspector must drive the flag
+  // itself; without it those canvas layers never activate on touch (verified on
+  // device: masks painted nothing, and the crop preview stayed invisible).
+  const canvasPanelForTool: Panel | null =
+    tool.kind === 'masks' ? Panel.Masks : tool.kind === 'panel' ? tool.panel : null;
   const setPanel = useUIStore((state) => state.setPanel);
   useEffect(() => {
-    if (!isMaskTool) return;
+    if (!canvasPanelForTool) return;
     const previous = useUIStore.getState().activePanel;
-    setPanel(Panel.Masks);
+    setPanel(canvasPanelForTool);
     return () => {
       // Restore whatever the desktop layout had selected so rotating/resizing
-      // into a wide layout does not strand the user in the masks panel.
+      // into a wide layout does not strand the user in that panel.
       if (previous) setPanel(previous);
     };
-  }, [isMaskTool, setPanel]);
+  }, [canvasPanelForTool, setPanel]);
 
   const selectTool = useCallback(
     (id: string) => {
