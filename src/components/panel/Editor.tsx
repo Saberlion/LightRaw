@@ -2052,6 +2052,12 @@ export default function Editor({
     return JSON.stringify({
       id: activeMaskDef.id,
       invert: activeMaskDef.invert,
+      // BUG-2026-12-02-01: the container's `visible` flag must participate in
+      // the trigger hash. Without it, toggling "hide mask" left the hash
+      // unchanged, so the overlay effect never re-ran and the stale red
+      // visualisation stayed on canvas even though the Rust side
+      // (uniforms.rs / generation.rs) correctly drops hidden masks.
+      visible: activeMaskDef.visible,
       ...('opacity' in activeMaskDef ? { opacity: activeMaskDef.opacity } : {}),
       subMasks,
       geometry,
