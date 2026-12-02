@@ -1954,6 +1954,9 @@
     "masks": {
       "emptyHint": "Vytvořte masku a aplikujte úpravy na konkrétní oblast fotografie"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "Zavřít"
     }

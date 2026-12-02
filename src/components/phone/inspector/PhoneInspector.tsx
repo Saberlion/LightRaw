@@ -14,6 +14,7 @@ import PhoneHslSheet from '../panels/PhoneHslSheet';
 import PhoneGradingSheet from '../panels/PhoneGradingSheet';
 import PhoneInfoSheet from '../panels/PhoneInfoSheet';
 import PhoneMasks from '../panels/PhoneMasks';
+import PhoneRepair from '../panels/PhoneRepair';
 import PhoneExportSheet from '../panels/PhoneExportSheet';
 import { Panel, PhoneToolGroup } from '../../../types/ui';
 import { useUIStore } from '../../../store/useUIStore';
@@ -503,6 +504,9 @@ function ToolContent({
   if (tool.kind === 'masks') {
     return <PhoneMasks />;
   }
+  if (tool.kind === 'repair') {
+    return <PhoneRepair />;
+  }
   if (tool.kind === 'section') {
     return (
       <div className="pb-2">
@@ -553,7 +557,13 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
   // itself; without it those canvas layers never activate on touch (verified on
   // device: masks painted nothing, and the crop preview stayed invisible).
   const canvasPanelForTool: Panel | null =
-    tool.kind === 'masks' ? Panel.Masks : tool.kind === 'panel' ? tool.panel : null;
+    tool.kind === 'masks'
+      ? Panel.Masks
+      : tool.kind === 'repair'
+        ? Panel.Ai
+        : tool.kind === 'panel'
+          ? tool.panel
+          : null;
   const setPanel = useUIStore((state) => state.setPanel);
   useEffect(() => {
     if (!canvasPanelForTool) return;

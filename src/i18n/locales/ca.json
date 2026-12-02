@@ -1912,6 +1912,9 @@
     "masks": {
       "emptyHint": "Crea una màscara per aplicar ajustos a una zona concreta de la foto"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "Tancar"
     }

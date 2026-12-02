@@ -1954,6 +1954,9 @@
     "masks": {
       "emptyHint": "Создайте маску, чтобы применить корректировки к определённой области фото"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "Закрыть"
     }

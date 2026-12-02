@@ -1965,6 +1965,9 @@
     "masks": {
       "emptyHint": "Skapa en mask för att använda justeringar på ett specifikt område av fotot"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "Stäng"
     }

@@ -1870,6 +1870,9 @@
     "masks": {
       "emptyHint": "Maak een masker om aanpassingen op een specifiek gebied van de foto toe te passen"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "Sluiten"
     }

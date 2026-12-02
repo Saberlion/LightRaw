@@ -104,6 +104,16 @@ export interface PhoneMasksTool {
   icon: LucideIcon;
 }
 
+/** Phone-native repair surface (2026-12-02 redesign): replaces the inline
+ * desktop AIPanel with the PhoneMasks-style card rail + op chips + creation
+ * rails. Keeps Panel.Ai as the canvas interaction panel (isAiEditing). */
+export interface PhoneRepairTool {
+  kind: 'repair';
+  id: string;
+  labelKey: ParseKeys;
+  icon: LucideIcon;
+}
+
 /** Auto-adjust tool (PetalClip benchmark §7 A3): first chip in the light
  * group, one tap triggers handleAutoAdjustments(). */
 export interface PhoneAutoTool {
@@ -130,6 +140,7 @@ export type PhoneTool =
   | PhonePanelTool
   | PhoneSheetTool
   | PhoneMasksTool
+  | PhoneRepairTool
   | PhoneAutoTool
   | PhoneDenoiseTool;
 
@@ -488,10 +499,9 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     panelHeightRatio: 0.48, // brush controls + clone/heal + settings
     tools: [
       {
-        kind: 'panel',
-        id: 'ai',
+        kind: 'repair',
+        id: 'repair',
         labelKey: 'editor.switcher.tooltips.inpaint',
-        panel: Panel.Ai,
         icon: Paintbrush,
       },
     ],

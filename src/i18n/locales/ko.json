@@ -1863,6 +1863,9 @@
     "masks": {
       "emptyHint": "마스크를 만들어 사진의 특정 영역에 조정을 적용하세요"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "닫기"
     }

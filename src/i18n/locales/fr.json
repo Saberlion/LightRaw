@@ -1913,6 +1913,9 @@
     "masks": {
       "emptyHint": "Créez un masque pour appliquer des ajustements à une zone précise de la photo"
     },
+    "repair": {
+      "emptyHint": "Create repair edits: quick erase, clone, heal, liquify or retouch"
+    },
     "sheet": {
       "close": "Fermer"
     }
