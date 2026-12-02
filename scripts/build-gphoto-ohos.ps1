@@ -106,8 +106,52 @@ foreach ($pair in @(
   # robocopy without /MIR only copies new/changed files, so generated files
   # (configure, Makefile) in the staged tree survive.
   Write-Host "==> staging $($pair.src) -> $($pair.dst)"
-  & robocopy $pair.src $pair.dst /E /XD .git /NFL /NDL /NJH /NJS | Out-Null
+  & robocopy $pair.src $pair.dst /E /XD .git /XF .git /NFL /NDL /NJH /NJS | Out-Null
   if ($LASTEXITCODE -ge 8) { Fail "robocopy failed for $($pair.src)" }
+}
+
+# ---------- apply OHOS patches to the STAGED trees (idempotent) ----------
+# The vendored submodule pins stay pristine; the fixes live in scripts/patches/
+# and are applied here, mirroring the build-ort-ohos.ps1 patch precedent.
+# Without this the staged trees carry the pre-fix code and the built stack
+# crashes on camera connect (BUG-2026-12-02-18):
+#   - libusb op_init returns -99 at find_usbfs_path() (SELinux dev_bus_usb)
+#     BEFORE its late no_device_discovery early-return, so libusb_init fails;
+#   - old libgphoto2 has_external_fd() then treats the GP_ERROR_IO return as
+#     "external device present" with a NULL ctx/handle -> SEGV in autodetect.
+# Marker strings gate re-application; a half-applied tree fails the build
+# instead of silently shipping the old objects.
+$patchJobs = @(
+  @{
+    patch = "$repo\scripts\patches\libusb-ohos-no-device-discovery-init.patch"
+    root  = "$srcDir\libusb"
+    file  = "$srcDir\libusb\libusb\os\linux_usbfs.c"
+    marker = 'OpenHarmony/HarmonyOS: /dev/bus/usb carries the SELinux type'
+  },
+  @{
+    patch = "$repo\scripts\patches\libgphoto2-libusb1-null-handle.patch"
+    root  = "$srcDir\libgphoto2"
+    file  = "$srcDir\libgphoto2\libgphoto2_port\libusb1\libusb1.c"
+    marker = 'last_failed_sysfd'
+  }
+)
+foreach ($job in $patchJobs) {
+  # robocopy /XD skips .git directories but the submodule gitlink is a FILE; a
+  # copied gitlink makes git chase a dangling relative gitdir. Drop it.
+  $gitlink = Join-Path $job.root '.git'
+  if (Test-Path $gitlink) { Remove-Item -Force $gitlink }
+  $src = Get-Content $job.file -Raw
+  if ($src -notmatch [regex]::Escape($job.marker)) {
+    Write-Host "==> applying $(Split-Path $job.patch -Leaf)"
+    # git apply silently "Skipped patch" on these trees (no repo, CRLF-agnostic
+    # context); MSYS2 patch is already a build dependency and applies plainly.
+    $patchOut = & $msysBash -lc "cd '$($job.root -replace '\\','/')' && patch -p1 --no-backup-if-mismatch < '$(($job.patch -replace '\\','/'))'" 2>&1
+    if ($LASTEXITCODE -ne 0) { Fail "patch failed for $($job.patch): $patchOut" }
+    $src = Get-Content $job.file -Raw
+    if ($src -notmatch [regex]::Escape($job.marker)) { Fail "patch $($job.patch) applied but marker missing (wrong hunk?)" }
+  } else {
+    Write-Host "==> $(Split-Path $job.patch -Leaf) already applied (skipping)"
+  }
 }
 # robocopy sets nonzero exit codes for success; reset so $ErrorActionPreference stays quiet
 $global:LASTEXITCODE = 0
