@@ -934,7 +934,9 @@ function ColorPanel({
         >
           <Slider
             key={isKelvinMode ? 'kelvinTemperature' : 'temperature'}
-            defaultValue={kelvinAsShot?.temperature}
+            // Relative mode resets to the 0 offset; leaving defaultValue
+            // undefined made the shared Slider reset to NaN (2026-12-02).
+            defaultValue={kelvinAsShot?.temperature ?? 0}
             label={t('adjustments.color.temperature')}
             max={kelvinAsShot ? MAX_TEMPERATURE : RELATIVE_RANGE}
             min={kelvinAsShot ? MIN_TEMPERATURE : -RELATIVE_RANGE}
@@ -949,7 +951,7 @@ function ColorPanel({
           />
           <Slider
             key={isKelvinMode ? 'kelvinTint' : 'tint'}
-            defaultValue={kelvinAsShot?.tint}
+            defaultValue={kelvinAsShot?.tint ?? 0}
             label={t('adjustments.color.tint')}
             max={tintRange}
             min={-tintRange}

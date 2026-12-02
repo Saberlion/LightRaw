@@ -238,6 +238,12 @@ function WbToolContent() {
       </div>
       <Slider
         key={param}
+        // Reset semantics must mirror the desktop color panel (Color.tsx):
+        // Kelvin mode restores the AS-SHOT value, relative mode the 0 offset.
+        // Without defaultValue the shared Slider resets to undefined, which
+        // handleChange turns into NaN - the Kelvin readout then fell back to
+        // 0 instead of the as-shot temperature (BUG report 2026-12-02).
+        defaultValue={param === 'temperature' ? (kelvinAsShot?.temperature ?? 0) : (kelvinAsShot?.tint ?? 0)}
         label={t(`adjustments.color.${param}`)}
         max={
           param === 'temperature'

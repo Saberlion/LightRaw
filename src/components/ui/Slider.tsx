@@ -434,6 +434,10 @@ const Slider = ({
 
   const handleReset = () => {
     if (disabled) return;
+    // A slider wired without resetKey AND without defaultValue would otherwise
+    // push undefined/NaN through onChange and corrupt the stored adjustment
+    // (see the 2026-12-02 white-balance reset report). No-op is the safe fall.
+    if (resetValue === undefined || Number.isNaN(resetValue)) return;
 
     setInputValue(String(resetValue));
     const syntheticEvent = {
