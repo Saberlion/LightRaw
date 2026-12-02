@@ -468,33 +468,41 @@ export default function MainLibrary(props: MainLibraryProps) {
                         <p>
                           <span>{t('library.splash.version', { version: appVersion })}</span>
                         </p>
-                        <span>-</span>
-                        <p>
-                          {/* Ko-fi donation link is OHOS-excluded: AGC review
-                              rejects payment-adjacent external links, and the
-                              beneficiary is the upstream author anyway. */}
-                          {!isOhos && (
-                            <>
+                        {/* Phone splash keeps only the version line: the
+                            contribute/donate links join the image credit in
+                            being dropped on the phone gate (user feedback
+                            2026-12-02). */}
+                        {!props.isPhoneLayout && (
+                          <>
+                            <span>-</span>
+                            <p>
+                              {/* Ko-fi donation link is OHOS-excluded: AGC review
+                                  rejects payment-adjacent external links, and the
+                                  beneficiary is the upstream author anyway. */}
+                              {!isOhos && (
+                                <>
+                                  <a
+                                    href="https://ko-fi.com/cybertimon"
+                                    className="hover:underline"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    {t('library.splash.donate')}
+                                  </a>
+                                  <span className="mx-1">{t('library.splash.or')}</span>
+                                </>
+                              )}
                               <a
-                                href="https://ko-fi.com/cybertimon"
+                                href="https://github.com/Saberlion/LightRaw"
                                 className="hover:underline"
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
-                                {t('library.splash.donate')}
+                                {t('library.splash.contribute')}
                               </a>
-                              <span className="mx-1">{t('library.splash.or')}</span>
-                            </>
-                          )}
-                          <a
-                            href="https://github.com/Saberlion/LightRaw"
-                            className="hover:underline"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {t('library.splash.contribute')}
-                          </a>
-                        </p>
+                            </p>
+                          </>
+                        )}
                       </div>
                     )}
                   </Text>
