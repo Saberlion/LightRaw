@@ -385,8 +385,15 @@ export default function PhoneMasks() {
           </button>
         </div>
       ) : (
-        /* Container cards (P2 §5.1): horizontal rail, active = accent border + check. */
-        <div className="phone-inspector-rail flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1">
+        /* Container cards (P2 §5.1): horizontal rail, active = accent border + check.
+           The rail is a horizontal scroll container, and overflow-x:auto computes
+           overflow-y to auto as well, so it clips at its own padding box — the
+           active card's ring-2 paints 2px OUTSIDE its border box and used to lose
+           its top edge (and slivers of the sides) to that clip, because the rail
+           only reserved pb-1. -m-1 p-1 reserves 4px for the ring on every side
+           inside the clip box while the negative margin keeps the rail's outer
+           box — and therefore every row below it — exactly where it was. */
+        <div className="phone-inspector-rail flex items-center gap-2 overflow-x-auto custom-scrollbar -m-1 p-1">
           {containers.map((m) => {
             const Icon = MASK_ICON_MAP[m.subMasks[0]?.type ?? Mask.All];
             const isActive = m.id === activeMaskContainerId;

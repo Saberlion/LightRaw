@@ -221,11 +221,14 @@ export default function PhoneFilmstrip({
                 scrollable width, so only the visible tiles (plus OVERSCAN) ever
                 exist in the DOM: 5000 images no longer mean 5000 buttons on a
                 Maleoon GPU device (H11). Tiles carry mr-1.5 instead of a
-                container gap so every slot advances by exactly TILE_STRIDE. */}
+                container gap so every slot advances by exactly TILE_STRIDE.
+                -m-1 p-1 keeps the current tile's ring-2 (painted 2px outside
+                its border box) inside this scroll container's clip box — same
+                clipping trap as the PhoneMasks container rail. */}
             <div
               ref={scrollRef}
               onScroll={handleScroll}
-              className="phone-inspector-rail flex items-center overflow-x-auto pb-1"
+              className="phone-inspector-rail flex items-center overflow-x-auto -m-1 p-1"
             >
               <div aria-hidden="true" className="shrink-0" style={{ width: leftSpacer }} />
               {visibleImages.map((image) => {
