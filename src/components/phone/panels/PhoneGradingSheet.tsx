@@ -26,13 +26,14 @@ const GRADING_RANGES: Array<{ id: GradingRange; labelKey: `adjustments.color.gra
 export default function PhoneGradingSheet({ onClose }: { onClose(): void }) {
   const { t } = useTranslation();
   const [range, setRange] = useState<GradingRange>('midtones');
-  const adjustments = useEditorStore((state) => state.adjustments);
+  // Slice subscription (2026-12-03 perf): only the grading map drives this sheet.
+  const grading = useEditorStore((state) => state.adjustments.colorGrading);
   const { setAdjustments } = useEditorActions();
 
   const onDragStateChange = (isDragging: boolean) =>
     useEditorStore.getState().setEditor({ isSliderDragging: isDragging });
 
-  const colorGrading = adjustments.colorGrading ?? INITIAL_ADJUSTMENTS.colorGrading;
+  const colorGrading = grading ?? INITIAL_ADJUSTMENTS.colorGrading;
   const rangeValues: HueSatLum = colorGrading[range] ?? { hue: 0, saturation: 0, luminance: 0 };
 
   const handleRangeChange = (property: keyof HueSatLum, value: number | string) => {

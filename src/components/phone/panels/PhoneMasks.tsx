@@ -99,7 +99,15 @@ export default function PhoneMasks() {
     handleCancelAiTask,
   } = useAiMasking();
 
-  const adjustments = useEditorStore((state) => state.adjustments);
+  // Slice subscriptions (2026-12-03 perf): the panel only reads the mask
+  // containers plus the orientation fields MatchBrush sampling needs, so
+  // unrelated adjustment commits (slider drags in other groups) no longer
+  // re-render the whole mask panel.
+  const masks = useEditorStore((state) => state.adjustments.masks);
+  const orientationSteps = useEditorStore((state) => state.adjustments.orientationSteps);
+  const rotation = useEditorStore((state) => state.adjustments.rotation);
+  const flipHorizontal = useEditorStore((state) => state.adjustments.flipHorizontal);
+  const flipVertical = useEditorStore((state) => state.adjustments.flipVertical);
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const activeMaskContainerId = useEditorStore((state) => state.activeMaskContainerId);
   const activeMaskId = useEditorStore((state) => state.activeMaskId);
@@ -112,7 +120,7 @@ export default function PhoneMasks() {
   // runs cpu / ai-free), so the AI rail disappears entirely in that mode.
   const isAiFree = appSettings?.aiProvider === 'ai-free';
 
-  const containers: Array<MaskContainer> = adjustments.masks ?? [];
+  const containers: Array<MaskContainer> = masks ?? [];
   const container = containers.find((m) => m.id === activeMaskContainerId);
   const activeSubMask = container?.subMasks.find((sm) => sm.id === activeMaskId);
   const generatingSubMask = container?.subMasks.find((sm) => !!activeAiTasks[sm.id]);
@@ -196,7 +204,7 @@ export default function PhoneMasks() {
       ? createSubMask(type, selectedImage)
       : createSubMask(type, { width: 1000, height: 1000 } as ImageDimensions);
 
-    const steps = adjustments?.orientationSteps || 0;
+    const steps = orientationSteps || 0;
     const isRotated = steps === 1 || steps === 3;
     const imgWidth = (isRotated ? selectedImage?.height : selectedImage?.width) || 1000;
     const imgHeight = (isRotated ? selectedImage?.width : selectedImage?.height) || 1000;
@@ -252,9 +260,9 @@ export default function PhoneMasks() {
     if (type === Mask.MatchBrush && subMask.parameters) {
       // Sample points are mapped output -> source image in match_brush.rs, so
       // the orientation the mask was sampled in has to travel with it.
-      subMask.parameters.rotation = adjustments?.rotation || 0;
-      subMask.parameters.flipHorizontal = adjustments?.flipHorizontal || false;
-      subMask.parameters.flipVertical = adjustments?.flipVertical || false;
+      subMask.parameters.rotation = rotation || 0;
+      subMask.parameters.flipHorizontal = flipHorizontal || false;
+      subMask.parameters.flipVertical = flipVertical || false;
       subMask.parameters.orientationSteps = steps;
     }
 

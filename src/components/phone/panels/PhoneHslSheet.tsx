@@ -37,13 +37,15 @@ const BAND_PROPERTIES: Array<{ id: HslMixerProperty; labelKey: `adjustments.colo
 export default function PhoneHslSheet({ onClose }: { onClose(): void }) {
   const { t } = useTranslation();
   const [band, setBand] = useState<HslMixerBand>('reds');
-  const adjustments = useEditorStore((state) => state.adjustments);
+  // Slice subscription (2026-12-03 perf): the sheet only reads the HSL mixer
+  // map, so unrelated adjustment commits must not re-render it.
+  const hsl = useEditorStore((state) => state.adjustments.hsl);
   const { setAdjustments } = useEditorActions();
 
   const onDragStateChange = (isDragging: boolean) =>
     useEditorStore.getState().setEditor({ isSliderDragging: isDragging });
 
-  const bandValues = adjustments.hsl?.[band] ?? INITIAL_ADJUSTMENTS.hsl[band];
+  const bandValues = hsl?.[band] ?? INITIAL_ADJUSTMENTS.hsl[band];
 
   const handleChange = (property: HslMixerProperty, value: number | string) => {
     const numericValue = Number(value);

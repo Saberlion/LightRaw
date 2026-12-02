@@ -6,7 +6,7 @@ import { Plus, Trash2, Eye, EyeOff, Loader2, Paintbrush, Layers } from 'lucide-r
 
 import Slider from '../../ui/Slider';
 import { AI_DIRECT_PATCH_TYPES, AI_TOUCH_UP_TYPES, AI_GENERATIVE_CREATION_TYPES, MASK_ICON_MAP } from '../../panel/right/Masks';
-import { isStandaloneMask } from '../../panel/right/AIPanel';
+import { isStandaloneMask } from '../../../utils/patchStandalone';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { createSubMask, countPatchesOfType } from '../../../utils/maskUtils';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
@@ -114,7 +114,9 @@ export default function PhoneRepair() {
   const { setAdjustments } = useEditorActions();
   const { handleGenerateAiForegroundMask, handleCancelAiTask } = useAiMasking();
 
-  const adjustments = useEditorStore((state) => state.adjustments);
+  // Slice subscription (2026-12-03 perf): only the patch container list
+  // drives this panel.
+  const aiPatches = useEditorStore((state) => state.adjustments.aiPatches);
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const activePatchContainerId = useEditorStore((state) => state.activeAiPatchContainerId);
   const activeSubMaskId = useEditorStore((state) => state.activeAiSubMaskId);
@@ -126,7 +128,7 @@ export default function PhoneRepair() {
   const isOhos = useSettingsStore((state) => state.isOhos);
   const isAiFree = appSettings?.aiProvider === 'ai-free';
 
-  const containers: Array<AiPatch> = adjustments.aiPatches ?? [];
+  const containers: Array<AiPatch> = aiPatches ?? [];
   const container = containers.find((p) => p.id === activePatchContainerId);
   const activeSubMask = container?.subMasks.find((sm) => sm.id === activeSubMaskId);
   // Standalone patches (clone/heal/liquify/retouch) carry exactly one sub-mask
@@ -206,15 +208,15 @@ export default function PhoneRepair() {
 
     let name: string;
     if (type === Mask.QuickEraser) {
-      name = t('editor.ai.patches.quickErase', { count: countPatchesOfType(adjustments.aiPatches, Mask.QuickEraser) + 1 });
+      name = t('editor.ai.patches.quickErase', { count: countPatchesOfType(aiPatches, Mask.QuickEraser) + 1 });
     } else if (type === Mask.Clone) {
-      name = t('editor.ai.patches.clone', { count: countPatchesOfType(adjustments.aiPatches, Mask.Clone) + 1 });
+      name = t('editor.ai.patches.clone', { count: countPatchesOfType(aiPatches, Mask.Clone) + 1 });
     } else if (type === Mask.Heal) {
-      name = t('editor.ai.patches.heal', { count: countPatchesOfType(adjustments.aiPatches, Mask.Heal) + 1 });
+      name = t('editor.ai.patches.heal', { count: countPatchesOfType(aiPatches, Mask.Heal) + 1 });
     } else if (type === Mask.Liquify) {
-      name = t('editor.ai.patches.liquify', { count: countPatchesOfType(adjustments.aiPatches, Mask.Liquify) + 1 });
+      name = t('editor.ai.patches.liquify', { count: countPatchesOfType(aiPatches, Mask.Liquify) + 1 });
     } else if (type === Mask.Retouch) {
-      name = t('editor.ai.patches.retouch', { count: countPatchesOfType(adjustments.aiPatches, Mask.Retouch) + 1 });
+      name = t('editor.ai.patches.retouch', { count: countPatchesOfType(aiPatches, Mask.Retouch) + 1 });
     } else {
       name = t('editor.ai.patches.aiEdit', { count: containers.length + 1 });
     }

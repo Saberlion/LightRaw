@@ -68,12 +68,10 @@ import { useEditorActions } from '../../../hooks/useEditorActions';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 
-export const STANDALONE_MASK_TYPES: Mask[] = [Mask.Clone, Mask.Heal, Mask.Liquify, Mask.Retouch];
-
-export const isStandaloneMask = (type?: Mask): boolean => Boolean(type && STANDALONE_MASK_TYPES.includes(type));
-
-export const isStandaloneContainer = (container?: AiPatch | null): boolean =>
-  Boolean(container?.subMasks?.length === 1 && isStandaloneMask(container.subMasks[0].type));
+// Standalone-patch helpers moved to utils/patchStandalone (2026-12-03 bundle
+// split: phone consumers must not statically import this desktop panel).
+export { STANDALONE_MASK_TYPES, isStandaloneMask, isStandaloneContainer } from '../../../utils/patchStandalone';
+import { isStandaloneMask, isStandaloneContainer } from '../../../utils/patchStandalone';
 
 interface DragData {
   type: 'Container' | 'SubMask' | 'Creation';

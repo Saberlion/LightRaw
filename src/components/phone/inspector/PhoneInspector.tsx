@@ -386,6 +386,56 @@ function LightOptionsRow() {
  * PetalClip benchmark enhancements:
  * - A1: selected chip shows the current parameter value
  * - A2: each chip has a semantic icon (lucide, strokeWidth 1.5) */
+/** Single rail chip with its OWN primitive store subscription (2026-12-03
+ * perf): a slider drag commits adjustments at pointer rate; with the rail
+ * subscribed to the whole object every chip re-rendered per commit. Now only
+ * the chip whose own scalar value changed re-renders. */
+function RailChip({
+  tool,
+  isActive,
+  onSelect,
+}: {
+  tool: PhoneTool;
+  isActive: boolean;
+  onSelect(id: string): void;
+}) {
+  const { t } = useTranslation();
+  const sliderKey = tool.kind === 'slider' ? tool.key : null;
+  const rawValue = useEditorStore((state) => (sliderKey ? Number(state.adjustments[sliderKey] ?? 0) : 0));
+  const ToolIcon = 'icon' in tool ? tool.icon : undefined;
+  const value = tool.kind === 'slider' ? formatToolValue(rawValue, tool.step) : '';
+  const isAuto = tool.kind === 'auto';
+  // BUG-2026-12-01-08: non-selected chips need a "touched" marker or a
+  // bulk change (auto-adjust) leaves the rail looking untouched.
+  const isTouched = tool.kind === 'slider' && rawValue !== Number(INITIAL_ADJUSTMENTS[tool.key] ?? 0);
+
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={isActive}
+      className={clsx(
+        'relative flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
+        isActive ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
+        // Auto chip gets an accent-tinted icon + trailing divider so it
+        // reads as a one-tap action, not another slider param
+        // (PetalClip benchmark §7 A3 review).
+        isAuto && !isActive && 'text-accent after:absolute after:-right-1.5 after:h-4 after:w-px after:bg-border-color',
+      )}
+      onClick={() => onSelect(tool.id)}
+    >
+      {ToolIcon && (
+        <ToolIcon size={14} strokeWidth={1.5} className={clsx('shrink-0', isAuto && !isActive && 'text-accent')} />
+      )}
+      <span className="whitespace-nowrap">{t(tool.labelKey)}</span>
+      {/* A1: current value on the selected chip (PetalClip benchmark §7) */}
+      {isActive && value && <span className="ml-0.5 text-[10px] tabular-nums opacity-70">{value}</span>}
+      {/* Touched dot on non-selected chips (BUG-2026-12-01-08) */}
+      {isTouched && !isActive && <span className="ml-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />}
+    </button>
+  );
+}
+
 function ToolRail({
   group,
   activeToolId,
@@ -395,55 +445,11 @@ function ToolRail({
   activeToolId: string;
   onSelect(id: string): void;
 }) {
-  const { t } = useTranslation();
-  const adjustments = useEditorStore((state) => state.adjustments);
-
   return (
     <div className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto" role="tablist">
-      {group.tools.map((tool) => {
-        const isActive = tool.id === activeToolId;
-        const ToolIcon = 'icon' in tool ? tool.icon : undefined;
-        const value = tool.kind === 'slider' ? formatToolValue(Number(adjustments[tool.key] ?? 0), tool.step) : '';
-        const isAuto = tool.kind === 'auto';
-        // BUG-2026-12-01-08: non-selected chips need a "touched" marker or a
-        // bulk change (auto-adjust) leaves the rail looking untouched.
-        const isTouched =
-          tool.kind === 'slider' && Number(adjustments[tool.key] ?? 0) !== Number(INITIAL_ADJUSTMENTS[tool.key] ?? 0);
-
-        return (
-          <button
-            key={tool.id}
-            role="tab"
-            aria-selected={isActive}
-            className={clsx(
-              'relative flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-medium transition-colors select-none',
-              isActive ? 'bg-text-primary text-bg-primary' : 'bg-surface text-text-secondary active:text-text-primary',
-              // Auto chip gets an accent-tinted icon + trailing divider so it
-              // reads as a one-tap action, not another slider param
-              // (PetalClip benchmark §7 A3 review).
-              isAuto &&
-                !isActive &&
-                'text-accent after:absolute after:-right-1.5 after:h-4 after:w-px after:bg-border-color',
-            )}
-            onClick={() => onSelect(tool.id)}
-          >
-            {ToolIcon && (
-              <ToolIcon
-                size={14}
-                strokeWidth={1.5}
-                className={clsx('shrink-0', isAuto && !isActive && 'text-accent')}
-              />
-            )}
-            <span className="whitespace-nowrap">{t(tool.labelKey)}</span>
-            {/* A1: current value on the selected chip (PetalClip benchmark §7) */}
-            {isActive && value && <span className="ml-0.5 text-[10px] tabular-nums opacity-70">{value}</span>}
-            {/* Touched dot on non-selected chips (BUG-2026-12-01-08) */}
-            {isTouched && !isActive && (
-              <span className="ml-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
-            )}
-          </button>
-        );
-      })}
+      {group.tools.map((tool) => (
+        <RailChip key={tool.id} tool={tool} isActive={tool.id === activeToolId} onSelect={onSelect} />
+      ))}
     </div>
   );
 }

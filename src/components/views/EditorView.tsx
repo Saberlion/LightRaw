@@ -1,4 +1,4 @@
-import { type RefObject, type PointerEvent as ReactPointerEvent, useMemo } from 'react';
+import { type RefObject, type PointerEvent as ReactPointerEvent, useMemo, lazy, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,7 +8,13 @@ import { useDroppable } from '@dnd-kit/core';
 import Editor from '../panel/Editor';
 import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
-import PhoneInspector from '../phone/inspector/PhoneInspector';
+// Phone-only subtrees load on demand (2026-12-03 bundle split): desktops never
+// parse the inspector/scopes/filmstrip; phones pull them when the compact
+// layout mounts. groups.ts stays static — it is defs + icons only, and the
+// panel-height memo needs its constants at first paint.
+const PhoneInspector = lazy(() => import('../phone/inspector/PhoneInspector'));
+const PhoneScopes = lazy(() => import('../phone/PhoneScopes'));
+const PhoneFilmstrip = lazy(() => import('../phone/PhoneFilmstrip'));
 import {
   defaultToolFor,
   getPhoneToolGroup,
@@ -18,9 +24,6 @@ import {
   PHONE_PANEL_MIN_HEIGHT,
   sheetForTool,
 } from '../phone/inspector/groups';
-import PhoneScopes from '../phone/PhoneScopes';
-import PhoneFilmstrip from '../phone/PhoneFilmstrip';
-
 import { useEditorStore } from '../../store/useEditorStore';
 import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -304,12 +307,14 @@ export default function EditorView({
           opacity: isFullScreen ? 0 : 1,
         }}
       >
-        <PhoneInspector
-          isCollapsed={isCompactPanelCollapsed}
-          onTapGroup={handlePhoneGroupTap}
-          bottomBar={editorBottomBarComponent}
-          renderPanel={renderAppPanel}
-        />
+        <Suspense fallback={null}>
+          <PhoneInspector
+            isCollapsed={isCompactPanelCollapsed}
+            onTapGroup={handlePhoneGroupTap}
+            bottomBar={editorBottomBarComponent}
+            renderPanel={renderAppPanel}
+          />
+        </Suspense>
       </div>
     ) : null;
 
@@ -325,28 +330,32 @@ export default function EditorView({
         {editorNode}
         {layoutMode === 'compact' && (
           <>
-            <PhoneScopes />
-            <PhoneFilmstrip
-              imageList={sortedImageList}
-              selectedPath={selectedImage?.path}
-              rating={imageRatings[selectedImage?.path || ''] || 0}
-              bottomOffset={(() => {
-                if (isFullScreen) return 12;
-                const panel = Math.round(
-                  isCompactSheetOpen ? compactEditorPanelHeight : compactEditorPanelCollapsedHeight,
-                );
-                // Float just above the panel, but never higher than just below
-                // the editor toolbar: a tall panel (masks/curves hit the 85%
-                // cap) would otherwise push the trigger into the toolbar row.
-                // 64 = editor chrome above the canvas, 44 = trigger height,
-                // 8 = breathing room.
-                const maxOffset = Math.max(12, viewportSize.height - 64 - 44 - 8);
-                return Math.min(panel + 12, maxOffset);
-              })()}
-              onImageSelect={(path) => handleImageClick(path, {})}
-              onRate={(path, rating) => handleRate(rating, [path])}
-              onRequestThumbnails={requestThumbnails}
-            />
+            <Suspense fallback={null}>
+              <PhoneScopes />
+            </Suspense>
+            <Suspense fallback={null}>
+              <PhoneFilmstrip
+                imageList={sortedImageList}
+                selectedPath={selectedImage?.path}
+                rating={imageRatings[selectedImage?.path || ''] || 0}
+                bottomOffset={(() => {
+                  if (isFullScreen) return 12;
+                  const panel = Math.round(
+                    isCompactSheetOpen ? compactEditorPanelHeight : compactEditorPanelCollapsedHeight,
+                  );
+                  // Float just above the panel, but never higher than just below
+                  // the editor toolbar: a tall panel (masks/curves hit the 85%
+                  // cap) would otherwise push the trigger into the toolbar row.
+                  // 64 = editor chrome above the canvas, 44 = trigger height,
+                  // 8 = breathing room.
+                  const maxOffset = Math.max(12, viewportSize.height - 64 - 44 - 8);
+                  return Math.min(panel + 12, maxOffset);
+                })()}
+                onImageSelect={(path) => handleImageClick(path, {})}
+                onRate={(path, rating) => handleRate(rating, [path])}
+                onRequestThumbnails={requestThumbnails}
+              />
+            </Suspense>
           </>
         )}
         {/* Inspector overlays the canvas bottom — image shows through */}

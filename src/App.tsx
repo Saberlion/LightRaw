@@ -1,4 +1,4 @@
-import { type PointerEvent as ReactPointerEvent, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { type PointerEvent as ReactPointerEvent, useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -19,29 +19,34 @@ import clsx from 'clsx';
 import TitleBar from './window/TitleBar';
 import FolderTree from './components/panel/right/FolderTree';
 import SettingsPanel from './components/panel/SettingsPanel';
-import ExportPanel from './components/panel/right/ExportPanel';
+import SidePanelArea from './components/panel/SidePanelArea';
 import GlobalTooltip from './components/ui/GlobalTooltip';
 import AppModals from './components/modals/AppModals';
 import AgreementGate, { AGREEMENT_VERSION } from './components/AgreementGate';
 
-import SidePanelArea from './components/panel/SidePanelArea';
 import { PANEL_ICONS } from './components/panel/PanelSwitcher';
 import DockedFilmstrip from './components/panel/DockedFilmstrip';
 import { getDropPlacement, layoutCollisionDetection, type LayoutDropData } from './utils/layoutDrop';
-import Controls from './components/panel/right/ControlsPanel';
-import MetadataPanel from './components/panel/right/MetadataPanel';
-import CropPanel from './components/panel/right/CropPanel';
 import AdjustmentSliderResetProvider from './components/adjustments/AdjustmentSliderResetProvider';
-import MasksPanel from './components/panel/right/MasksPanel';
-import AIPanel from './components/panel/right/AIPanel';
-import PresetsPanel from './components/panel/right/PresetsPanel';
-import LutPanel from './components/panel/right/LutPanel';
-import TetheringPanel from './components/panel/right/TetheringPanel';
+
+// Layout-exclusive subtrees load on demand (2026-12-03 bundle split, skill
+// rule bundle-conditional): a phone never parses the desktop panels and a
+// desktop never parses the phone shell/sheets. Each lazy chunk resolves from
+// local assets in milliseconds; Suspense fallbacks keep chrome stable.
+const Controls = lazy(() => import('./components/panel/right/ControlsPanel'));
+const MetadataPanel = lazy(() => import('./components/panel/right/MetadataPanel'));
+const CropPanel = lazy(() => import('./components/panel/right/CropPanel'));
+const MasksPanel = lazy(() => import('./components/panel/right/MasksPanel'));
+const AIPanel = lazy(() => import('./components/panel/right/AIPanel'));
+const PresetsPanel = lazy(() => import('./components/panel/right/PresetsPanel'));
+const LutPanel = lazy(() => import('./components/panel/right/LutPanel'));
+const TetheringPanel = lazy(() => import('./components/panel/right/TetheringPanel'));
+const ExportPanel = lazy(() => import('./components/panel/right/ExportPanel'));
+const PhoneTabShell = lazy(() => import('./components/phone/PhoneTabShell'));
+const PhoneExportSheet = lazy(() => import('./components/phone/panels/PhoneExportSheet'));
 
 import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
-import PhoneTabShell from './components/phone/PhoneTabShell';
-import PhoneExportSheet from './components/phone/panels/PhoneExportSheet';
 
 import { ContextMenuProvider } from './context/ContextMenuContext';
 import { useSettingsStore } from './store/useSettingsStore';
@@ -772,7 +777,7 @@ function App() {
     [expandedFolders, appSettings?.enableFolderImageCounts, setLibrary],
   );
 
-  const renderAppPanel = useCallback(
+  const renderAppPanelInner = useCallback(
     (panelId: Panel) => {
       switch (panelId) {
         case Panel.FolderTree:
@@ -876,6 +881,14 @@ function App() {
       thumbnailAspectRatio,
       groupBadgeInfo,
     ],
+  );
+
+  // Lazy panel chunks resolve from local assets in milliseconds; the Suspense
+  // boundary keeps the panel region mounted (desktop side panel, phone sheet
+  // and the inspector's inline `panel` tools all go through this wrapper).
+  const renderAppPanel = useCallback(
+    (panelId: Panel) => <Suspense fallback={null}>{renderAppPanelInner(panelId)}</Suspense>,
+    [renderAppPanelInner],
   );
 
   const hasRoots = rootPaths && rootPaths.length > 0;
@@ -1121,6 +1134,7 @@ function App() {
                 >
                   {usePhoneTabShell ? (
                     <>
+                      <Suspense fallback={null}>
                       <PhoneTabShell
                         onSelectAlbum={(album) => {
                           handleSelectAlbum(album.id, album.name, album.images, false, false);
@@ -1195,6 +1209,7 @@ function App() {
                           hideBottomBar
                         />
                       </PhoneTabShell>
+                      </Suspense>
                       {/* Batch export sheet. The library container stays mounted
                         (hidden) while the editor is open, so gate on the view
                         too — otherwise this and the editor's own export sheet
@@ -1203,7 +1218,9 @@ function App() {
                         (the editor path already does). */}
                       <AnimatePresence>
                         {phoneSheet === 'export' && activeView !== 'editor' && multiSelectedPaths.length > 0 && (
-                          <PhoneExportSheet key="batch-export" isBatch onClose={() => setUI({ phoneSheet: null })} />
+                          <Suspense fallback={null}>
+                            <PhoneExportSheet key="batch-export" isBatch onClose={() => setUI({ phoneSheet: null })} />
+                          </Suspense>
                         )}
                       </AnimatePresence>
                     </>

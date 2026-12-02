@@ -5,6 +5,7 @@ import { Images, Star, X } from 'lucide-react';
 
 import { useUIStore } from '../../store/useUIStore';
 import { useProcessStore } from '../../store/useProcessStore';
+import { useShallow } from 'zustand/react/shallow';
 import { ImageFile } from '../../types/library';
 
 interface PhoneFilmstripProps {
@@ -49,7 +50,6 @@ export default function PhoneFilmstrip({
   const { t } = useTranslation();
   const isOpen = useUIStore((state) => state.phoneFilmstripOpen);
   const setUI = useUIStore((state) => state.setUI);
-  const thumbnails = useProcessStore((state) => state.thumbnails);
 
   const selectedIndex = useMemo(
     () => imageList.findIndex((image) => image.path === selectedPath),
@@ -156,6 +156,18 @@ export default function PhoneFilmstrip({
   const leftSpacer = first * TILE_STRIDE;
   const rightSpacer = Math.max(0, (imageList.length - last) * TILE_STRIDE);
 
+  // Window-scoped thumbnail subscription (2026-12-03 perf): subscribing to the
+  // whole thumbnails map re-rendered the drawer on EVERY thumbnail arrival in
+  // the library (hundreds during import/scroll-back); now only src changes
+  // inside the rendered window commit (shallow-compared array).
+  const windowSrcs = useProcessStore(
+    useShallow((state) => {
+      const srcs: Array<string | undefined> = [];
+      for (let i = first; i < last; i++) srcs.push(state.thumbnails[imageList[i]?.path]);
+      return srcs;
+    }),
+  );
+
   const close = () => setUI({ phoneFilmstripOpen: false });
 
   return (
@@ -231,9 +243,9 @@ export default function PhoneFilmstrip({
               className="phone-inspector-rail flex items-center overflow-x-auto -m-1 p-1"
             >
               <div aria-hidden="true" className="shrink-0" style={{ width: leftSpacer }} />
-              {visibleImages.map((image) => {
+              {visibleImages.map((image, index) => {
                 const isCurrent = image.path === selectedPath;
-                const src = thumbnails[image.path];
+                const src = windowSrcs[index];
                 return (
                   <button
                     key={image.path}
