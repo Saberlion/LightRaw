@@ -15,6 +15,10 @@ interface WaveformProps {
   showClipping?: boolean;
   onToggleClipping?: () => void;
   theme?: string;
+  /** Canvas well background. The desktop panel keeps the opaque `bg-surface`;
+   *  the phone scopes overlay floats OVER the preview, so it passes a
+   *  translucent wash to keep the photo readable underneath (2026-12-02). */
+  surfaceClass?: string;
 }
 
 const modeButtons = [
@@ -469,6 +473,7 @@ function Waveform({
   showClipping,
   onToggleClipping,
   theme,
+  surfaceClass = 'bg-surface',
 }: WaveformProps) {
   const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
@@ -519,7 +524,7 @@ function Waveform({
 
   return (
     <div
-      className="relative w-full h-full bg-surface rounded-lg overflow-hidden border-border-color shadow-inner"
+      className={`relative w-full h-full ${surfaceClass} rounded-lg overflow-hidden border-border-color shadow-inner`}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >

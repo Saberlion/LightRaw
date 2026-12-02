@@ -8,9 +8,15 @@ interface ConnectedWaveformProps {
   setDisplayMode(mode: string): void;
   setAdjustments(value: (prev: Adjustments) => Adjustments): void;
   theme?: string;
+  surfaceClass?: string;
 }
 
-export default function ConnectedWaveform({ setDisplayMode, setAdjustments, theme }: ConnectedWaveformProps) {
+export default function ConnectedWaveform({
+  setDisplayMode,
+  setAdjustments,
+  theme,
+  surfaceClass,
+}: ConnectedWaveformProps) {
   const { hasWaveform, hasHistogram, activeWaveformChannel, showClipping } = useEditorStore(
     useShallow((state) => ({
       hasWaveform: !!state.waveform,
@@ -36,6 +42,7 @@ export default function ConnectedWaveform({ setDisplayMode, setAdjustments, them
       showClipping={showClipping}
       onToggleClipping={onToggleClipping}
       theme={theme}
+      surfaceClass={surfaceClass}
     />
   );
 }

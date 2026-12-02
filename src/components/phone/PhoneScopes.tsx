@@ -84,8 +84,13 @@ export default function PhoneScopes() {
       >
         <ChartArea size={20} />
       </button>
+      {/* Translucent on purpose (user feedback 2026-12-02): the overlay sits
+          over the preview on phones, so /95 + backdrop-blur hid the image
+          entirely while analysing. /50 without blur keeps the waveform
+          legible (coloured strokes on a dark wash) AND lets the photo show
+          through for direct A/B judgement. */}
       {isWaveformVisible && (
-        <div className="absolute left-2 top-16 z-30 flex w-[72%] flex-col gap-1 rounded-2xl bg-bg-primary/95 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)] backdrop-blur">
+        <div className="absolute left-2 top-16 z-30 flex w-[72%] flex-col gap-1 rounded-2xl bg-bg-primary/50 p-2 shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
           <div className="flex items-center justify-between gap-1 pl-1">
             <span className="min-w-0 truncate text-xs font-semibold text-text-primary">
               {t(activeModeLabelKey ?? 'editor.adjustments.tooltips.toggleAnalytics')}
@@ -147,6 +152,7 @@ export default function PhoneScopes() {
               setDisplayMode={setActiveWaveformChannel}
               setAdjustments={setAdjustments}
               theme={theme}
+              surfaceClass="bg-surface/30"
             />
           </div>
         </div>
