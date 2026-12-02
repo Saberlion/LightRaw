@@ -156,6 +156,19 @@ foreach ($job in $patchJobs) {
 # robocopy sets nonzero exit codes for success; reset so $ErrorActionPreference stays quiet
 $global:LASTEXITCODE = 0
 
+# gphoto-build-inner.sh caches libusb by testing for prefix/lib/*.a, so a
+# freshly patched staged libusb would still link the OLD static lib (shipped
+# -99 op_init on 2026-12-02 v3: staged linux_usbfs.c patched 22:02, prefix
+# libusb-1.0.a from 11/30). Drop the cached libusb whenever the staged source
+# is newer than the installed archive so the inner build recompiles it.
+$libusbArc = "$root\prefix\lib\libusb-1.0.a"
+$stagedUsbfs = "$srcDir\libusb\libusb\os\linux_usbfs.c"
+if ((Test-Path $libusbArc) -and (Test-Path $stagedUsbfs) -and
+    ((Get-Item $stagedUsbfs).LastWriteTime -gt (Get-Item $libusbArc).LastWriteTime)) {
+  Write-Host '==> staged libusb newer than cached prefix lib - dropping libusb-1.0.* to force rebuild'
+  Remove-Item "$root\prefix\lib\libusb-1.0.*" -Force
+}
+
 if ($Clean -and (Test-Path "$root\build")) { Remove-Item -Recurse -Force "$root\build" }
 # -Clean must also drop the installed prefix: gphoto-build-inner.sh caches libltdl
 # and libusb by testing for prefix/lib/*.a, so keeping prefix means a -Clean run
