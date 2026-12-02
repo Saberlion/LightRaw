@@ -1144,6 +1144,7 @@ function App() {
                         onBatchRenameFiles={handleRenameFiles}
                         onClearSelection={handleClearSelection}
                         tetheringSupported={tetheringSupported}
+                        hideNav={!rootPaths || rootPaths.length === 0}
                         renderTethering={() => (
                           <div className="w-full h-full flex flex-col p-4">
                             <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />

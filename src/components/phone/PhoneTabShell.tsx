@@ -244,6 +244,11 @@ interface PhoneTabShellProps {
   renderTethering(): React.ReactNode;
   /** Whether the tethering backend is compiled in (fifth tab visibility). */
   tetheringSupported: boolean;
+  /** Hide the floating pill nav while the library splash gate is up (no
+      roots mounted yet): the tabs would advertise albums/tethering/settings
+      pages that cannot meaningfully exist pre-root, and the splash already
+      carries its own settings gear (user feedback 2026-12-02). */
+  hideNav?: boolean;
   /** Batch bar actions (gallery tab with an active multi-selection). */
   onBatchDelete(): void;
   onBatchExport(): void;
@@ -279,6 +284,7 @@ export default function PhoneTabShell({
   renderSettings,
   renderTethering,
   tetheringSupported,
+  hideNav = false,
   onBatchDelete,
   onBatchExport,
   onBatchCopy,
@@ -298,6 +304,11 @@ export default function PhoneTabShell({
 
   const setTab = (tab: PhoneTab) => setUI({ phoneTab: tab });
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
+  // Splash gate (no roots): pin the content to the gallery tab so a persisted
+  // or ghost-switched phoneTab can never strand the user on a root-less page
+  // while the nav is hidden.
+  const effectiveTab: PhoneTab = hideNav ? 'gallery' : phoneTab;
 
   // Tethering tab (docs/OHOS_USB_TETHERING_PLAN.md §4.4): fifth tab, only when
   // the backend ships the feature; falls out cleanly on non-tethering builds.
@@ -329,17 +340,18 @@ export default function PhoneTabShell({
           (absolute, below), so the gallery grid scrolls edge-to-edge behind
           the nav — the grid only adds a spacer row (gridBottomPadding) so the
           last thumbnails can be scrolled up above the pill. */}
-      <div className={clsx('flex-1 min-h-0', phoneTab === 'gallery' ? 'flex flex-col' : 'hidden')}>{children}</div>
-      {phoneTab === 'albums' && (
+      <div className={clsx('flex-1 min-h-0', effectiveTab === 'gallery' ? 'flex flex-col' : 'hidden')}>{children}</div>
+      {effectiveTab === 'albums' && (
         <div className="flex-1 min-h-0 flex flex-col pb-20">
           <PhoneAlbumsTab onSelectAlbum={onSelectAlbum} onNewAlbum={onNewAlbum} />
         </div>
       )}
-      {phoneTab === 'connect' && (
+      {effectiveTab === 'connect' && (
         <div className="flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar pb-20">{renderTethering()}</div>
       )}
-      {phoneTab === 'me' && <div className="flex-1 min-h-0 flex flex-col">{renderSettings()}</div>}
+      {effectiveTab === 'me' && <div className="flex-1 min-h-0 flex flex-col">{renderSettings()}</div>}
 
+      {!hideNav && (
       <nav
         className={clsx(
           // Floating pill (user design: the nav hovers OVER the page, the
@@ -463,6 +475,7 @@ export default function PhoneTabShell({
           ))
         )}
       </nav>
+      )}
     </div>
   );
 }
