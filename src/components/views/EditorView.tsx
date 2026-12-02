@@ -321,7 +321,7 @@ export default function EditorView({
           the top itself (canvasVerticalAlign), so no height-clamped wrapper is
           needed here — clamping would confine pinch-zoom to the unzoomed
           image box. */}
-      <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0')}>
+      <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0', layoutMode === 'compact' && 'phone-editor-canvas')}>
         {editorNode}
         {layoutMode === 'compact' && (
           <>

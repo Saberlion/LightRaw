@@ -585,3 +585,17 @@
     height: 24px;
   }
 }
+
+/* Phone preview: no rounded clipping (user feedback 2026-12-02). The shared
+   Editor frames its canvas with rounded-lg + a 9999px ring mask
+   (panel/Editor.tsx outer + viewport containers); on the phone immersive
+   full-bleed canvas that rounding visibly clips preview corners. Scoped to
+   the phone mount wrapper (EditorView) so desktop/tablet keep the frame. */
+.phone-editor-canvas > .rounded-lg,
+.phone-editor-canvas > .rounded-lg > .rounded-lg {
+  border-radius: 0 !important;
+}
+.phone-editor-canvas > .rounded-lg > .rounded-lg {
+  --tw-ring-shadow: 0 0 #0000 !important;
+  box-shadow: none !important;
+}

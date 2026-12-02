@@ -225,10 +225,20 @@ function Row({
       <div className="flex items-center gap-3 flex-wrap">
         {color && <span className={clsx('w-2.5 h-2.5 rounded-full shrink-0', color)} />}
         <div className="flex-1 min-w-0 max-[480px]:min-w-40">
-          <Text variant={TextVariants.label} color={TextColors.primary} weight={TextWeights.medium}>
+          <Text
+            variant={TextVariants.label}
+            color={TextColors.primary}
+            weight={TextWeights.medium}
+            // BUG-2026-12-02-04 fix B: ArkWeb has been observed leaving these
+            // texts at computed opacity 0 after scroll/fade transitions (row
+            // present in DOM with origBounds, absent from settled dumps).
+            // Pinning opacity at the node level keeps every storage row
+            // visible regardless of transition state.
+            style={{ opacity: 1 }}
+          >
             {title}
           </Text>
-          <Text variant={TextVariants.small} className="mt-0.5">
+          <Text variant={TextVariants.small} className="mt-0.5" style={{ opacity: 1 }}>
             {description}
           </Text>
         </div>
@@ -239,6 +249,7 @@ function Row({
               color={TextColors.primary}
               weight={TextWeights.medium}
               className="tabular-nums text-right"
+              style={{ opacity: 1 }}
             >
               {size}
             </Text>
@@ -443,10 +454,10 @@ export default function DataManagementSettings({
       <div>
         <div className="flex items-start justify-between gap-4 mb-3">
           <div>
-            <Text variant={TextVariants.heading} className="mb-2">
+            <Text variant={TextVariants.heading} className="mb-2" style={{ opacity: 1 }}>
               {t('settings.data.storageTitle')}
             </Text>
-            <Text variant={TextVariants.small}>
+            <Text variant={TextVariants.small} style={{ opacity: 1 }}>
               {t('settings.data.totalUsed', { size: usage ? formatBytes(total, t, 1) : '…' })}
             </Text>
           </div>
