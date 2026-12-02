@@ -55,7 +55,14 @@ export default function PhoneGradingSheet({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <BottomSheet title={t('adjustments.color.colorGrading')} onClose={onClose} heightPx={460}>
+    <BottomSheet
+      // Scope in the title (user feedback 2026-12-02): same-name hue/saturation
+      // chips live on the rail as GLOBAL controls; the active range named in
+      // the header disambiguates these per-range sliders.
+      title={`${t('adjustments.color.colorGrading')} · ${t(GRADING_RANGES.find((entry) => entry.id === range)?.labelKey ?? GRADING_RANGES[0].labelKey)}`}
+      onClose={onClose}
+      heightPx={460}
+    >
       <div
         className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1"
         role="tablist"

@@ -60,7 +60,15 @@ export default function PhoneHslSheet({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <BottomSheet title={t('adjustments.color.colorMixer')} onClose={onClose} heightPx={344}>
+    <BottomSheet
+      // Scope in the title (user feedback 2026-12-02): the rail carries GLOBAL
+      // hue/saturation chips while these sliders are per-band, and the bare
+      // same-name labels read as duplicated controls. Naming the active band
+      // in the header makes the sheet's scope self-declaring.
+      title={`${t('adjustments.color.colorMixer')} · ${t(`adjustments.color.mixerColors.${band}`)}`}
+      onClose={onClose}
+      heightPx={344}
+    >
       <div
         className="phone-inspector-rail flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1"
         role="tablist"
