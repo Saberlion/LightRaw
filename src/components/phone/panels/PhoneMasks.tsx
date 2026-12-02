@@ -207,21 +207,41 @@ export default function PhoneMasks() {
 
     if (type === Mask.Linear || type === Mask.Radial || type === Mask.Color || type === Mask.Luminance) {
       if (!subMask.parameters) subMask.parameters = {};
-      subMask.parameters.isInitialDraw = true;
       if (type === Mask.Linear || type === Mask.Radial) {
-        // Geometry sentinels only: the canvas layer replaces them with the
-        // first drag. Feather/rotation stay as createSubMask set them.
-        subMask.parameters.startX = -10000;
-        subMask.parameters.startY = -10000;
-        subMask.parameters.endX = -10000;
-        subMask.parameters.endY = -10000;
-        subMask.parameters.centerX = -10000;
-        subMask.parameters.centerY = -10000;
-        subMask.parameters.radiusX = 0;
-        subMask.parameters.radiusY = 0;
+        // Phone (user feedback 2026-12-02): seed a visible default geometry
+        // instead of the desktop draw-to-create sentinel (-10000 / radius 0 +
+        // isInitialDraw). Touch has no crosshair cursor to advertise the
+        // initial drag, so the sentinel left the mask invisible AND every
+        // rotate/drag handle gated off (isSelected && !isToolActive) until
+        // the user guessed the gesture. Center + fraction of the short side
+        // mirrors the desktop min-draw fallback (ImageCanvas handleUp).
+        const cx = imgWidth / 2;
+        const cy = imgHeight / 2;
+        const short = Math.min(imgWidth, imgHeight);
+        if (type === Mask.Radial) {
+          subMask.parameters = {
+            ...subMask.parameters,
+            centerX: cx,
+            centerY: cy,
+            radiusX: short * 0.3,
+            radiusY: short * 0.3,
+            rotation: 0,
+          };
+        } else {
+          const d = short * 0.2;
+          subMask.parameters = {
+            ...subMask.parameters,
+            startX: cx + d,
+            startY: cy,
+            endX: cx - d,
+            endY: cy,
+            range: subMask.parameters.range ?? short * 0.1,
+          };
+        }
       } else {
         // Colour / luminance range masks: no geometry, just the picker's
         // target sentinel and the default tolerance/feather (0..100 scale).
+        subMask.parameters.isInitialDraw = true;
         subMask.parameters.targetX = -10000;
         subMask.parameters.targetY = -10000;
         subMask.parameters.tolerance = 20;

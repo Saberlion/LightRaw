@@ -1078,6 +1078,39 @@ const MaskOverlay = memo(
             />
           )}
 
+          {isSelected && !isToolActive && (
+            /* Visible rotation handle (user feedback 2026-12-02): the ring
+               above is fill-transparent and was only discoverable via the
+               mouse-hover cursor, i.e. invisible on touch. A dot at the
+               ring's top vertex (mask-local -Y, so it tracks rotation) gives
+               every pointer type a grabbable rotate affordance; it reuses
+               the ring's rotate handlers verbatim. */
+            <Group x={(centerX - cropX) * scale} y={(centerY - cropY) * scale} rotation={rotation}>
+              <Circle
+                x={0}
+                y={-(Math.max(0.1, radiusY * scale) + 35 / zoomScale)}
+                radius={10 / zoomScale}
+                fill="#0ea5e9"
+                stroke="white"
+                strokeWidth={2}
+                strokeScaleEnabled={false}
+                shadowColor="black"
+                shadowBlur={2 / zoomScale}
+                shadowOpacity={0.8}
+                /* NOT Konva-draggable: a drag would imperatively move the node
+                   and react-konva does not reset unchanged x/y props, so the
+                   dot would drift off the ring. Pointer events drive the
+                   rotate handlers directly (same pattern as the sliders). */
+                onMouseDown={handleRotateStart}
+                onMouseMove={handleRotateMove}
+                onMouseUp={handleRotateEnd}
+                onTouchStart={handleRotateStart}
+                onTouchMove={handleRotateMove}
+                onTouchEnd={handleRotateEnd}
+              />
+            </Group>
+          )}
+
           <Ellipse
             {...commonProps}
             ref={shapeRef}
