@@ -49,6 +49,10 @@ interface EffectsPanelProps {
    * 'spatial' AI chip in the effect group). The desktop panel leaves it
    * undefined and keeps rendering every visible tool unchanged. */
   onlyTool?: string;
+  /** With onlyTool='spatial': render ONLY this SpatialEffect block as its own
+   * sub-section (phone split chips: lensBlur / relight / fog). Undefined keeps
+   * the grouped 空间 sub-section with all three switches. */
+  onlySubTool?: 'lensBlur' | 'relight' | 'fog';
 }
 
 interface BokehShapeSwitchProps {
@@ -218,6 +222,7 @@ function EffectsPanel({
   appSettings,
   onDragStateChange,
   onlyTool,
+  onlySubTool,
 }: EffectsPanelProps) {
   const { t } = useTranslation();
   const [isGeneratingDepth, setIsGeneratingDepth] = useState(false);
@@ -467,6 +472,13 @@ function EffectsPanel({
   // and does not apply in that mode — same precedent as the phone denoise
   // chip (BUG-2026-12-01-10), which renders regardless of hiddenTools.
   const showTool = (id: string) => (onlyTool ? onlyTool === id : !hiddenTools.includes(id));
+  // Phone split chips render ONE SpatialEffect block as its own sub-section.
+  const showSub = (id: 'lensBlur' | 'relight' | 'fog') => !onlySubTool || onlySubTool === id;
+  const SPATIAL_SUB_LABELS = {
+    lensBlur: 'adjustments.effects.lensBlur',
+    relight: 'adjustments.effects.relight',
+    fog: 'adjustments.effects.fog',
+  } as const;
 
   return (
     <div className="flex flex-col gap-4">
@@ -650,11 +662,12 @@ function EffectsPanel({
         <>
           {!isAiFree && showTool('spatial') && (
             <AdjustmentSubSection
-              id="spatial"
+              id={onlySubTool ?? 'spatial'}
               order={toolOrder.indexOf('spatial')}
-              title={t('adjustments.effects.spatial')}
+              title={t(onlySubTool ? SPATIAL_SUB_LABELS[onlySubTool] : 'adjustments.effects.spatial')}
             >
               <div className="space-y-3">
+                {showSub('lensBlur') && (
                 <SpatialEffect
                   enabled={!!adjustments.lensBlurEnabled}
                   label={t('adjustments.effects.lensBlur')}
@@ -747,6 +760,8 @@ function EffectsPanel({
                     </>
                   )}
                 </SpatialEffect>
+                )}
+                {showSub('relight') && (
                 <SpatialEffect
                   enabled={!!adjustments.relightEnabled}
                   label={t('adjustments.effects.relight')}
@@ -1033,6 +1048,8 @@ function EffectsPanel({
                     )}
                   </div>
                 </SpatialEffect>
+                )}
+                {showSub('fog') && (
                 <SpatialEffect
                   enabled={!!adjustments.fogEnabled}
                   label={t('adjustments.effects.fog')}
@@ -1165,6 +1182,7 @@ function EffectsPanel({
                     </>
                   )}
                 </SpatialEffect>
+                )}
               </div>
             </AdjustmentSubSection>
           )}

@@ -281,9 +281,11 @@ function WbToolContent() {
 function SectionToolContent({
   sectionName,
   onlyTool,
+  onlySubTool,
 }: {
   sectionName: 'color' | 'details' | 'effects' | 'curves';
   onlyTool?: string;
+  onlySubTool?: 'lensBlur' | 'relight' | 'fog';
 }) {
   const adjustments = useEditorStore((state) => state.adjustments);
   const selectedImage = useEditorStore((state) => state.selectedImage);
@@ -322,6 +324,7 @@ function SectionToolContent({
     <AdjustmentSection
       sectionName={sectionName}
       onlyTool={onlyTool}
+      onlySubTool={onlySubTool}
       activeTools={activeTools}
       onToggleTool={onToggleTool}
       adjustments={adjustments}
@@ -523,7 +526,7 @@ function ToolContent({
   if (tool.kind === 'section') {
     return (
       <div className="pb-2">
-        <SectionToolContent sectionName={tool.section} onlyTool={tool.onlyTool} />
+        <SectionToolContent sectionName={tool.section} onlyTool={tool.onlyTool} onlySubTool={tool.onlySubTool} />
       </div>
     );
   }

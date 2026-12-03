@@ -10,8 +10,8 @@ import {
   Grid3x3,
   Info,
   Layers,
+  Lightbulb,
   Moon,
-  Orbit,
   Paintbrush,
   Palette,
   Plus,
@@ -74,6 +74,9 @@ export interface PhoneSectionTool {
    * for a buried tool, denoise-chip precedent BUG-2026-12-01-10). Forwarded
    * to the shared panel; unset renders the whole section as before. */
   onlyTool?: string;
+  /** With onlyTool='spatial': render ONLY this SpatialEffect block as its own
+   * sub-section (split chips: 镜头模糊 / 重新打光 / 雾). */
+  onlySubTool?: 'lensBlur' | 'relight' | 'fog';
   icon: LucideIcon;
   /** Section tools render full shared adjustment sections inline — they
    * need a taller panel than slider tools. */
@@ -363,19 +366,42 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     icon: Sparkles,
     panelHeightRatio: 0.26, // slider + tool rail = same compact as light
     tools: [
-      // AI spatial (lens blur / relight / fog) as the FIRST chip: it was
-      // buried under 更多工具 → shared Effects → 空间 sub-section. Denoise-chip
-      // precedent (BUG-2026-12-01-10): onlyTool renders just that sub-section
-      // inline; the depth/normal-map generation logic stays shared, untouched.
+      // AI spatial split into three first-class chips (2026-12-03): 镜头模糊 /
+      // 重新打光 / 雾 each render ONLY their own block of the shared spatial
+      // sub-section (onlyTool + onlySubTool), denoise-chip precedent
+      // (BUG-2026-12-01-10). Depth/normal-map generation logic stays shared.
+      {
+        kind: 'section',
+        id: 'lensBlur',
+        labelKey: 'adjustments.effects.lensBlur',
+        section: 'effects',
+        onlyTool: 'spatial',
+        onlySubTool: 'lensBlur',
+        icon: Aperture,
+        panelHeightRatio: 0.58,
+        panelMaxRatio: 0.62, // scrollable inline section: cap so the preview stays visible
+      },
+      {
+        kind: 'section',
+        id: 'relight',
+        labelKey: 'adjustments.effects.relight',
+        section: 'effects',
+        onlyTool: 'spatial',
+        onlySubTool: 'relight',
+        icon: Lightbulb,
+        panelHeightRatio: 0.58,
+        panelMaxRatio: 0.62,
+      },
       {
         kind: 'section',
         id: 'spatial',
-        labelKey: 'adjustments.effects.spatial',
+        labelKey: 'adjustments.effects.fog',
         section: 'effects',
         onlyTool: 'spatial',
-        icon: Orbit,
-        panelHeightRatio: 0.58,
-        panelMaxRatio: 0.62, // scrollable inline section: cap so the preview stays visible
+        onlySubTool: 'fog',
+        icon: CloudFog,
+        panelHeightRatio: 0.5,
+        panelMaxRatio: 0.62,
       },
       {
         kind: 'slider',
