@@ -18,16 +18,16 @@ def stats(a, b, label):
 
 print('== face_landmarks (input: real photo, /255 NHWC) ==')
 ref = load('ref_face_0.bin', (1, 1, 1, 1434))
-for dev in ('x90', 'xe90'):
+for dev in ('x90', 'xe90', 'x90s'):
     out = load(f'{dev}face_out0.bin', (1, 1, 1, 1434))
     mx, mn = stats(out, ref, f'{dev} landmarks (px, 0..256)')
     print(f"    -> normalized max {mx/256*100:.3f}% of frame, mean {mn/256*100:.3f}%")
 ref_s = load('ref_face_1.bin', (1,)); 
-for dev in ('x90', 'xe90'):
+for dev in ('x90', 'xe90', 'x90s'):
     out = load(f'{dev}face_out1.bin', (1,))
     stats(out, ref_s, f'{dev} face score')
 ref_p = load('ref_face_2.bin', (1,))
-for dev in ('x90', 'xe90'):
+for dev in ('x90', 'xe90', 'x90s'):
     out = load(f'{dev}face_out2.bin', (1,))
     stats(out, ref_p, f'{dev} presence')
 
@@ -36,7 +36,7 @@ ref_orig = load('ref_selfie_orig.bin', (1, 256, 256, 6))
 ref_surg = load('ref_selfie_surg.bin', (1, 256, 256, 6))
 print('  (surgery-only error on CPU, for reference:)')
 stats(ref_surg, ref_orig, 'surgery vs original (ORT)')
-for dev in ('x90', 'xe90'):
+for dev in ('x90', 'xe90', 'x90s'):
     out = load(f'{dev}selfie_out0.bin', (1, 256, 256, 6))
     stats(out, ref_orig, f'{dev} .om vs ORT original')
     stats(out, ref_surg, f'{dev} .om vs ORT surgered')
@@ -51,7 +51,7 @@ for dev in ('x90', 'xe90'):
 
 print('== nind denoise ([1,3,504,504], 0..1 range) ==')
 ref = load('ref_nind.bin', (1, 3, 504, 504))
-for dev in ('x90', 'xe90'):
+for dev in ('x90', 'xe90', 'x90s'):
     out = load(f'{dev}nind_out0.bin', (1, 3, 504, 504))
     mx, mn = stats(out, ref, f'{dev} .om vs ORT')
     mse = float(((out.astype(np.float64) - ref.astype(np.float64)) ** 2).mean())
