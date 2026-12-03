@@ -1983,9 +1983,61 @@ static WEBVIEW_FIRST_FRAME_STABLE: std::sync::atomic::AtomicBool =
 /// Frontend signal: the webview has painted and the compositor's startup burst
 /// has settled. Idempotent; registered on all platforms so the frontend can
 /// invoke it unconditionally.
+///
+/// OHOS cold-start fix (2026-12-03): this signal is also the trigger for the
+/// deferred MAIN-THREAD GPU context creation. Creating the device synchronously
+/// in the Tauri setup callback (commit 4545e5ff) deadlocked — setup blocks the
+/// main thread, so the webview could never paint and this signal could never
+/// fire, burning the full 3s timeout + 500ms settle and delaying the first
+/// visible frame to ~4.4s. Deferring the creation here means: (1) setup returns
+/// immediately so the webview paints fast; (2) the device is still created on
+/// the main thread via run_on_main_thread, after onWindowStageCreate, so all
+/// SystemAbilities are connected (BUG-2026-11-29); (3) it is created after the
+/// webview's first frames, so the ArkWeb GLES startup burst has settled
+/// (BUG-2026-11-25-29). get_or_init_gpu_context's wait_for_gpu_window returns
+/// instantly here because the flag is already set, keeping only the 500ms
+/// compositor settle before vkCreateDevice.
 #[tauri::command]
-pub fn webview_first_frame_stable() {
-    WEBVIEW_FIRST_FRAME_STABLE.store(true, Ordering::Release);
+pub fn webview_first_frame_stable(app_handle: tauri::AppHandle) {
+    let already = WEBVIEW_FIRST_FRAME_STABLE.swap(true, Ordering::AcqRel);
+
+    #[cfg(all(target_env = "ohos", not(target_arch = "x86_64")))]
+    if !already {
+        // Settle off the main thread (so the entrance animation is never
+        // frozen), then create the GPU context ON the main thread. The webview
+        // has painted its first frames, so the ArkWeb GLES startup burst is
+        // done (BUG-2026-11-25-29) and SystemAbilities are connected
+        // (BUG-2026-11-29). mark_gpu_window_open() lets get_or_init skip its
+        // own bounded wait + sleep — the signal already fired and we just
+        // applied the settle here.
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            crate::render::gpu::context::mark_gpu_window_open();
+            let handle = app_handle.clone();
+            // Best-effort: if posting to the main thread fails, the
+            // pipeline-warmup thread (lib.rs) and the lazy per-call-site init
+            // remain as fallbacks.
+            let _ = app_handle.run_on_main_thread(move || {
+                use tauri::Manager;
+                let state = handle.state::<AppState>();
+                match crate::render::gpu::context::get_or_init_gpu_context(&state, &handle) {
+                    Ok(context) => {
+                        let info = context.adapter.get_info();
+                        log::info!(
+                            "[deferred-gpu-init] adapter: {} driver: {} — context created on main thread after first frame",
+                            info.name, info.driver
+                        );
+                    }
+                    Err(e) => {
+                        log::warn!("[deferred-gpu-init] failed (will lazy-init on first use): {}", e)
+                    }
+                }
+            });
+        });
+    }
+
+    #[cfg(not(all(target_env = "ohos", not(target_arch = "x86_64"))))]
+    let _ = (app_handle, already);
 }
 
 /// Block until the frontend reports the webview's first frames are stable, or

@@ -93,6 +93,19 @@ fn wait_for_gpu_window() {
     OHOS_GPU_WINDOW_OPEN.store(true, Ordering::Release);
 }
 
+/// Open the OHOS GPU window gate without waiting. Used by the deferred
+/// main-thread GPU init (processor.rs `webview_first_frame_stable`): by the
+/// time that runs, the webview has painted its first frames and the caller has
+/// already applied the compositor settle off the main thread, so the bounded
+/// wait + sleep in [`wait_for_gpu_window`] would be redundant (and sleeping on
+/// the main thread would freeze the entrance animation). Marking the gate open
+/// here lets the subsequent `get_or_init_gpu_context` proceed straight to
+/// vkCreateDevice on the main thread.
+#[cfg(all(target_env = "ohos", not(target_arch = "x86_64")))]
+pub fn mark_gpu_window_open() {
+    OHOS_GPU_WINDOW_OPEN.store(true, Ordering::Release);
+}
+
 /// Window state for gpu_status. Always true where no gate exists; the x86_64
 /// emulator reports policy "blocked" instead (its guard never lets a GPU
 /// context exist, the window concept does not apply there).

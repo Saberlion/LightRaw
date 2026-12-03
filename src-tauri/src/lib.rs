@@ -536,48 +536,37 @@ pub fn run() {
                 }
             }
 
-            #[cfg(target_env = "ohos")]
-            {
-                // BUG-2026-11-29 (v200/Mate 80, release build): the warmup
-                // thread's FIRST device creation crashed when it coincided with
-                // the system's GameService/GameNearby/APS initialization — the
-                // first-frame gate ensures the webview compositor has settled,
-                // NOT the system's GPU performance services. The v200 driver
-                // loads these services during vkCreateDevice and dereferences
-                // a NULL pointer when the GameService SA returns error code 7.
-                //
-                // DIRECT FIX: create the GPU context HERE on the MAIN thread,
-                // where all OHOS SystemAbility connections have completed (the
-                // setup callback runs after onWindowStageCreate → all SAs are
-                // registered). The GameService is guaranteed to be available
-                // because the app lifecycle has already connected to it. The
-                // warmup thread below then only compiles pipelines using this
-                // already-created context — no device creation in a background
-                // thread, no system service race.
-                {
-                    let state = app.state::<AppState>();
-                    let main_handle = app.handle().clone();
-                    // Create the GPU context on the main thread. The first-frame
-                    // gate still applies (wait_for_gpu_window) to avoid racing
-                    // the ArkWeb compositor — but now on the main thread, where
-                    // system services are settled.
-                    match render::gpu::context::get_or_init_gpu_context(&state, &main_handle) {
-                        Ok(context) => {
-                            let info = context.adapter.get_info();
-                            log::info!(
-                                "[main-thread-gpu-init] adapter: {} driver: {} — context created on main thread",
-                                info.name, info.driver
-                            );
-                        }
-                        Err(e) => {
-                            log::warn!(
-                                "[main-thread-gpu-init] failed (will lazy-init on first use): {}",
-                                e
-                            );
-                        }
-                    }
-                }
-            }
+            // NOTE (cold-start regression fix, 2026-12-03): the GPU context is
+            // NO LONGER created synchronously here in the setup callback.
+            //
+            // History: BUG-2026-11-29 (v200/Mate 80) moved device creation from
+            // the background warmup thread to the MAIN thread setup callback,
+            // because the warmup thread's vkCreateDevice raced the system's
+            // GameService/GameNearby/APS initialization (SA returns error 7 →
+            // driver NULL-deref). The setup callback runs after
+            // onWindowStageCreate, so all SystemAbilities are connected there.
+            //
+            // But get_or_init_gpu_context() also runs wait_for_gpu_window(),
+            // which blocks up to 3s waiting for the frontend's
+            // `webview_first_frame_stable` signal plus a 500ms settle. That
+            // signal is sent by the frontend after the webview paints its first
+            // frames (double-rAF in useAppInitialization.ts) — and the webview
+            // can only paint once the main thread returns from setup and drives
+            // the XComponent lifecycle. Blocking the main thread on a signal
+            // that the main thread itself is preventing is a deadlock: the wait
+            // ALWAYS burned the full 3s timeout + 500ms, stalling the main
+            // thread ~3.5s and delaying the first visible frame to ~4.4s
+            // (hitrace: JANK_FRAME skipppedFrameTime=3880ms, window RapidRAW0).
+            //
+            // FIX: defer the main-thread device creation to the
+            // `webview_first_frame_stable` command (see processor.rs), which
+            // posts it back to the main thread via run_on_main_thread once the
+            // webview has actually painted. That preserves BOTH crash fixes —
+            // device creation still happens on the main thread (SAs connected,
+            // BUG-2026-11-29) and still happens after the ArkWeb GLES startup
+            // burst has settled (BUG-2026-11-25-29) — without blocking startup.
+            // The pipeline-warmup thread below remains as the pipeline compiler
+            // and as a second-chance fallback if the deferred init never runs.
 
             #[cfg(target_env = "ohos")]
             {
@@ -596,12 +585,15 @@ pub fn run() {
                 // once instead of crash-looping, and the backend itself is
                 // left untouched (the engine still compiles on demand).
                 //
-                // NOTE: since the GPU context is now created on the MAIN thread
-                // (see block above), this warmup thread only compiles pipelines
-                // using the cached context — it does NOT create a new device.
-                // The first-frame wait is kept for the pipeline compilation
-                // (compiling while the compositor bursts can still race the
-                // driver's shader compiler).
+                // NOTE (cold-start fix, 2026-12-03): the GPU context is now
+                // created on the MAIN thread, deferred to the
+                // `webview_first_frame_stable` signal (see processor.rs and the
+                // block above). This warmup thread therefore only compiles
+                // pipelines using that cached context — it must NOT create the
+                // device on this background thread (that is exactly the
+                // BUG-2026-11-29 / BUG-2026-11-25-29 crash path). It waits for
+                // the main-thread deferred init to publish the context, and
+                // only falls back to creating it here if that never happened.
                 let warmup_handle = app.handle().clone();
                 std::thread::Builder::new()
                     .name("pipeline-warmup".into())
@@ -625,15 +617,31 @@ pub fn run() {
                             );
                             return;
                         }
-                        // Gate on the webview's first stable frame before
-                        // creating the wgpu device, then let the compositor
-                        // settle past the first presented frame (entrance
-                        // animations, tile rasterization). Bounded wait —
-                        // see wait_for_webview_first_frame.
+                        // Gate on the webview's first stable frame, then let the
+                        // compositor settle past the first presented frame
+                        // (entrance animations, tile rasterization). Bounded
+                        // wait — see wait_for_webview_first_frame.
                         render::gpu::processor::wait_for_webview_first_frame(
                             std::time::Duration::from_secs(3),
                         );
                         std::thread::sleep(std::time::Duration::from_millis(500));
+                        // Let the main-thread deferred init (triggered by the
+                        // same first-frame signal) publish the context first, so
+                        // the device is created on the main thread and not here.
+                        // Poll briefly; if it never appears, warm_up_pipelines
+                        // below falls back to creating it (second-chance path).
+                        let ctx_ready = |state: &tauri::State<AppState>| -> bool {
+                            state
+                                .gpu_context
+                                .try_lock()
+                                .map(|guard| guard.is_some())
+                                .unwrap_or(false)
+                        };
+                        let deadline = std::time::Instant::now()
+                            + std::time::Duration::from_millis(3000);
+                        while !ctx_ready(&state) && std::time::Instant::now() < deadline {
+                            std::thread::sleep(std::time::Duration::from_millis(25));
+                        }
                         if let Some(path) = &warmup_flag {
                             let _ = std::fs::write(path, "warming_up");
                         }
