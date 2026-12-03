@@ -54,3 +54,12 @@ agreement, face pixel/score/presence max_abs). Golden bar from X90/XE90
   the soname fallback path picks them up.
 - `hdc shell` strips quotes around grep patterns with pipes — filter on the
   PowerShell side instead.
+- **Multi-output models with scalar outputs SIGSEGV in Run** (face_landmarks:
+  3 outputs, two of them 4-byte scalars): `RunV3 → CheckSameAndSaveTensors →
+  NDTensorBuffer_GetData_Impl` MAPERR, reproducible on kirin9020 AND XE90 with
+  this probe (2026-12-03, TEST_REPORT_2026-12-03-cann-m80.md) while the older
+  lost harness handled them — buffer construction for scalar descs is the
+  suspect. Not a product risk: the app's `.om` registry ships only
+  nind_v2/lama_fp32w/2xBHI (single tensor-ish IO); face runs ORT. Until fixed,
+  face_landmarks golden stays covered by the 2026-10-30 X90/XE90 harness run
+  only.
