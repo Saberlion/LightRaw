@@ -1188,10 +1188,13 @@ export default function SettingsPanel({
                   key={category.id}
                   onClick={() => setActiveCategory(category.id)}
                   className={clsx(
-                    // min-w-0 lets a narrow strip (phone settings) actually
-                    // shrink the tabs so the truncate labels engage; without
-                    // it flex-1 items keep their intrinsic width and the
-                    // last tab escapes the rounded box (phone splash host).
+                    // Two-level min-width chain: the button's min-w-0 lets the
+                    // flex-1 tab shrink, but the content span below is ALSO a
+                    // flex item with default min-width:auto 鈥?without min-w-0
+                    // it keeps the label's intrinsic width and the glyphs
+                    // escape the tab box on phone-width strips in English
+                    // (Mate 60). Only then can the truncate label (overflow:
+                    // hidden 鈫?automatic min size 0) actually ellipsize.
                     'relative flex-1 min-w-0 flex items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
                     {
                       'text-text-primary hover:bg-surface': activeCategory !== category.id,
@@ -1208,7 +1211,7 @@ export default function SettingsPanel({
                       transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
                     />
                   )}
-                  <span className="relative z-10 flex items-center">
+                  <span className="relative z-10 flex items-center min-w-0">
                     <category.icon size={16} className="mr-2 shrink-0" />
                     <span className="truncate">{category.label}</span>
                   </span>
