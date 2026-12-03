@@ -36,6 +36,12 @@ typedef void *(*fn_buf_data)(void *);
 typedef unsigned long long (*fn_buf_size)(void *);
 typedef int (*fn_buf_fd)(void *);
 typedef void (*fn_buf_destroy)(void **);
+typedef void *(*fn_buf_create_size)(unsigned long long);
+typedef void *(*fn_buf_create_buffer)(void *, unsigned long long);
+typedef void *(*fn_desc_create)(void);
+typedef int (*fn_desc_setdims)(void *, const int *, int);
+typedef int (*fn_desc_setdtype)(void *, int);
+typedef int (*fn_desc_setformat)(void *, int);
 
 static fn_restore restore;
 static fn_num in_num, out_num;
@@ -55,6 +61,9 @@ static fn_buf_data buf_data;
 static fn_buf_size buf_size;
 static fn_buf_fd buf_fd;
 static fn_buf_destroy buf_destroy;
+static fn_buf_create_size buf_create_size;
+static fn_buf_create_buffer buf_create_buffer;
+static fn_mgr_run run_v1_fn;
 
 static void *must(void *h, const char *n) {
   void *p = dlsym(h, n);
@@ -94,7 +103,7 @@ typedef struct {
   char name[64];
 } Slot;
 
-static void fill_slot(void *desc, int is_in, int idx, Slot *s) {
+static void fill_slot(void *desc, int is_in, int idx, Slot *s, int mode) {
   s->ndim = 0;
   for (int k = 0; k < 8; k++) {
     int d = desc_dim(desc, (size_t)k);
@@ -103,17 +112,33 @@ static void fill_slot(void *desc, int is_in, int idx, Slot *s) {
   }
   s->bytes = (size_t)desc_bytes(desc);
   s->name[0] = 0;
-  // names are queried from the model handle at the call site; keep slot dumb
-  s->buf = buf_create(desc);
+  // names are queried from the model handle at the call site; keep slot dumb.
+  // Output-buffer creation strategies (face scalar-output SIGSEGV experiments,
+  // 2026-12-03): 0 = facade CreateFromNDTensorDesc (production/app path),
+  // 1 = CreateFromSize (ION, no desc attached), 2 = CreateFromBuffer (wrap a
+  // host malloc). Inputs always use 0.
+  if (is_in || mode == 0 || (mode == 1 && !buf_create_size) || (mode == 2 && !buf_create_buffer)) {
+    s->buf = buf_create(desc);
+  } else if (mode == 1) {
+    s->buf = buf_create_size((unsigned long long)s->bytes);
+  } else {
+    void *host = malloc(s->bytes ? s->bytes : 1);
+    s->buf = buf_create_buffer(host, (unsigned long long)s->bytes);
+  }
   if (!s->buf) {
-    fprintf(stderr, "buffer create failed (%s %d)\n", is_in ? "in" : "out", idx);
+    fprintf(stderr, "buffer create failed (%s %d mode %d)\n", is_in ? "in" : "out", idx, mode);
     exit(3);
   }
   int fd = buf_fd(s->buf);
   if (fd < 0) {
-    fprintf(stderr, "buffer %s%d not ION-backed (fd=%d) — refusing to Run\n",
-            is_in ? "in" : "out", idx, fd);
-    exit(3);
+    if (!is_in && mode == 2) {
+      fprintf(stderr, "WARN: buffer %s%d fd=%d (host-backed experiment)\n",
+              is_in ? "in" : "out", idx, fd);
+    } else {
+      fprintf(stderr, "buffer %s%d not ION-backed (fd=%d) — refusing to Run\n",
+              is_in ? "in" : "out", idx, fd);
+      exit(3);
+    }
   }
   s->data = (unsigned char *)buf_data(s->buf);
   unsigned long long bs = buf_size(s->buf);
@@ -122,6 +147,17 @@ static void fill_slot(void *desc, int is_in, int idx, Slot *s) {
             is_in ? "in" : "out", idx, (void *)s->data, s->bytes, bs);
     exit(3);
   }
+}
+
+static void fill_print(void *model, int is_in, int i, Slot *s, int mode) {
+  void *d = is_in ? in_desc(model, (size_t)i) : out_desc(model, (size_t)i);
+  char nm[64] = {0};
+  if (is_in) in_name(model, (size_t)i, nm, sizeof nm);
+  else out_name(model, (size_t)i, nm, sizeof nm);
+  fill_slot(d, is_in, i, s, mode);
+  printf("[%s %d] name=%s dims=", is_in ? "in" : "out", i, nm);
+  for (int k = 0; k < s->ndim; k++) printf("%d%s", s->dims[k], k + 1 < s->ndim ? "x" : "");
+  printf(" bytes=%zu\n", s->bytes);
 }
 
 int main(int argc, char **argv) {
@@ -140,12 +176,25 @@ int main(int argc, char **argv) {
   const char *dump = NULL;
   int perfmode = 4;
   int restore_only = 0;
+  int out_mode = 0;
+  int post_init_out = 0;
+  int use_run_v1 = 0;
+  int nout_limit = 0;
+  int out_null = 0;
   for (int i = 2; i < argc; i++) {
     if (!strcmp(argv[i], "--fill") && i + 1 < argc) fill = (float)atof(argv[++i]);
     else if (!strcmp(argv[i], "--iters") && i + 1 < argc) iters = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump = argv[++i];
     else if (!strcmp(argv[i], "--perfmode") && i + 1 < argc) perfmode = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--restore-only")) restore_only = 1;
+    else if (!strcmp(argv[i], "--out-create") && i + 1 < argc) {
+      const char *m = argv[++i];
+      out_mode = !strcmp(m, "size") ? 1 : !strcmp(m, "buffer") ? 2 : 0;
+    }
+    else if (!strcmp(argv[i], "--post-init-out")) post_init_out = 1;
+    else if (!strcmp(argv[i], "--run-v1")) use_run_v1 = 1;
+    else if (!strcmp(argv[i], "--nout") && i + 1 < argc) nout_limit = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--out-null")) out_null = 1;
     else if (!strcmp(argv[i], "--infile") && i + 1 < argc && n_infiles < 8) {
       char *spec = argv[++i];
       char *colon = strchr(spec, ':');
@@ -187,6 +236,10 @@ int main(int argc, char **argv) {
   buf_size = (fn_buf_size)must(hcl, "HIAI_MR_NDTensorBuffer_GetSize");
   buf_fd = (fn_buf_fd)must(hcl, "HIAI_MR_NDTensorBuffer_GetFd");
   buf_destroy = (fn_buf_destroy)must(hcl, "HIAI_MR_NDTensorBuffer_Destroy");
+  buf_create_size = (fn_buf_create_size)dlsym(hcl, "HIAI_MR_NDTensorBuffer_CreateFromSize");
+  buf_create_buffer =
+      (fn_buf_create_buffer)dlsym(hcl, "HIAI_MR_NDTensorBuffer_CreateFromBuffer");
+  run_v1_fn = (fn_mgr_run)dlsym(hcl, "HIAI_HCL_ModelManager_Run");
 
   double t0 = now_ms();
   void *model = restore(model_path);
@@ -200,24 +253,11 @@ int main(int argc, char **argv) {
   int ni = in_num(model), no = out_num(model);
   printf("[io] inputs=%d outputs=%d\n", ni, no);
   Slot in[8], out[8];
-  for (int i = 0; i < ni && i < 8; i++) {
-    void *d = in_desc(model, (size_t)i);
-    char nm[64] = {0};
-    in_name(model, (size_t)i, nm, sizeof nm);
-    fill_slot(d, 1, i, &in[i]);
-    printf("[in %d] name=%s dims=", i, nm);
-    for (int k = 0; k < in[i].ndim; k++) printf("%d%s", in[i].dims[k], k + 1 < in[i].ndim ? "x" : "");
-    printf(" bytes=%zu\n", in[i].bytes);
-  }
-  for (int i = 0; i < no && i < 8; i++) {
-    void *d = out_desc(model, (size_t)i);
-    char nm[64] = {0};
-    out_name(model, (size_t)i, nm, sizeof nm);
-    fill_slot(d, 0, i, &out[i]);
-    printf("[out %d] name=%s dims=", i, nm);
-    for (int k = 0; k < out[i].ndim; k++) printf("%d%s", out[i].dims[k], k + 1 < out[i].ndim ? "x" : "");
-    printf(" bytes=%zu\n", out[i].bytes);
-  }
+  memset(out, 0, sizeof out);
+  for (int i = 0; i < ni && i < 8; i++) fill_print(model, 1, i, &in[i], 0);
+  if (!post_init_out && !out_null)
+    for (int i = 0; i < no && i < 8; i++) fill_print(model, 0, i, &out[i], out_mode);
+  if (out_null) printf("[out] passing NULL array — let Run allocate/save tensors\n");
 
   // feed inputs
   for (int i = 0; i < ni && i < 8; i++) {
@@ -249,17 +289,38 @@ int main(int argc, char **argv) {
   int rc = mgr_init(mgr, opts, model, NULL);
   printf("[init] rc=%d in %.1f ms (perfmode req %d)\n", rc, now_ms() - ti, perfmode);
   if (rc != 0) return 3;
+  if (post_init_out && !out_null)
+    for (int i = 0; i < no && i < 8; i++) fill_print(model, 0, i, &out[i], out_mode);
 
   for (int it = 0; it < iters; it++) {
+    int no_use = (nout_limit > 0 && nout_limit < no) ? nout_limit : no;
+    // Run takes ARRAYS OF BUFFER HANDLES — never cast the Slot array itself
+    // (that bug read Slot0.data/Slot0.bytes as handles: face's 3rd output
+    // dereferenced byte_size 0x1668 as a pointer, SIGSEGV, 2026-12-03).
+    void *in_ptrs[8] = {0}, *out_ptrs[8] = {0};
+    for (int i = 0; i < ni && i < 8; i++) in_ptrs[i] = in[i].buf;
+    for (int i = 0; i < no && i < 8; i++) out_ptrs[i] = out_null ? NULL : out[i].buf;
     double tr = now_ms();
-    rc = mgr_run(mgr, (void **)in, (size_t)ni, (void **)out, (size_t)no);
+    if (use_run_v1 && run_v1_fn)
+      rc = run_v1_fn(mgr, in_ptrs, (size_t)ni, out_ptrs, (size_t)no_use);
+    else
+      rc = mgr_run(mgr, in_ptrs, (size_t)ni, out_ptrs, (size_t)no_use);
     double dt = now_ms() - tr;
-    printf("[run %d] rc=%d %.1f ms\n", it, rc, dt);
+    printf("[run %d] rc=%d %.1f ms (nOut=%d)\n", it, rc, dt, no_use);
     if (rc != 0) return 3;
   }
 
   if (dump) {
-    for (int i = 0; i < no && i < 8; i++) {
+    int no_use = (nout_limit > 0 && nout_limit < no) ? nout_limit : no;
+    for (int i = 0; i < no_use && i < 8; i++) {
+      unsigned char *dp = out[i].data;
+      size_t bz = out[i].bytes;
+      if (out_null) {
+        dp = (unsigned char *)buf_data(out[i].buf);
+        bz = (size_t)buf_size(out[i].buf);
+        printf("[out %d] run-allocated data=%p bytes=%zu fd=%d\n", i, (void *)dp, bz,
+               buf_fd(out[i].buf));
+      }
       char path[512];
       snprintf(path, sizeof path, "%s_out%d.bin", dump, i);
       FILE *fp = fopen(path, "wb");
@@ -267,16 +328,18 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cannot write %s\n", path);
         return 1;
       }
-      fwrite(out[i].data, 1, out[i].bytes, fp);
+      fwrite(dp, 1, bz, fp);
       fclose(fp);
-      printf("[dump] %s (%zu bytes)\n", path, out[i].bytes);
+      printf("[dump] %s (%zu bytes)\n", path, bz);
     }
   }
 
   // teardown order proven by the app: buffers -> Deinit -> Destroy
   mgr_deinit(mgr);
-  for (int i = 0; i < ni && i < 8; i++) buf_destroy(&in[i].buf);
-  for (int i = 0; i < no && i < 8; i++) buf_destroy(&out[i].buf);
+  for (int i = 0; i < ni && i < 8; i++)
+    if (in[i].buf) buf_destroy(&in[i].buf);
+  for (int i = 0; i < no && i < 8; i++)
+    if (out[i].buf) buf_destroy(&out[i].buf);
   mgr_destroy(mgr);
   printf("[done] ok\n");
   return 0;
