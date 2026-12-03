@@ -278,7 +278,13 @@ function WbToolContent() {
 /** Transitional inline rendering of a shared adjustment section (P2 §4/M2
  * replaces the color tools with dedicated sheets). Same wiring as the desktop
  * panel — read-only consumption of the shared section components. */
-function SectionToolContent({ sectionName }: { sectionName: 'color' | 'details' | 'effects' | 'curves' }) {
+function SectionToolContent({
+  sectionName,
+  onlyTool,
+}: {
+  sectionName: 'color' | 'details' | 'effects' | 'curves';
+  onlyTool?: string;
+}) {
   const adjustments = useEditorStore((state) => state.adjustments);
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const isWbPickerActive = useEditorStore((state) => state.isWbPickerActive);
@@ -315,6 +321,7 @@ function SectionToolContent({ sectionName }: { sectionName: 'color' | 'details' 
   return (
     <AdjustmentSection
       sectionName={sectionName}
+      onlyTool={onlyTool}
       activeTools={activeTools}
       onToggleTool={onToggleTool}
       adjustments={adjustments}
@@ -516,7 +523,7 @@ function ToolContent({
   if (tool.kind === 'section') {
     return (
       <div className="pb-2">
-        <SectionToolContent sectionName={tool.section} />
+        <SectionToolContent sectionName={tool.section} onlyTool={tool.onlyTool} />
       </div>
     );
   }
@@ -551,7 +558,19 @@ export default function PhoneInspector({ isCollapsed, bottomBar, renderPanel, on
   const phoneSheet = useUIStore((state) => state.phoneSheet);
   const setUI = useUIStore((state) => state.setUI);
 
-  const group = getPhoneToolGroup(phoneInspector.group);
+  // The shared spatial sub-section is AI-gated (!isAiFree in Effects.tsx) — hide
+  // the first-class chip when the ai-free provider is selected so it never
+  // opens an empty panel. Filtering the group here covers both the rail chips
+  // and the content resolution below.
+  const isAiFree = useSettingsStore((state) => state.appSettings?.aiProvider === 'ai-free');
+  const groupDef = getPhoneToolGroup(phoneInspector.group);
+  const group = useMemo(
+    () =>
+      isAiFree
+        ? { ...groupDef, tools: groupDef.tools.filter((t) => !(t.kind === 'section' && t.onlyTool === 'spatial')) }
+        : groupDef,
+    [groupDef, isAiFree],
+  );
   const tool = group.tools.find((candidate) => candidate.id === phoneInspector.tool) ?? group.tools[0];
 
   // The shared canvas gates its per-panel interaction layers on `activePanel`:

@@ -45,6 +45,10 @@ interface EffectsPanelProps {
   handleLutSelect(path: string, isBuiltIn: boolean): void;
   appSettings: AppSettings | null;
   onDragStateChange?: (isDragging: boolean) => void;
+  /** Render ONLY this sub-section (phone first-class entries, e.g. the
+   * 'spatial' AI chip in the effect group). The desktop panel leaves it
+   * undefined and keeps rendering every visible tool unchanged. */
+  onlyTool?: string;
 }
 
 interface BokehShapeSwitchProps {
@@ -213,6 +217,7 @@ function EffectsPanel({
   handleLutSelect,
   appSettings,
   onDragStateChange,
+  onlyTool,
 }: EffectsPanelProps) {
   const { t } = useTranslation();
   const [isGeneratingDepth, setIsGeneratingDepth] = useState(false);
@@ -457,10 +462,15 @@ function EffectsPanel({
   const isAiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const hiddenTools = getHiddenAdjustmentTools(appSettings?.adjustmentLayout);
   const toolOrder = getAdjustmentToolOrder('effects', appSettings?.adjustmentLayout?.toolOrder);
+  // Phone first-class entries (e.g. the 'spatial' AI chip) pass onlyTool to
+  // render JUST that sub-section. hiddenTools is a desktop layout preference
+  // and does not apply in that mode — same precedent as the phone denoise
+  // chip (BUG-2026-12-01-10), which renders regardless of hiddenTools.
+  const showTool = (id: string) => (onlyTool ? onlyTool === id : !hiddenTools.includes(id));
 
   return (
     <div className="flex flex-col gap-4">
-      {!hiddenTools.includes('creative') && (
+      {showTool('creative') && (
         <AdjustmentSubSection
           id="creative"
           order={toolOrder.indexOf('creative')}
@@ -507,7 +517,7 @@ function EffectsPanel({
         </AdjustmentSubSection>
       )}
 
-      {!hiddenTools.includes('motionBlur') && (
+      {showTool('motionBlur') && (
         <AdjustmentSubSection
           id="motionBlur"
           order={toolOrder.indexOf('motionBlur')}
@@ -638,7 +648,7 @@ function EffectsPanel({
 
       {!isForMask && (
         <>
-          {!isAiFree && !hiddenTools.includes('spatial') && (
+          {!isAiFree && showTool('spatial') && (
             <AdjustmentSubSection
               id="spatial"
               order={toolOrder.indexOf('spatial')}
@@ -1159,7 +1169,7 @@ function EffectsPanel({
             </AdjustmentSubSection>
           )}
 
-          {!hiddenTools.includes('lut') && (
+          {showTool('lut') && (
             <AdjustmentSubSection id="lut" order={toolOrder.indexOf('lut')} title={t('adjustments.effects.lut')}>
               <LUTControl
                 lutPath={adjustments.lutPath || null}
@@ -1173,7 +1183,7 @@ function EffectsPanel({
             </AdjustmentSubSection>
           )}
 
-          {!hiddenTools.includes('vignette') && (
+          {showTool('vignette') && (
             <AdjustmentSubSection
               id="vignette"
               order={toolOrder.indexOf('vignette')}
@@ -1232,7 +1242,7 @@ function EffectsPanel({
             </AdjustmentSubSection>
           )}
 
-          {!hiddenTools.includes('grain') && (
+          {showTool('grain') && (
             <AdjustmentSubSection id="grain" order={toolOrder.indexOf('grain')} title={t('adjustments.effects.grain')}>
               <Slider
                 resetKey="grainAmount"

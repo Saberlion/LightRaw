@@ -11,6 +11,7 @@ import {
   Info,
   Layers,
   Moon,
+  Orbit,
   Paintbrush,
   Palette,
   Plus,
@@ -69,6 +70,10 @@ export interface PhoneSectionTool {
   labelKey: ParseKeys;
   /** Renders the shared adjustment section (transitionally inline). */
   section: 'color' | 'details' | 'effects' | 'curves';
+  /** Render ONLY this sub-section of the shared section (first-class entry
+   * for a buried tool, denoise-chip precedent BUG-2026-12-01-10). Forwarded
+   * to the shared panel; unset renders the whole section as before. */
+  onlyTool?: string;
   icon: LucideIcon;
   /** Section tools render full shared adjustment sections inline — they
    * need a taller panel than slider tools. */
@@ -358,6 +363,20 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     icon: Sparkles,
     panelHeightRatio: 0.26, // slider + tool rail = same compact as light
     tools: [
+      // AI spatial (lens blur / relight / fog) as the FIRST chip: it was
+      // buried under 更多工具 → shared Effects → 空间 sub-section. Denoise-chip
+      // precedent (BUG-2026-12-01-10): onlyTool renders just that sub-section
+      // inline; the depth/normal-map generation logic stays shared, untouched.
+      {
+        kind: 'section',
+        id: 'spatial',
+        labelKey: 'adjustments.effects.spatial',
+        section: 'effects',
+        onlyTool: 'spatial',
+        icon: Orbit,
+        panelHeightRatio: 0.58,
+        panelMaxRatio: 0.62, // scrollable inline section: cap so the preview stays visible
+      },
       {
         kind: 'slider',
         id: 'glow',
