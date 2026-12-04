@@ -68,7 +68,7 @@ Violating any of these breaks builds — details in `docs/HARMONYOS_PORTING.md` 
   3. v200 warmup"成功"后仍崩、flag 被移除 → 无限崩循环 → 成功后保留 flag（`686e4e96`）
   4. **根因**：后台 decode 预热线程在同一适配器上创建第二个 wgpu 设备 → v200 必崩 → OHOS 上不再启动该线程（`5cf8986a`），decode GPU 按需惰性初始化
 
-  5. **第 5 轮（2026-12-03/04，BUG-2026-12-03-02）**：deferred 主线程首帧窗在 v200 仍概率性 SIGSEGV（4/36 冷启 ≈11%，Wilson CI 4.4–25.3%；锁屏/解锁无关）。符号化栈 = 设备创建期**第一个** `vkCreateDescriptorSetLayout`（wgpu-hal `Device::new` 内部 BGL）；反汇编 + 跨进程同值故障地址 + 寄存器标签字节野值（`"et_physi"`/`"vlocalCo"`/`"ord_S0"`）⇒ **驱动全局描述符池容器 packed 字段被当指针的确定性缺陷**（`docs/MALEOON_V200_DEFECT_REPORT.md`），概率仅来自路径/槽命中。OHOS 已单 device（decode 共享主 device，`context.rs` BUG-2026-11-28-33/36 修复），**无第二创建事件可消除**；时机/线程/锁类缓解全部证伪。**规则**：不得再为此缺陷尝试时机类修复；厂商报告 + OTA 后按本条配方复测（18 冷启/轮）；GLES 后端降级（v200 族）仅作厂商不修且发布候选仍崩时的预案
+  5. **第 5 轮（2026-12-03/04，BUG-2026-12-03-02）**：deferred 主线程首帧窗在 v200 仍概率性 SIGSEGV（9/60 冷启 = 15.0%，Wilson CI 8.1–26.1%；锁屏/解锁无关；Mate 60/910 对照 0/38 异族）。符号化栈 = 设备创建期**第一个** `vkCreateDescriptorSetLayout`（wgpu-hal `Device::new` 内部 BGL）；反汇编 + 跨进程同值故障地址 + 寄存器标签字节野值（`"et_physi"`/`"vlocalCo"`/`"ord_S0"`）⇒ **驱动全局描述符池容器 packed 字段被当指针的确定性缺陷**（`docs/MALEOON_V200_DEFECT_REPORT.md`），概率仅来自路径/槽命中。OHOS 已单 device（decode 共享主 device，`context.rs` BUG-2026-11-28-33/36 修复），**无第二创建事件可消除**；时机/线程/锁类缓解全部证伪。**规则**：不得再为此缺陷尝试时机类修复；厂商报告 + OTA 后按本条配方复测（18 冷启/轮）；GLES 后端降级（v200 族）仅作厂商不修且发布候选仍崩时的预案
 
   **规则**：
   - `get_or_init_gpu_context` 内不得 `thread::spawn` 任何会调用 `request_device` 或 `vkCreate*` 的闭包（OHOS cfg 排除）
