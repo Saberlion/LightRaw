@@ -238,7 +238,7 @@ interface PhoneTabShellProps {
   onSelectAlbum(album: Album): void;
   /** Opens the create-album modal (reuses the desktop flow). */
   onNewAlbum(): void;
-  /** Renders the "me" tab content (SettingsPanel) — keeps App-level wiring here. */
+  /** Renders the "me" tab content (PhoneSettings) — keeps App-level wiring here. */
   renderSettings(): React.ReactNode;
   /** Renders the "connect" tab content (TetheringPanel, phone re-layout). */
   renderTethering(): React.ReactNode;
@@ -352,129 +352,135 @@ export default function PhoneTabShell({
       {effectiveTab === 'me' && <div className="flex-1 min-h-0 flex flex-col">{renderSettings()}</div>}
 
       {!hideNav && (
-      <nav
-        className={clsx(
-          // Floating pill (user design: the nav hovers OVER the page, the
-          // image area extends behind it to the full screen).
-          'absolute bottom-0 inset-x-0 mx-2 rounded-full bg-surface border border-border-color/20',
-          'shadow-[0_4px_20px_rgba(0,0,0,0.18)] flex items-stretch p-1 z-40 pointer-events-auto',
-        )}
-        aria-label={isBatchMode ? t('library.header.selectItems') : t('library.header.title')}
-      >
-        {isBatchMode ? (
-          <>
-            <button
-              className="h-14 w-14 shrink-0 flex items-center justify-center rounded-full text-text-secondary active:text-text-primary transition-colors"
-              data-tooltip={t('library.header.cancel')}
-              onClick={onClearSelection}
-            >
-              <X size={22} />
-            </button>
-            <div className="flex-1 min-w-0 flex flex-col items-center justify-center px-1">
-              <span className="text-[11px] leading-none font-semibold text-text-primary tabular-nums truncate">
-                {multiSelectedPaths.length} / {totalImages}
-              </span>
-            </div>
-            {/* Action row scrolls as a unit: with natural-width buttons the
+        <nav
+          className={clsx(
+            // Floating pill (user design: the nav hovers OVER the page, the
+            // image area extends behind it to the full screen).
+            'absolute bottom-0 inset-x-0 mx-2 rounded-full bg-surface border border-border-color/20',
+            'shadow-[0_4px_20px_rgba(0,0,0,0.18)] flex items-stretch p-1 z-40 pointer-events-auto',
+          )}
+          aria-label={isBatchMode ? t('library.header.selectItems') : t('library.header.title')}
+        >
+          {isBatchMode ? (
+            <>
+              <button
+                className="h-14 w-14 shrink-0 flex items-center justify-center rounded-full text-text-secondary active:text-text-primary transition-colors"
+                data-tooltip={t('library.header.cancel')}
+                onClick={onClearSelection}
+              >
+                <X size={22} />
+              </button>
+              <div className="flex-1 min-w-0 flex flex-col items-center justify-center px-1">
+                <span className="text-[11px] leading-none font-semibold text-text-primary tabular-nums truncate">
+                  {multiSelectedPaths.length} / {totalImages}
+                </span>
+              </div>
+              {/* Action row scrolls as a unit: with natural-width buttons the
                 five actions no longer fit by squeezing (which truncated the
                 labels), so overflow becomes a horizontal scroll instead. */}
-            <div className="phone-inspector-rail flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto">
-              <PhoneBatchButton Icon={Trash2} label={t('settings.data.delete')} onClick={onBatchDelete} destructive />
-              <PhoneBatchButton Icon={Copy} label={t('ui.bottomBar.tooltips.copySettings')} onClick={onBatchCopy} />
-              <PhoneBatchButton
-                Icon={ClipboardPaste}
-                label={t('ui.bottomBar.tooltips.pasteSettings')}
-                onClick={onBatchPaste}
-                disabled={!hasCopiedAdjustments}
-              />
-              <PhoneBatchButton Icon={FileInput} label={t('ui.bottomBar.tooltips.export')} onClick={onBatchExport} />
-              <PhoneBatchButton
-                Icon={MoreHorizontal}
-                label={t('phone.batch.more')}
-                onClick={() => setMoreMenuOpen(!moreMenuOpen)}
-                ariaHaspopup="menu"
-                ariaExpanded={moreMenuOpen}
-              />
-            </div>
-            {moreMenuOpen && (
-              <>
-                {/* Outside-tap catcher: a transparent layer between the bar and
+              <div className="phone-inspector-rail flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto">
+                <PhoneBatchButton Icon={Trash2} label={t('settings.data.delete')} onClick={onBatchDelete} destructive />
+                <PhoneBatchButton Icon={Copy} label={t('ui.bottomBar.tooltips.copySettings')} onClick={onBatchCopy} />
+                <PhoneBatchButton
+                  Icon={ClipboardPaste}
+                  label={t('ui.bottomBar.tooltips.pasteSettings')}
+                  onClick={onBatchPaste}
+                  disabled={!hasCopiedAdjustments}
+                />
+                <PhoneBatchButton Icon={FileInput} label={t('ui.bottomBar.tooltips.export')} onClick={onBatchExport} />
+                <PhoneBatchButton
+                  Icon={MoreHorizontal}
+                  label={t('phone.batch.more')}
+                  onClick={() => setMoreMenuOpen(!moreMenuOpen)}
+                  ariaHaspopup="menu"
+                  ariaExpanded={moreMenuOpen}
+                />
+              </div>
+              {moreMenuOpen && (
+                <>
+                  {/* Outside-tap catcher: a transparent layer between the bar and
                     the menu closes the menu on any touch that misses it (no
                     document listener to leak across mounts). */}
-                <div aria-hidden className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
-                <div
-                  role="menu"
-                  aria-label={t('phone.batch.more')}
-                  className="absolute bottom-14 right-2 z-40 flex flex-col gap-1 rounded-2xl bg-bg-primary p-2 shadow-[0_4px_24px_rgba(0,0,0,0.5)]"
-                >
+                  <div aria-hidden className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
                   <div
-                    role="group"
-                    aria-label={t('contextMenus.editor.rating')}
-                    className="flex items-center gap-1 px-2 pb-1"
+                    role="menu"
+                    aria-label={t('phone.batch.more')}
+                    className="absolute bottom-14 right-2 z-40 flex flex-col gap-1 rounded-2xl bg-bg-primary p-2 shadow-[0_4px_24px_rgba(0,0,0,0.5)]"
                   >
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        role="menuitem"
-                        aria-label={t('ui.bottomBar.tooltips.rateStars', { count: star })}
-                        className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
-                        onClick={() => {
-                          onBatchRate(star, multiSelectedPaths);
-                          setMoreMenuOpen(false);
-                        }}
-                      >
-                        <Star size={16} />
-                      </button>
-                    ))}
+                    <div
+                      role="group"
+                      aria-label={t('contextMenus.editor.rating')}
+                      className="flex items-center gap-1 px-2 pb-1"
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          role="menuitem"
+                          aria-label={t('ui.bottomBar.tooltips.rateStars', { count: star })}
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors active:bg-surface"
+                          onClick={() => {
+                            onBatchRate(star, multiSelectedPaths);
+                            setMoreMenuOpen(false);
+                          }}
+                        >
+                          <Star size={16} />
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                      onClick={() => {
+                        onBatchSetFlag(ImageFlag.Pick, multiSelectedPaths);
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      {/* Same glyph pair as the desktop flag toggles (Flag / Ban). */}
+                      <PickFlagIcon size={16} className="text-accent" />
+                      {t('contextMenus.editor.flagPick')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                      onClick={() => {
+                        onBatchSetFlag(ImageFlag.Reject, multiSelectedPaths);
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      <RejectFlagIcon size={16} className="text-text-secondary" />
+                      {t('contextMenus.editor.flagReject')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
+                      onClick={() => {
+                        onBatchRenameFiles(multiSelectedPaths);
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      <PenLine size={16} className="text-text-secondary" />
+                      {t('editor.ai.actions.rename')}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
-                    onClick={() => {
-                      onBatchSetFlag(ImageFlag.Pick, multiSelectedPaths);
-                      setMoreMenuOpen(false);
-                    }}
-                  >
-                    {/* Same glyph pair as the desktop flag toggles (Flag / Ban). */}
-                    <PickFlagIcon size={16} className="text-accent" />
-                    {t('contextMenus.editor.flagPick')}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
-                    onClick={() => {
-                      onBatchSetFlag(ImageFlag.Reject, multiSelectedPaths);
-                      setMoreMenuOpen(false);
-                    }}
-                  >
-                    <RejectFlagIcon size={16} className="text-text-secondary" />
-                    {t('contextMenus.editor.flagReject')}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm text-text-primary transition-colors active:bg-surface"
-                    onClick={() => {
-                      onBatchRenameFiles(multiSelectedPaths);
-                      setMoreMenuOpen(false);
-                    }}
-                  >
-                    <PenLine size={16} className="text-text-secondary" />
-                    {t('editor.ai.actions.rename')}
-                  </button>
-                </div>
-              </>
-            )}
-          </>
-        ) : (
-          tabs.map(({ id, label, Icon }) => (
-            <PhoneTabButton key={id} Icon={Icon} label={label} isActive={phoneTab === id} onClick={() => setTab(id)} />
-          ))
-        )}
-      </nav>
+                </>
+              )}
+            </>
+          ) : (
+            tabs.map(({ id, label, Icon }) => (
+              <PhoneTabButton
+                key={id}
+                Icon={Icon}
+                label={label}
+                isActive={phoneTab === id}
+                onClick={() => setTab(id)}
+              />
+            ))
+          )}
+        </nav>
       )}
     </div>
   );

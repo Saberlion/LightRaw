@@ -1,4 +1,13 @@
-import { type PointerEvent as ReactPointerEvent, useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
+import {
+  type PointerEvent as ReactPointerEvent,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+  lazy,
+  Suspense,
+} from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -44,6 +53,7 @@ const TetheringPanel = lazy(() => import('./components/panel/right/TetheringPane
 const ExportPanel = lazy(() => import('./components/panel/right/ExportPanel'));
 const PhoneTabShell = lazy(() => import('./components/phone/PhoneTabShell'));
 const PhoneExportSheet = lazy(() => import('./components/phone/panels/PhoneExportSheet'));
+const PhoneSettings = lazy(() => import('./components/phone/panels/PhoneSettings'));
 
 import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
@@ -1135,80 +1145,88 @@ function App() {
                   {usePhoneTabShell ? (
                     <>
                       <Suspense fallback={null}>
-                      <PhoneTabShell
-                        onSelectAlbum={(album) => {
-                          handleSelectAlbum(album.id, album.name, album.images, false, false);
-                          setUI({ phoneTab: 'gallery' });
-                        }}
-                        onNewAlbum={() => setUI({ isCreateAlbumModalOpen: true })}
-                        onBatchDelete={handleDeleteSelected}
-                        onBatchExport={() => {
-                          // Guard in the action, not only in the render: a
-                          // render-time guard alone leaves phoneSheet === 'export'
-                          // behind once the selection is cleared, which then
-                          // swallows one back gesture and pops a (non-batch)
-                          // export sheet the next time the editor mounts.
-                          if (multiSelectedPaths.length === 0) return;
-                          setUI({ phoneSheet: 'export' });
-                        }}
-                        onBatchCopy={handleCopyAdjustments}
-                        onBatchPaste={() => handlePasteAdjustments()}
-                        onBatchRate={handleRate}
-                        onBatchSetFlag={(flag, paths) => handleSetFlag(flag as 'pick' | 'reject', paths)}
-                        onBatchRenameFiles={handleRenameFiles}
-                        onClearSelection={handleClearSelection}
-                        tetheringSupported={tetheringSupported}
-                        hideNav={!rootPaths || rootPaths.length === 0}
-                        renderTethering={() => (
-                          <div className="w-full h-full flex flex-col p-4">
-                            <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />
-                          </div>
-                        )}
-                        renderSettings={() => (
-                          <div className="w-full h-full flex flex-col p-4 pb-20 overflow-y-auto custom-scrollbar">
-                            <SettingsPanel
-                              appSettings={appSettings}
-                              onBack={() => setUI({ phoneTab: 'gallery' })}
-                              onLibraryRefresh={handleLibraryRefresh}
-                              onSettingsChange={handleSettingsChange}
-                              rootPaths={rootPaths}
-                            />
-                          </div>
-                        )}
-                      >
-                        <LibraryView
-                          sortedImageList={sortedImageList}
-                          groupBadgeInfo={groupBadgeInfo}
-                          thumbnailSize={thumbnailSize}
-                          thumbnailAspectRatio={thumbnailAspectRatio}
-                          libraryViewMode={libraryViewMode}
-                          isTouchUi={isTouchUi}
-                          layoutMode={layoutMode}
-                          setThumbnailSize={setThumbnailSize}
-                          setThumbnailAspectRatio={setThumbnailAspectRatio}
-                          setLibraryViewMode={setLibraryViewMode}
-                          handleClearSelection={handleClearSelection}
-                          handleLibraryImageSingleClick={handleLibraryImageSingleClick}
-                          handleImageSelect={handleImageSelect}
-                          handleRate={handleRate}
-                          handleThumbnailContextMenu={handleThumbnailContextMenu}
-                          handleMainLibraryContextMenu={handleMainLibraryContextMenu}
-                          handleContinueSession={handleContinueSession}
-                          handleGoHome={handleGoHome}
-                          handleOpenFolder={handleOpenFolder}
-                          handleNavigateToFolder={(path) => handleSelectSubfolder(path, false, undefined, true)}
-                          handleImportClick={handleImportClick}
-                          handleLibraryRefresh={handleLibraryRefresh}
-                          handleCopyAdjustments={handleCopyAdjustments}
-                          handlePasteAdjustments={handlePasteAdjustments}
-                          handleResetAdjustments={handleResetAdjustments}
-                          requestThumbnails={requestThumbnails}
-                          groupByDate
-                          isPhoneLayout
-                          gridBottomInset={80}
-                          hideBottomBar
-                        />
-                      </PhoneTabShell>
+                        <PhoneTabShell
+                          onSelectAlbum={(album) => {
+                            handleSelectAlbum(album.id, album.name, album.images, false, false);
+                            setUI({ phoneTab: 'gallery' });
+                          }}
+                          onNewAlbum={() => setUI({ isCreateAlbumModalOpen: true })}
+                          onBatchDelete={handleDeleteSelected}
+                          onBatchExport={() => {
+                            // Guard in the action, not only in the render: a
+                            // render-time guard alone leaves phoneSheet === 'export'
+                            // behind once the selection is cleared, which then
+                            // swallows one back gesture and pops a (non-batch)
+                            // export sheet the next time the editor mounts.
+                            if (multiSelectedPaths.length === 0) return;
+                            setUI({ phoneSheet: 'export' });
+                          }}
+                          onBatchCopy={handleCopyAdjustments}
+                          onBatchPaste={() => handlePasteAdjustments()}
+                          onBatchRate={handleRate}
+                          onBatchSetFlag={(flag, paths) => handleSetFlag(flag as 'pick' | 'reject', paths)}
+                          onBatchRenameFiles={handleRenameFiles}
+                          onClearSelection={handleClearSelection}
+                          tetheringSupported={tetheringSupported}
+                          hideNav={!rootPaths || rootPaths.length === 0}
+                          renderTethering={() => (
+                            <div className="w-full h-full flex flex-col p-4">
+                              <TetheringPanel
+                                onLibraryRefresh={handleLibraryRefresh}
+                                onImageSelect={handleImageSelect}
+                              />
+                            </div>
+                          )}
+                          renderSettings={() => (
+                            // Phone-native settings ("me" tab): grouped drill-in
+                            // list + in-tab sub-pages, sized for the floating
+                            // pill nav (its own scroll container, pb-24 inside).
+                            <div className="w-full h-full flex flex-col min-h-0">
+                              <Suspense fallback={null}>
+                                <PhoneSettings
+                                  appSettings={appSettings}
+                                  onBack={() => setUI({ phoneTab: 'gallery' })}
+                                  onLibraryRefresh={handleLibraryRefresh}
+                                  onSettingsChange={handleSettingsChange}
+                                  rootPaths={rootPaths}
+                                />
+                              </Suspense>
+                            </div>
+                          )}
+                        >
+                          <LibraryView
+                            sortedImageList={sortedImageList}
+                            groupBadgeInfo={groupBadgeInfo}
+                            thumbnailSize={thumbnailSize}
+                            thumbnailAspectRatio={thumbnailAspectRatio}
+                            libraryViewMode={libraryViewMode}
+                            isTouchUi={isTouchUi}
+                            layoutMode={layoutMode}
+                            setThumbnailSize={setThumbnailSize}
+                            setThumbnailAspectRatio={setThumbnailAspectRatio}
+                            setLibraryViewMode={setLibraryViewMode}
+                            handleClearSelection={handleClearSelection}
+                            handleLibraryImageSingleClick={handleLibraryImageSingleClick}
+                            handleImageSelect={handleImageSelect}
+                            handleRate={handleRate}
+                            handleThumbnailContextMenu={handleThumbnailContextMenu}
+                            handleMainLibraryContextMenu={handleMainLibraryContextMenu}
+                            handleContinueSession={handleContinueSession}
+                            handleGoHome={handleGoHome}
+                            handleOpenFolder={handleOpenFolder}
+                            handleNavigateToFolder={(path) => handleSelectSubfolder(path, false, undefined, true)}
+                            handleImportClick={handleImportClick}
+                            handleLibraryRefresh={handleLibraryRefresh}
+                            handleCopyAdjustments={handleCopyAdjustments}
+                            handlePasteAdjustments={handlePasteAdjustments}
+                            handleResetAdjustments={handleResetAdjustments}
+                            requestThumbnails={requestThumbnails}
+                            groupByDate
+                            isPhoneLayout
+                            gridBottomInset={80}
+                            hideBottomBar
+                          />
+                        </PhoneTabShell>
                       </Suspense>
                       {/* Batch export sheet. The library container stays mounted
                         (hidden) while the editor is open, so gate on the view
