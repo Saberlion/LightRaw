@@ -680,6 +680,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub linux_wgpu_renderer_migrated_v1: Option<bool>,
     #[serde(default)]
+    pub ohos_wgpu_renderer_repair_v1: Option<bool>,
+    #[serde(default)]
     pub ai_cache_limits_migrated_v1: Option<bool>,
     #[serde(default)]
     pub library_view_mode: Option<String>,
@@ -858,7 +860,14 @@ impl AppSettings {
             && wgpu_renderer_available()
             && self
                 .use_wgpu_renderer
-                .unwrap_or(cfg!(not(target_os = "linux")))
+                // OHOS satisfies target_os = "linux" but renders through the
+                // native wgpu display (AGENTS.md cfg vocabulary) - it must not
+                // inherit the desktop-Linux default-off.
+                .unwrap_or(cfg!(any(
+                    target_os = "windows",
+                    target_os = "macos",
+                    target_env = "ohos"
+                )))
     }
 }
 
@@ -922,6 +931,7 @@ impl Default for AppSettings {
             linux_gpu_optimization: Some(false),
             linux_gpu_optimization_migrated_v1: Some(true),
             linux_wgpu_renderer_migrated_v1: Some(true),
+            ohos_wgpu_renderer_repair_v1: Some(true),
             ai_cache_limits_migrated_v1: Some(true),
             library_view_mode: Some("flat".to_string()),
             export_presets: default_export_presets(),
@@ -938,9 +948,15 @@ impl Default for AppSettings {
             is_waveform_visible: Some(false),
             waveform_height: Some(220),
             active_waveform_channel: Some("luma".to_string()),
-            #[cfg(any(target_os = "linux", target_os = "android"))]
+            #[cfg(any(
+                target_os = "android",
+                all(target_os = "linux", not(target_env = "ohos"))
+            ))]
             use_wgpu_renderer: Some(false),
-            #[cfg(not(any(target_os = "linux", target_os = "android")))]
+            #[cfg(not(any(
+                target_os = "android",
+                all(target_os = "linux", not(target_env = "ohos"))
+            )))]
             use_wgpu_renderer: Some(true),
             // NPU-first on OpenHarmony (2026-11-30): the denoise chain
             // (side-loaded/bundled CANN .om -> MindSpore .ms -> ORT CPU)
@@ -1145,7 +1161,7 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
         settings_modified = true;
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     if !settings.linux_gpu_optimization_migrated_v1.unwrap_or(false) {
         if settings.linux_gpu_optimization == Some(true) {
             settings.linux_gpu_optimization = Some(false);
@@ -1154,10 +1170,33 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
         settings_modified = true;
     }
 
-    #[cfg(target_os = "linux")]
+    // Desktop-Linux only: the OHOS target satisfies target_os = "linux" and
+    // must not inherit this migration (AGENTS.md cfg vocabulary). It used to
+    // run on OHOS too, force-disabling the native wgpu display and persisting
+    // it - see the repair below.
+    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     if !settings.linux_wgpu_renderer_migrated_v1.unwrap_or(false) {
         settings.use_wgpu_renderer = Some(false);
         settings.linux_wgpu_renderer_migrated_v1 = Some(true);
+        settings_modified = true;
+    }
+
+    // OHOS one-shot repair (2026-12-05, Mate 80 trace): the desktop-Linux
+    // wgpu-renderer migration above was previously gated on bare
+    // `target_os = "linux"`, which OHOS satisfies, so it force-disabled the
+    // native wgpu display and persisted `useWgpuRenderer: false`. Measured
+    // impact on Mate 80: interactive slider-drag frames degraded from 4-25ms
+    // native-display updates to 530-715ms readback+JPEG round trips
+    // (~1.5 FPS image updates, drag rAF 13-16 FPS). Restore the platform
+    // default once; the flag keeps a later deliberate user opt-out sticky.
+    #[cfg(target_env = "ohos")]
+    if !settings.ohos_wgpu_renderer_repair_v1.unwrap_or(false) {
+        if settings.linux_wgpu_renderer_migrated_v1.unwrap_or(false)
+            && settings.use_wgpu_renderer == Some(false)
+        {
+            settings.use_wgpu_renderer = Some(true);
+        }
+        settings.ohos_wgpu_renderer_repair_v1 = Some(true);
         settings_modified = true;
     }
 
