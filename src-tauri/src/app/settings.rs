@@ -638,6 +638,8 @@ pub struct AppSettings {
     pub enable_live_previews: Option<bool>,
     #[serde(default)]
     pub live_preview_quality: Option<String>,
+    #[serde(default)]
+    pub ohos_live_preview_default_v1: Option<bool>,
     pub sort_criteria: Option<SortCriteria>,
     pub filter_criteria: Option<FilterCriteria>,
     pub theme: Option<String>,
@@ -680,7 +682,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub linux_wgpu_renderer_migrated_v1: Option<bool>,
     #[serde(default)]
-    pub ohos_wgpu_renderer_repair_v1: Option<bool>,
+    pub ohos_wgpu_renderer_repair_v2: Option<bool>,
     #[serde(default)]
     pub ai_cache_limits_migrated_v1: Option<bool>,
     #[serde(default)]
@@ -860,14 +862,7 @@ impl AppSettings {
             && wgpu_renderer_available()
             && self
                 .use_wgpu_renderer
-                // OHOS satisfies target_os = "linux" but renders through the
-                // native wgpu display (AGENTS.md cfg vocabulary) - it must not
-                // inherit the desktop-Linux default-off.
-                .unwrap_or(cfg!(any(
-                    target_os = "windows",
-                    target_os = "macos",
-                    target_env = "ohos"
-                )))
+                .unwrap_or(cfg!(not(target_os = "linux")))
     }
 }
 
@@ -900,6 +895,10 @@ impl Default for AppSettings {
             editor_preview_resolution: Some(1920),
             enable_zoom_hifi: Some(true),
             use_full_dpi_rendering: Some(false),
+            // Compile-time default is true everywhere; the OHOS PHONE default
+            // (false) is applied at runtime in load_settings once the ArkTS
+            // bridge has reported deviceInfo.deviceType - form factor is not
+            // knowable at compile time. See ohos_live_preview_default_v1.
             enable_live_previews: Some(true),
             live_preview_quality: Some("high".to_string()),
             sort_criteria: None,
@@ -931,7 +930,8 @@ impl Default for AppSettings {
             linux_gpu_optimization: Some(false),
             linux_gpu_optimization_migrated_v1: Some(true),
             linux_wgpu_renderer_migrated_v1: Some(true),
-            ohos_wgpu_renderer_repair_v1: Some(true),
+            ohos_wgpu_renderer_repair_v2: Some(true),
+            ohos_live_preview_default_v1: None,
             ai_cache_limits_migrated_v1: Some(true),
             library_view_mode: Some("flat".to_string()),
             export_presets: default_export_presets(),
@@ -948,15 +948,19 @@ impl Default for AppSettings {
             is_waveform_visible: Some(false),
             waveform_height: Some(220),
             active_waveform_channel: Some("luma".to_string()),
-            #[cfg(any(
-                target_os = "android",
-                all(target_os = "linux", not(target_env = "ohos"))
-            ))]
+            // OHOS deliberately shares the desktop-Linux/Android default-off:
+            // its backend is pinned to Vulkan (context.rs) and wgpu-hal's
+            // Vulkan instance cannot create a surface from an OhosNdk window
+            // handle, so there is no native display to render into - the
+            // editor runs the readback/JPEG path (AGENTS.md: "compute +
+            // readback + IPC bitmap (Android/Linux/OHOS)"). Enabling the
+            // renderer on OHOS presents every frame into a nonexistent
+            // display (Mate 80 field report 2026-12-05: "adjustments never
+            // become visible"); the WGPU_DISPLAY_FAILED latch now degrades
+            // that case back to readback at runtime.
+            #[cfg(any(target_os = "linux", target_os = "android"))]
             use_wgpu_renderer: Some(false),
-            #[cfg(not(any(
-                target_os = "android",
-                all(target_os = "linux", not(target_env = "ohos"))
-            )))]
+            #[cfg(not(any(target_os = "linux", target_os = "android")))]
             use_wgpu_renderer: Some(true),
             // NPU-first on OpenHarmony (2026-11-30): the denoise chain
             // (side-loaded/bundled CANN .om -> MindSpore .ms -> ORT CPU)
@@ -1134,6 +1138,31 @@ pub fn load_settings(app_handle: AppHandle) -> Result<AppSettings, String> {
             settings
         }
     };
+    // OHOS phone default for slider live previews (one-shot, deferred).
+    // Phones default to render-on-release: every live preview frame drags a
+    // ~200-430ms compositor raster burst behind it on the phone GPU (Mate 80
+    // CDP trace 2026-12-05: drags at 12-19 FPS with worst frames 216-349ms;
+    // with live previews off drags run at full vsync, worst frame 33ms, and
+    // the photo lands ~0.7s after release). Tablets/2in1 keep live previews.
+    // The form factor arrives asynchronously from the ArkTS bridge, so this
+    // runs on the first load_settings AFTER deviceInfo.deviceType is known
+    // and then persists - a deliberate user toggle afterwards stays sticky.
+    #[cfg(target_env = "ohos")]
+    if !settings.ohos_live_preview_default_v1.unwrap_or(false) {
+        if let Some(device_type) = crate::ohos_integration::get_ohos_device_type() {
+            if device_type == "phone" {
+                settings.enable_live_previews = Some(false);
+            }
+            settings.ohos_live_preview_default_v1 = Some(true);
+            if let Ok(path) = get_settings_path(&app_handle)
+                && let Ok(json) = serde_json::to_string_pretty(&settings)
+            {
+                let _ = crate::library::file_ops::write_file_atomic(&path, json.as_bytes());
+            }
+            *settings_cache() = Some(settings.clone());
+        }
+    }
+
     if !wgpu_renderer_available() {
         settings.use_wgpu_renderer = Some(false);
     }
@@ -1181,22 +1210,23 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
         settings_modified = true;
     }
 
-    // OHOS one-shot repair (2026-12-05, Mate 80 trace): the desktop-Linux
-    // wgpu-renderer migration above was previously gated on bare
-    // `target_os = "linux"`, which OHOS satisfies, so it force-disabled the
-    // native wgpu display and persisted `useWgpuRenderer: false`. Measured
-    // impact on Mate 80: interactive slider-drag frames degraded from 4-25ms
-    // native-display updates to 530-715ms readback+JPEG round trips
-    // (~1.5 FPS image updates, drag rAF 13-16 FPS). Restore the platform
-    // default once; the flag keeps a later deliberate user opt-out sticky.
+    // OHOS one-shot repair v2 (2026-12-05): repair v1 wrongly force-enabled
+    // the wgpu renderer on OHOS installs whose settings had been touched by
+    // the desktop-Linux migration. But OHOS has no working wgpu display at
+    // all: its backend is pinned to Vulkan (context.rs) and wgpu-hal cannot
+    // create a Vulkan surface from an OhosNdk window handle, so
+    // `useWgpuRenderer: true` rendered every preview into a nonexistent
+    // display - the editor kept showing a stale thumbnail and adjustments
+    // never became visible (Mate 80 field report; update_wgpu_transform
+    // always answered presented=false). Force the readback path back on; the
+    // WGPU_DISPLAY_FAILED latch additionally degrades a manual re-enable at
+    // runtime. The flag keeps later deliberate choices sticky.
     #[cfg(target_env = "ohos")]
-    if !settings.ohos_wgpu_renderer_repair_v1.unwrap_or(false) {
-        if settings.linux_wgpu_renderer_migrated_v1.unwrap_or(false)
-            && settings.use_wgpu_renderer == Some(false)
-        {
-            settings.use_wgpu_renderer = Some(true);
+    if !settings.ohos_wgpu_renderer_repair_v2.unwrap_or(false) {
+        if settings.use_wgpu_renderer == Some(true) {
+            settings.use_wgpu_renderer = Some(false);
         }
-        settings.ohos_wgpu_renderer_repair_v1 = Some(true);
+        settings.ohos_wgpu_renderer_repair_v2 = Some(true);
         settings_modified = true;
     }
 

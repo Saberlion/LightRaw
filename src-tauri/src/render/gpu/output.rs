@@ -358,6 +358,10 @@ fn process_and_get_dynamic_image_inner(
     let mut display_lock =
         output_to_display.then(|| context.display.lock().unwrap_or_else(|e| e.into_inner()));
     let mut display = display_lock.as_mut().and_then(|d| d.as_mut());
+    // Whether a real display surface exists. skip_readback frames presented
+    // without one are silently invisible (the frontend gets the WGPU_RENDER
+    // sentinel and shows nothing) - the log below must tell the two apart.
+    let display_present = display.is_some();
 
     let display_target = match display_layer {
         Some(DisplayLayer::Edited) => display_textures.as_ref().map(|t| &t.output_texture),
@@ -483,14 +487,33 @@ fn process_and_get_dynamic_image_inner(
     if skip_readback {
         let duration = start_time.elapsed();
         let fps = 1.0 / duration.as_secs_f64();
-        log::info!(
-            "[{}] {}x{} native WGPU display updated in {:?} ({:.2} FPS)",
-            caller_id,
-            width,
-            height,
-            duration,
-            fps
-        );
+        if display_present {
+            log::info!(
+                "[{}] {}x{} native WGPU display updated in {:?} ({:.2} FPS)",
+                caller_id,
+                width,
+                height,
+                duration,
+                fps
+            );
+        } else {
+            // Nothing was presented: the frame was rendered and dropped. The
+            // frontend receives the WGPU_RENDER sentinel and shows no preview
+            // at all, so latch the display failure - every later
+            // wgpu_renderer_enabled() check (including load_settings and the
+            // next job on this worker) falls back to the readback/JPEG path
+            // and the editor becomes visible again without a restart.
+            // Previously logged as "native WGPU display updated", which hid
+            // this misconfiguration (Mate 80, 2026-12-05).
+            crate::render::gpu::display::WGPU_DISPLAY_FAILED.store(true, Ordering::Release);
+            log::warn!(
+                "[{}] {}x{} wgpu output requested but no display surface exists - frame DROPPED, nothing presented; latching fallback to the readback path (render took {:?})",
+                caller_id,
+                width,
+                height,
+                duration
+            );
+        }
         return Ok(DynamicImage::new_rgba8(0, 0));
     }
 

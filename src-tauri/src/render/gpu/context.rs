@@ -3,7 +3,7 @@ use crate::app::settings::load_settings;
 use crate::app::state::{AppState, PreviewTarget};
 #[cfg(target_os = "android")]
 use crate::render::gpu::display::PlatformSurface;
-#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+#[cfg(not(target_os = "android"))]
 use crate::render::gpu::display::WGPU_DISPLAY_FAILED;
 use crate::render::gpu::display::WgpuDisplay;
 #[cfg(not(target_os = "android"))]
@@ -453,7 +453,16 @@ pub fn get_or_init_gpu_context(
                             "Failed to create surface, falling back to compute-only: {}",
                             e
                         );
-                        #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+                        // Latch on EVERY platform. Without a surface the whole
+                        // wgpu-renderer branch presents into nothing (the
+                        // skip_readback path returns an empty frame and the
+                        // frontend never gets a displayable preview), so the
+                        // app must degrade to the readback/JPEG pipeline. On
+                        // OHOS this failure is structural: the Vulkan-only
+                        // instance cannot create a surface from an OhosNdk
+                        // window handle (Mate 80, 2026-12-05). The latch was
+                        // previously desktop-Linux-only, which let OHOS run
+                        // useWgpuRenderer=true into invisible rendering.
                         WGPU_DISPLAY_FAILED.store(true, Ordering::Release);
                         None
                     }
