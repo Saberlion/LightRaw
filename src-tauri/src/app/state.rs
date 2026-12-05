@@ -364,6 +364,11 @@ pub struct AppState {
     pub thumbnail_source_cache: Mutex<HashMap<String, Arc<ThumbnailSource>>>,
     pub load_image_generation: Arc<AtomicUsize>,
     pub wgpu_presented_generation: AtomicUsize,
+    /// Set while the preview worker runs an interactive (slider-drag) job.
+    /// Background GPU consumers (library thumbnail regeneration) yield on it
+    /// so their ~800ms render+readback cannot queue ahead of the next drag
+    /// frame on the single serial GPU queue (Mate 80 trace, 2026-12-05).
+    pub interactive_render_active: AtomicBool,
     pub full_warped_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,
     pub full_warped_build_lock: Mutex<()>,
     pub patched_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,

@@ -56,6 +56,14 @@ export const debouncedThumbnailRefresh = debounce((path: string, adjustmentsToSa
   });
 }, 200);
 
+// Cancel a still-pending thumbnail refresh. Called when a new slider drag
+// starts so the ~800ms GPU regeneration is not scheduled into the drag window
+// (the Rust side additionally yields on interactive_render_active once the
+// refresh has already fired).
+export const cancelPendingThumbnailRefresh = () => {
+  debouncedThumbnailRefresh.cancel();
+};
+
 const AUTO_ADJUST_MODE_ICONS: Record<AutoAdjustMode, any> = {
   [AutoAdjustMode.Subtle]: SignalLow,
   [AutoAdjustMode.Normal]: SignalMedium,

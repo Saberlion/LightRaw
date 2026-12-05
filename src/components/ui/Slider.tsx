@@ -789,4 +789,25 @@ const Slider = ({
   );
 };
 
-export default memo(Slider);
+// Panels pass inline arrow handlers, which defeated memo() on every parent
+// render - during a slider drag every sibling slider in the section re-rendered
+// on every pointer frame (Mate 80 CDP trace 2026-12-05: per-frame commits
+// contribute to the 200-400ms compositor raster bursts at drag transitions).
+// Skipping identity comparison for the handler props is safe: Slider reads them
+// through refs refreshed on every render that does happen (onChangeRef & co),
+// and the drag path already invokes the ref'd copies from window listeners.
+// CONTRACT: handlers passed to Slider must be render-stable dispatchers
+// (functional store updates); they must not capture per-render values that can
+// change while every compared prop stays identical.
+const areSliderPropsEqual = (prev: SliderProps, next: SliderProps): boolean => {
+  for (const key of Object.keys(next) as Array<keyof SliderProps>) {
+    if (key === 'onChange' || key === 'onDragStateChange' || key === 'onPointerUp') continue;
+    if (!Object.is(prev[key], next[key])) return false;
+  }
+  for (const key of Object.keys(prev) as Array<keyof SliderProps>) {
+    if (!(key in next)) return false;
+  }
+  return true;
+};
+
+export default memo(Slider, areSliderPropsEqual);

@@ -164,6 +164,20 @@ pub fn save_metadata_and_update_thumbnail(
             }
         };
 
+        // Yield to an in-flight slider-drag render: the GPU has a single serial
+        // queue, and a thumbnail render+readback (~800ms on Mate 80) landing
+        // mid-drag is felt as drag stutter (CDP trace 2026-12-05). Bounded so a
+        // leaked flag can never starve library freshness; the frontend also
+        // cancels the pending refresh when a new drag starts.
+        let yield_deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while state
+            .interactive_render_active
+            .load(std::sync::atomic::Ordering::Acquire)
+            && std::time::Instant::now() < yield_deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+
         let result = generate_single_thumbnail_and_cache(
             &path_clone,
             &thumb_cache_dir,

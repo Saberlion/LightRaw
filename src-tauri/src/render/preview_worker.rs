@@ -450,6 +450,14 @@ fn catch_render_panic(render: impl FnOnce() -> Result<Vec<u8>, String>) -> Resul
 fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
     let state = app_handle.state::<AppState>();
     let responder = job.responder;
+    // Publish drag activity so background GPU work (thumbnail regeneration)
+    // yields instead of queueing an ~800ms render ahead of the next
+    // interactive frame on the single serial GPU queue.
+    if job.is_interactive {
+        state
+            .interactive_render_active
+            .store(true, Ordering::Release);
+    }
     let rendered_source = (job.layer == DisplayLayer::Edited
         && state.image_preloader.is_awaiting_frame())
     .then(|| {
@@ -477,6 +485,14 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             PreviewTarget::Editor,
         )
     });
+    if job.is_interactive {
+        // `state` was moved into the render closure; re-acquire (same pattern
+        // as the Ok arm below).
+        app_handle
+            .state::<AppState>()
+            .interactive_render_active
+            .store(false, Ordering::Release);
+    }
     match result {
         Ok(bytes) => {
             let _ = responder.send(bytes);

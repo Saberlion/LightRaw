@@ -857,6 +857,7 @@ pub fn run() {
             full_warped_cache: Mutex::new(None),
             full_warped_build_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
+            interactive_render_active: AtomicBool::new(false),
             patched_cache: Mutex::new(None),
             cleanup_source_cache: Mutex::new(None),
             working_cache: Mutex::new(None),

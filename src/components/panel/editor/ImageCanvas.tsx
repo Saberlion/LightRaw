@@ -82,7 +82,6 @@ interface ImageCanvasProps {
   isCropping: boolean;
   isMaskControlHovered: boolean;
   isMasking: boolean;
-  isSliderDragging: boolean;
   isStraightenActive: boolean;
   isRotationActive?: boolean;
   maskOverlay: MaskOverlayImage | null;
@@ -1451,7 +1450,6 @@ const ImageCanvas = memo(
     isCropping,
     isMaskControlHovered,
     isMasking,
-    isSliderDragging,
     isStraightenActive,
     isRotationActive,
     maskOverlay,
@@ -1485,6 +1483,11 @@ const ImageCanvas = memo(
     subscribeViewTransform,
   }: ImageCanvasProps) => {
     const interactivePatch = useEditorStore((state) => state.interactivePatch);
+    // Subscribed here (not passed through Editor): drag start/end flips this
+    // twice per drag, and threading it through Editor's props re-rendered the
+    // whole editor tree on every flip - correlated with the 227-402ms
+    // compositor raster bursts at drag transitions (Mate 80 trace 2026-12-05).
+    const isSliderDragging = useEditorStore((state) => state.isSliderDragging);
     const isGuidedPerspectiveActive = useEditorStore((state) => state.isGuidedPerspectiveActive);
     const isRelightPickerActive = useEditorStore((state) => state.isRelightPickerActive);
     const activeRelightLightId = useEditorStore((state) => state.activeRelightLightId);
