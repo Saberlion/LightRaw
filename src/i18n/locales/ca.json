@@ -538,6 +538,7 @@
       "createNewTitle": "Crear nova edició generativa",
       "createNewTooltip": "Crear nova edició {{name}}",
       "denoising": "Executant la reducció de soroll IA...",
+      "depthMapFailed": "Mapa de profunditat no disponible: {{reason}}",
       "dropzoneText": "Deixeu anar aquí per crear una edició nova",
       "editSettingsTitle": "Configuració d'edició",
       "editsTitle": "Edicions",
@@ -590,6 +591,7 @@
         "retouch_other": "Retoc {{count}}"
       },
       "resetInpaintingTooltip": "Restablir Inpainting",
+      "retryDepthMap": "Torna-ho a provar",
       "settings": {
         "aiModelDownloading": "S'està baixant el model d'IA: ",
         "basicInpaintTooltipDisabled": "Rerefons generatiu no disponible o no configurat. Es requereix l'inpainting bàsic.",

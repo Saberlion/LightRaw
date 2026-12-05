@@ -556,6 +556,7 @@
       "createNewTitle": "Створити нову генеративну правку",
       "createNewTooltip": "Створити нову правку: {{name}}",
       "denoising": "Зменшення шуму за допомогою ШІ...",
+      "depthMapFailed": "Мапа глибини недоступна: {{reason}}",
       "dropzoneText": "Перетягніть сюди, щоб створити нову правку",
       "editSettingsTitle": "Налаштування правки",
       "editsTitle": "Правки",
@@ -614,6 +615,7 @@
         "retouch_other": "Ретуш {{count}}"
       },
       "resetInpaintingTooltip": "Скинути домальовування",
+      "retryDepthMap": "Повторити",
       "settings": {
         "aiModelDownloading": "Завантаження моделі ШІ: ",
         "basicInpaintTooltipDisabled": "Генеративний бекенд недоступний або не налаштований. Потрібне базове домальовування.",

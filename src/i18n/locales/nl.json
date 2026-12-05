@@ -520,6 +520,7 @@
       "createNewTitle": "Nieuwe generatieve bewerking maken",
       "createNewTooltip": "Nieuwe {{name}} bewerking maken",
       "denoising": "AI-ruisonderdrukking wordt uitgevoerd...",
+      "depthMapFailed": "Dieptekaart niet beschikbaar: {{reason}}",
       "dropzoneText": "Hier neerzetten om een nieuwe bewerking te maken",
       "editSettingsTitle": "Bewerkingsinstellingen",
       "editsTitle": "Bewerkingen",
@@ -566,6 +567,7 @@
         "retouch_other": "Retouche {{count}}"
       },
       "resetInpaintingTooltip": "Inpainting herstellen",
+      "retryDepthMap": "Opnieuw proberen",
       "settings": {
         "aiModelDownloading": "AI-model downloaden: ",
         "basicInpaintTooltipDisabled": "Generatieve backend niet beschikbaar of niet geconfigureerd. Basis inpainting is vereist.",

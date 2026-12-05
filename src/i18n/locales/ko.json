@@ -520,6 +520,7 @@
       "createNewTitle": "새 생성형 편집 만들기",
       "createNewTooltip": "새 {{name}} 편집 만들기",
       "denoising": "AI 노이즈 제거 실행 중...",
+      "depthMapFailed": "깊이 맵을 사용할 수 없습니다: {{reason}}",
       "dropzoneText": "여기에 놓아 새 편집을 만드세요",
       "editSettingsTitle": "편집 설정",
       "editsTitle": "편집",
@@ -563,6 +564,7 @@
         "retouch_other": "리터칭 {{count}}"
       },
       "resetInpaintingTooltip": "인페인팅 초기화",
+      "retryDepthMap": "다시 시도",
       "settings": {
         "aiModelDownloading": "AI 모델 다운로드 중: ",
         "basicInpaintTooltipDisabled": "생성형 백엔드를 사용할 수 없거나 구성되지 않았습니다. 기본 인페인팅이 필요합니다.",

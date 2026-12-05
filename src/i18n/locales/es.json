@@ -538,6 +538,7 @@
       "createNewTitle": "Crear nueva edición generativa",
       "createNewTooltip": "Crear nueva edición {{name}}",
       "denoising": "Ejecutando reducción de ruido IA...",
+      "depthMapFailed": "Mapa de profundidad no disponible: {{reason}}",
       "dropzoneText": "Suelta aquí para crear una nueva edición",
       "editSettingsTitle": "Ajustes de edición",
       "editsTitle": "Ediciones",
@@ -590,6 +591,7 @@
         "retouch_other": "Retoque {{count}}"
       },
       "resetInpaintingTooltip": "Restablecer Inpainting",
+      "retryDepthMap": "Reintentar",
       "settings": {
         "aiModelDownloading": "Descargando modelo de IA: ",
         "basicInpaintTooltipDisabled": "Backend generativo no disponible o no configurado. Se requiere Inpainting básico.",

@@ -556,6 +556,7 @@
       "createNewTitle": "Sukurti naują generatyvinį redagavimą",
       "createNewTooltip": "Sukurti naują „{{name}}“ redagavimą",
       "denoising": "Vykdomas DI triukšmo slopinimas...",
+      "depthMapFailed": "Gylio žemėlapis nepasiekiamas: {{reason}}",
       "dropzoneText": "Užtempkite čia, norėdami sukurti naują redagavimą",
       "editSettingsTitle": "Redagavimo nustatymai",
       "editsTitle": "Redagavimai",
@@ -614,6 +615,7 @@
         "retouch_other": "Retušavimų {{count}}"
       },
       "resetInpaintingTooltip": "Atstatyti visus generatyvinius redagavimus",
+      "retryDepthMap": "Bandyti dar kartą",
       "settings": {
         "aiModelDownloading": "Atsisiunčiamas DI modelis: ",
         "basicInpaintTooltipDisabled": "Generatyvinė posistemė nepasiekiama arba nesukonfigūruota. Reikalingas bazinis objektų užpildymas.",

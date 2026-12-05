@@ -520,6 +520,7 @@
       "createNewTitle": "Create New Generative Edit",
       "createNewTooltip": "Create New {{name}} Edit",
       "denoising": "Running AI Denoise...",
+      "depthMapFailed": "Depth map unavailable: {{reason}}",
       "dropzoneText": "Drop here to create a new edit",
       "editSettingsTitle": "Edit Settings",
       "editsTitle": "Edits",
@@ -566,6 +567,7 @@
         "retouch_other": "Retouch {{count}}"
       },
       "resetInpaintingTooltip": "Reset Inpainting",
+      "retryDepthMap": "Retry",
       "settings": {
         "aiModelDownloading": "AI Model Downloading: ",
         "basicInpaintTooltipDisabled": "Generative backend not available or not configured. Basic inpainting is required.",

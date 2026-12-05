@@ -229,6 +229,11 @@ function EffectsPanel({
   const [isGeneratingNormals, setIsGeneratingNormals] = useState(false);
   const [isGeneratingFogDepth, setIsGeneratingFogDepth] = useState(false);
   const [isGeneratingMotionDepth, setIsGeneratingMotionDepth] = useState(false);
+  // Fix 2 (2026-12-05): a failed depth generation no longer flips the effect
+  // switch back off (which read as "lens blur is broken"); the failure is
+  // surfaced inline with a retry affordance and the switch stays where the
+  // user put it.
+  const [lensBlurDepthError, setLensBlurDepthError] = useState<string | null>(null);
   const [hoveredLightId, setHoveredLightId] = useState<string | null>(null);
   const motionBlurDepthMap = useEditorStore((state) => state.adjustments.motionBlurDepthMap);
   const { setAdjustments: setImageAdjustments } = useEditorActions();
@@ -239,19 +244,48 @@ function EffectsPanel({
 
   const handleGenerateLensBlurDepthMap = async () => {
     setIsGeneratingDepth(true);
+    setLensBlurDepthError(null);
     try {
-      const b64: string = await invoke('generate_full_image_depth_map', { jsAdjustments: adjustments });
+      // Read the store at call time: the toggle handler flips lensBlurEnabled
+      // in the same tick, so the render-closure `adjustments` would hand the
+      // backend a payload without the enable flag (and stale crop/rotation).
+      const b64: string = await invoke('generate_full_image_depth_map', {
+        jsAdjustments: useEditorStore.getState().adjustments,
+      });
       setAdjustments((prev: Partial<Adjustments>) => ({
         ...prev,
         lensBlurDepthMap: b64,
       }));
     } catch (e) {
-      toast.error(`Failed to generate depth map: ${e}`);
-      setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, lensBlurEnabled: false }));
+      // Keep lensBlurEnabled as the user set it: silently flipping it back
+      // made a first-use model download failure look like a broken toggle
+      // ("depth map never added"). Surface the reason + a retry instead.
+      console.error('Failed to generate lens blur depth map:', e);
+      setLensBlurDepthError(String(e));
     } finally {
       setIsGeneratingDepth(false);
     }
   };
+
+  // Fix 1 (2026-12-05): entry-time reconcile. Generation used to be wired
+  // ONLY to the switch OFF->ON edge, so any state that arrives with
+  // lensBlurEnabled=true but no depth map (failed first-use generation,
+  // historical data) rendered a silent no-op (lens_blur::prepare returns
+  // None without a map) until the user cycled the switch. Reconcile once per
+  // panel mount; the ref guards StrictMode's double effect in dev.
+  const lensBlurReconciledRef = useRef(false);
+  useEffect(() => {
+    if (lensBlurReconciledRef.current) return;
+    if (isForMask) return;
+    if (useSettingsStore.getState().appSettings?.aiProvider === 'ai-free') return;
+    if (onlyTool && onlyTool !== 'spatial') return;
+    if (onlySubTool && onlySubTool !== 'lensBlur') return;
+    const current = useEditorStore.getState().adjustments;
+    if (current.lensBlurEnabled && !current.lensBlurDepthMap) {
+      lensBlurReconciledRef.current = true;
+      handleGenerateLensBlurDepthMap();
+    }
+  }, []);
 
   const handleGenerateRelightNormalMap = async () => {
     setIsGeneratingNormals(true);
@@ -668,520 +702,534 @@ function EffectsPanel({
             >
               <div className="space-y-3">
                 {showSub('lensBlur') && (
-                <SpatialEffect
-                  enabled={!!adjustments.lensBlurEnabled}
-                  label={t('adjustments.effects.lensBlur')}
-                  onToggle={handleLensBlurToggle}
-                >
-                  {isGeneratingDepth ? (
-                    <MapGenerationStatus label={t('editor.ai.generatingDepthMap')} />
-                  ) : (
-                    <>
-                      <Slider
-                        resetKey="lensBlurAmount"
-                        label={t('adjustments.effects.amount')}
-                        max={100}
-                        min={0}
-                        defaultValue={40}
-                        onChange={(e: SliderChangeEvent) =>
-                          handleAdjustmentChange(Effect.LensBlurAmount, e.target.value)
-                        }
-                        step={1}
-                        value={adjustments.lensBlurAmount ?? 50}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
-
-                      <Slider
-                        resetKey="lensBlurDiffusion"
-                        label={t('adjustments.effects.lensDiffusion')}
-                        max={100}
-                        min={0}
-                        defaultValue={0}
-                        onChange={(e: SliderChangeEvent) =>
-                          handleAdjustmentChange(Effect.lensBlurDiffusion, e.target.value)
-                        }
-                        step={1}
-                        value={adjustments.lensBlurDiffusion ?? 0}
-                        onDragStateChange={onDragStateChange}
-                      />
-
-                      <BokehShapeSwitch
-                        selectedShape={adjustments.lensBlurShape || 'circle'}
-                        onShapeChange={(shapeId) =>
-                          setAdjustments((prev: Partial<Adjustments>) => ({
-                            ...prev,
-                            [Effect.LensBlurShape]: shapeId,
-                          }))
-                        }
-                      />
-
-                      {adjustments.lensBlurEnabled && (
-                        <DepthScope
-                          mapKey="lensBlurDepthMap"
-                          scene={{
-                            kind: 'lensBlur',
-                            minDepth: adjustments.lensBlurMinDepth ?? 10,
-                            maxDepth: adjustments.lensBlurMaxDepth ?? 90,
-                            minFade: adjustments.lensBlurMinFade ?? 10,
-                            maxFade: adjustments.lensBlurMaxFade ?? 10,
-                            amount: adjustments.lensBlurAmount ?? 50,
-                          }}
-                          onChange={handleScenePatch}
-                          onDragStateChange={onDragStateChange}
-                        />
-                      )}
-
-                      <DepthRangePicker
-                        minDepth={100 - (adjustments.lensBlurMaxDepth ?? 90)}
-                        maxDepth={100 - (adjustments.lensBlurMinDepth ?? 10)}
-                        minFade={adjustments.lensBlurMaxFade ?? 10}
-                        maxFade={adjustments.lensBlurMinFade ?? 10}
-                        defaultMinDepth={10}
-                        defaultMaxDepth={90}
-                        defaultMinFade={10}
-                        defaultMaxFade={10}
-                        onChange={(values: {
-                          minDepth: number;
-                          maxDepth: number;
-                          minFade: number;
-                          maxFade: number;
-                        }) => {
-                          setAdjustments((prev: Partial<Adjustments>) => ({
-                            ...prev,
-                            lensBlurMinDepth: 100 - values.maxDepth,
-                            lensBlurMaxDepth: 100 - values.minDepth,
-                            lensBlurMinFade: values.maxFade,
-                            lensBlurMaxFade: values.minFade,
-                          }));
-                        }}
-                        onDragStateChange={onDragStateChange}
-                      />
-                    </>
-                  )}
-                </SpatialEffect>
-                )}
-                {showSub('relight') && (
-                <SpatialEffect
-                  enabled={!!adjustments.relightEnabled}
-                  label={t('adjustments.effects.relight')}
-                  onToggle={handleRelightToggle}
-                >
-                  <div className="space-y-4" data-relight-lights>
-                    {isGeneratingNormals ? (
-                      <MapGenerationStatus label={t('editor.ai.generatingNormalMap')} />
+                  <SpatialEffect
+                    enabled={!!adjustments.lensBlurEnabled}
+                    label={t('adjustments.effects.lensBlur')}
+                    onToggle={handleLensBlurToggle}
+                  >
+                    {isGeneratingDepth ? (
+                      <MapGenerationStatus label={t('editor.ai.generatingDepthMap')} />
+                    ) : lensBlurDepthError && adjustments.lensBlurEnabled ? (
+                      <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+                        <Text variant={TextVariants.small} className="text-text-secondary">
+                          {t('editor.ai.depthMapFailed', { reason: lensBlurDepthError })}
+                        </Text>
+                        <button
+                          className="h-10 px-5 rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity"
+                          onClick={() => handleGenerateLensBlurDepthMap()}
+                        >
+                          {t('editor.ai.retryDepthMap')}
+                        </button>
+                      </div>
                     ) : (
                       <>
                         <Slider
-                          resetKey="relightAmbient"
-                          label={t('adjustments.effects.relightAmbient')}
-                          max={100}
-                          min={-100}
-                          defaultValue={-50}
-                          onChange={(e: SliderChangeEvent) =>
-                            handleAdjustmentChange(Effect.RelightAmbient, e.target.value)
-                          }
-                          step={1}
-                          value={adjustments.relightAmbient ?? -50}
-                          onDragStateChange={onDragStateChange}
-                        />
-
-                        <Slider
-                          resetKey="relightSoftness"
-                          label={t('adjustments.effects.relightSoftness')}
+                          resetKey="lensBlurAmount"
+                          label={t('adjustments.effects.amount')}
                           max={100}
                           min={0}
-                          defaultValue={25}
+                          defaultValue={40}
                           onChange={(e: SliderChangeEvent) =>
-                            handleAdjustmentChange(Effect.RelightSoftness, e.target.value)
+                            handleAdjustmentChange(Effect.LensBlurAmount, e.target.value)
                           }
                           step={1}
-                          value={adjustments.relightSoftness ?? 25}
+                          value={adjustments.lensBlurAmount ?? 50}
                           onDragStateChange={onDragStateChange}
                           fillOrigin="min"
                         />
 
                         <Slider
-                          resetKey="relightShine"
-                          label={t('adjustments.effects.relightShine')}
+                          resetKey="lensBlurDiffusion"
+                          label={t('adjustments.effects.lensDiffusion')}
                           max={100}
                           min={0}
+                          defaultValue={0}
                           onChange={(e: SliderChangeEvent) =>
-                            handleAdjustmentChange(Effect.RelightShine, e.target.value)
+                            handleAdjustmentChange(Effect.lensBlurDiffusion, e.target.value)
                           }
                           step={1}
-                          value={adjustments.relightShine ?? 0}
+                          value={adjustments.lensBlurDiffusion ?? 0}
                           onDragStateChange={onDragStateChange}
                         />
 
-                        <Switch
-                          label={t('adjustments.effects.relightShadows')}
-                          checked={!!adjustments.relightShadows}
-                          onChange={(enabled: boolean) => handleAdjustmentChange(Effect.RelightShadows, enabled)}
+                        <BokehShapeSwitch
+                          selectedShape={adjustments.lensBlurShape || 'circle'}
+                          onShapeChange={(shapeId) =>
+                            setAdjustments((prev: Partial<Adjustments>) => ({
+                              ...prev,
+                              [Effect.LensBlurShape]: shapeId,
+                            }))
+                          }
                         />
 
-                        {adjustments.relightShadows && (
-                          <Slider
-                            resetKey="relightShadowSoftness"
-                            label={t('adjustments.effects.relightShadowSoftness')}
-                            max={100}
-                            min={0}
-                            defaultValue={15}
-                            onChange={(e: SliderChangeEvent) =>
-                              handleAdjustmentChange(Effect.RelightShadowSoftness, e.target.value)
-                            }
-                            step={1}
-                            value={adjustments.relightShadowSoftness ?? 15}
+                        {adjustments.lensBlurEnabled && (
+                          <DepthScope
+                            mapKey="lensBlurDepthMap"
+                            scene={{
+                              kind: 'lensBlur',
+                              minDepth: adjustments.lensBlurMinDepth ?? 10,
+                              maxDepth: adjustments.lensBlurMaxDepth ?? 90,
+                              minFade: adjustments.lensBlurMinFade ?? 10,
+                              maxFade: adjustments.lensBlurMaxFade ?? 10,
+                              amount: adjustments.lensBlurAmount ?? 50,
+                            }}
+                            onChange={handleScenePatch}
                             onDragStateChange={onDragStateChange}
-                            fillOrigin="min"
                           />
                         )}
 
-                        <div className="p-3 rounded-md bg-bg-primary space-y-4">
-                          <div className="flex flex-wrap items-center gap-3 px-1">
-                            {relightLights.map((light, index) => (
-                              <div
-                                className="relative flex"
-                                key={light.id}
-                                onMouseEnter={() => setHoveredLightId(light.id)}
-                                onMouseLeave={() => setHoveredLightId(null)}
-                                onContextMenu={(e) => handleLightContextMenu(e, light.id)}
-                              >
-                                <ColorSwatch
-                                  color={getRelightLightColor(light)}
-                                  isActive={activeLight?.id === light.id}
-                                  name={light.id}
-                                  onClick={handleSelectLight}
-                                  ariaLabel={t('adjustments.effects.relightLight', { index: index + 1 })}
-                                />
-                                {hoveredLightId === light.id && (
-                                  <button
-                                    className="absolute -top-1 -right-1 z-10 p-0.5 rounded-full bg-card-active text-text-secondary hover:bg-red-500/20 hover:text-red-500 transition-all"
-                                    onClick={(e: React.MouseEvent) => {
-                                      e.stopPropagation();
-                                      handleRemoveLight(light.id);
-                                    }}
-                                    data-tooltip={t('adjustments.effects.relightRemoveLight')}
-                                  >
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-                            <button
-                              aria-label={t('adjustments.effects.relightAddLight')}
-                              data-tooltip={t('adjustments.effects.relightAddLight')}
-                              onClick={handleAddLight}
-                              className="w-6 h-6 flex items-center justify-center rounded-full border-2 border-dashed border-text-secondary text-text-secondary hover:border-text-primary hover:text-text-primary transition-colors"
-                            >
-                              <Plus size={14} />
-                            </button>
-                          </div>
-
-                          {activeLight ? (
-                            <>
-                              <div>
-                                <Text variant={TextVariants.label} className="mb-2 block">
-                                  {t('adjustments.effects.relightType')}
-                                </Text>
-                                <Dropdown
-                                  options={[
-                                    { label: t('adjustments.effects.relightTypes.point'), value: 'point' },
-                                    { label: t('adjustments.effects.relightTypes.spot'), value: 'spot' },
-                                    {
-                                      label: t('adjustments.effects.relightTypes.directional'),
-                                      value: 'directional',
-                                    },
-                                  ]}
-                                  value={activeLight.type}
-                                  onChange={(val) => handleLightChange('type', val)}
-                                />
-                              </div>
-
-                              <ColorField
-                                color={activeLight.color || '#ffffff'}
-                                disabled={false}
-                                field={lightColorField}
-                                label={t('adjustments.effects.relightColor')}
-                                onColorChange={(color) => handleLightChange('color', color)}
-                              />
-
-                              <Slider
-                                label={t('adjustments.effects.relightIntensity')}
-                                max={100}
-                                min={0}
-                                defaultValue={40}
-                                onChange={handleLightSliderChange('intensity')}
-                                step={1}
-                                value={activeLight.intensity}
-                                onDragStateChange={onDragStateChange}
-                                fillOrigin="min"
-                              />
-
-                              {activeLight.type !== 'directional' && (
-                                <>
-                                  <DepthScope
-                                    mapKey="relightNormalMap"
-                                    scene={{
-                                      kind: 'relight',
-                                      lights: relightLights,
-                                      activeId: activeLight.id,
-                                      ambient: adjustments.relightAmbient ?? -50,
-                                      softness: adjustments.relightSoftness ?? 25,
-                                    }}
-                                    onChange={handleLightPatch}
-                                    onDragStateChange={onDragStateChange}
-                                  />
-
-                                  <Slider
-                                    label={t('adjustments.effects.relightDepth')}
-                                    max={100}
-                                    min={0}
-                                    defaultValue={0}
-                                    onChange={handleLightSliderChange('depth')}
-                                    step={1}
-                                    value={activeLight.depth}
-                                    onDragStateChange={onDragStateChange}
-                                    fillOrigin="min"
-                                  />
-
-                                  <Slider
-                                    label={t('adjustments.effects.relightFalloff')}
-                                    max={100}
-                                    min={0}
-                                    defaultValue={30}
-                                    onChange={handleLightSliderChange('radius')}
-                                    step={1}
-                                    value={activeLight.radius}
-                                    onDragStateChange={onDragStateChange}
-                                    fillOrigin="min"
-                                  />
-                                </>
-                              )}
-
-                              {activeLight.type !== 'point' && (
-                                <>
-                                  <Slider
-                                    label={t('adjustments.effects.relightAngle')}
-                                    max={360}
-                                    min={0}
-                                    defaultValue={135}
-                                    onChange={handleLightSliderChange('angle')}
-                                    step={1}
-                                    suffix="°"
-                                    value={activeLight.angle}
-                                    onDragStateChange={onDragStateChange}
-                                    fillOrigin="min"
-                                  />
-
-                                  <Slider
-                                    label={t('adjustments.effects.relightElevation')}
-                                    max={180}
-                                    min={-180}
-                                    defaultValue={60}
-                                    onChange={handleLightSliderChange('elevation')}
-                                    step={1}
-                                    suffix="°"
-                                    value={activeLight.elevation}
-                                    onDragStateChange={onDragStateChange}
-                                  />
-                                </>
-                              )}
-
-                              {activeLight.type === 'spot' && (
-                                <>
-                                  <Slider
-                                    label={t('adjustments.effects.relightCone')}
-                                    max={100}
-                                    min={0}
-                                    defaultValue={40}
-                                    onChange={handleLightSliderChange('cone')}
-                                    step={1}
-                                    value={activeLight.cone}
-                                    onDragStateChange={onDragStateChange}
-                                    fillOrigin="min"
-                                  />
-
-                                  <Slider
-                                    label={t('adjustments.effects.feather')}
-                                    max={100}
-                                    min={0}
-                                    defaultValue={50}
-                                    onChange={handleLightSliderChange('feather')}
-                                    step={1}
-                                    value={activeLight.feather}
-                                    onDragStateChange={onDragStateChange}
-                                    fillOrigin="min"
-                                  />
-                                </>
-                              )}
-
-                              <Slider
-                                label={t('adjustments.color.temperature')}
-                                max={100}
-                                min={-100}
-                                onChange={handleLightSliderChange('temperature')}
-                                step={1}
-                                value={activeLight.temperature}
-                                trackClassName="temperature-gradient-track"
-                                onDragStateChange={onDragStateChange}
-                              />
-
-                              <Slider
-                                label={t('adjustments.color.tint')}
-                                max={100}
-                                min={-100}
-                                onChange={handleLightSliderChange('tint')}
-                                step={1}
-                                value={activeLight.tint}
-                                trackClassName="tint-gradient-track"
-                                onDragStateChange={onDragStateChange}
-                              />
-                            </>
-                          ) : (
-                            <Text variant={TextVariants.small} className="text-text-secondary">
-                              {t('adjustments.effects.relightHint')}
-                            </Text>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </SpatialEffect>
-                )}
-                {showSub('fog') && (
-                <SpatialEffect
-                  enabled={!!adjustments.fogEnabled}
-                  label={t('adjustments.effects.fog')}
-                  onToggle={handleFogToggle}
-                >
-                  {isGeneratingFogDepth ? (
-                    <MapGenerationStatus label={t('editor.ai.generatingDepthMap')} />
-                  ) : (
-                    <>
-                      <Slider
-                        resetKey="fogAmount"
-                        label={t('adjustments.effects.amount')}
-                        max={100}
-                        min={0}
-                        defaultValue={50}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogAmount, e.target.value)}
-                        step={1}
-                        value={adjustments.fogAmount ?? 50}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
-
-                      {adjustments.fogEnabled && (
-                        <DepthScope
-                          mapKey="fogDepthMap"
-                          scene={{
-                            kind: 'fog',
-                            amount: adjustments.fogAmount ?? 50,
-                            start: adjustments.fogStart ?? 0,
-                            density: adjustments.fogDensity ?? 50,
-                            height: adjustments.fogHeight ?? 0,
-                            temperature: adjustments.fogTemperature ?? 0,
-                            tint: adjustments.fogTint ?? 0,
+                        <DepthRangePicker
+                          minDepth={100 - (adjustments.lensBlurMaxDepth ?? 90)}
+                          maxDepth={100 - (adjustments.lensBlurMinDepth ?? 10)}
+                          minFade={adjustments.lensBlurMaxFade ?? 10}
+                          maxFade={adjustments.lensBlurMinFade ?? 10}
+                          defaultMinDepth={10}
+                          defaultMaxDepth={90}
+                          defaultMinFade={10}
+                          defaultMaxFade={10}
+                          onChange={(values: {
+                            minDepth: number;
+                            maxDepth: number;
+                            minFade: number;
+                            maxFade: number;
+                          }) => {
+                            setAdjustments((prev: Partial<Adjustments>) => ({
+                              ...prev,
+                              lensBlurMinDepth: 100 - values.maxDepth,
+                              lensBlurMaxDepth: 100 - values.minDepth,
+                              lensBlurMinFade: values.maxFade,
+                              lensBlurMaxFade: values.minFade,
+                            }));
                           }}
-                          onChange={handleScenePatch}
                           onDragStateChange={onDragStateChange}
                         />
+                      </>
+                    )}
+                  </SpatialEffect>
+                )}
+                {showSub('relight') && (
+                  <SpatialEffect
+                    enabled={!!adjustments.relightEnabled}
+                    label={t('adjustments.effects.relight')}
+                    onToggle={handleRelightToggle}
+                  >
+                    <div className="space-y-4" data-relight-lights>
+                      {isGeneratingNormals ? (
+                        <MapGenerationStatus label={t('editor.ai.generatingNormalMap')} />
+                      ) : (
+                        <>
+                          <Slider
+                            resetKey="relightAmbient"
+                            label={t('adjustments.effects.relightAmbient')}
+                            max={100}
+                            min={-100}
+                            defaultValue={-50}
+                            onChange={(e: SliderChangeEvent) =>
+                              handleAdjustmentChange(Effect.RelightAmbient, e.target.value)
+                            }
+                            step={1}
+                            value={adjustments.relightAmbient ?? -50}
+                            onDragStateChange={onDragStateChange}
+                          />
+
+                          <Slider
+                            resetKey="relightSoftness"
+                            label={t('adjustments.effects.relightSoftness')}
+                            max={100}
+                            min={0}
+                            defaultValue={25}
+                            onChange={(e: SliderChangeEvent) =>
+                              handleAdjustmentChange(Effect.RelightSoftness, e.target.value)
+                            }
+                            step={1}
+                            value={adjustments.relightSoftness ?? 25}
+                            onDragStateChange={onDragStateChange}
+                            fillOrigin="min"
+                          />
+
+                          <Slider
+                            resetKey="relightShine"
+                            label={t('adjustments.effects.relightShine')}
+                            max={100}
+                            min={0}
+                            onChange={(e: SliderChangeEvent) =>
+                              handleAdjustmentChange(Effect.RelightShine, e.target.value)
+                            }
+                            step={1}
+                            value={adjustments.relightShine ?? 0}
+                            onDragStateChange={onDragStateChange}
+                          />
+
+                          <Switch
+                            label={t('adjustments.effects.relightShadows')}
+                            checked={!!adjustments.relightShadows}
+                            onChange={(enabled: boolean) => handleAdjustmentChange(Effect.RelightShadows, enabled)}
+                          />
+
+                          {adjustments.relightShadows && (
+                            <Slider
+                              resetKey="relightShadowSoftness"
+                              label={t('adjustments.effects.relightShadowSoftness')}
+                              max={100}
+                              min={0}
+                              defaultValue={15}
+                              onChange={(e: SliderChangeEvent) =>
+                                handleAdjustmentChange(Effect.RelightShadowSoftness, e.target.value)
+                              }
+                              step={1}
+                              value={adjustments.relightShadowSoftness ?? 15}
+                              onDragStateChange={onDragStateChange}
+                              fillOrigin="min"
+                            />
+                          )}
+
+                          <div className="p-3 rounded-md bg-bg-primary space-y-4">
+                            <div className="flex flex-wrap items-center gap-3 px-1">
+                              {relightLights.map((light, index) => (
+                                <div
+                                  className="relative flex"
+                                  key={light.id}
+                                  onMouseEnter={() => setHoveredLightId(light.id)}
+                                  onMouseLeave={() => setHoveredLightId(null)}
+                                  onContextMenu={(e) => handleLightContextMenu(e, light.id)}
+                                >
+                                  <ColorSwatch
+                                    color={getRelightLightColor(light)}
+                                    isActive={activeLight?.id === light.id}
+                                    name={light.id}
+                                    onClick={handleSelectLight}
+                                    ariaLabel={t('adjustments.effects.relightLight', { index: index + 1 })}
+                                  />
+                                  {hoveredLightId === light.id && (
+                                    <button
+                                      className="absolute -top-1 -right-1 z-10 p-0.5 rounded-full bg-card-active text-text-secondary hover:bg-red-500/20 hover:text-red-500 transition-all"
+                                      onClick={(e: React.MouseEvent) => {
+                                        e.stopPropagation();
+                                        handleRemoveLight(light.id);
+                                      }}
+                                      data-tooltip={t('adjustments.effects.relightRemoveLight')}
+                                    >
+                                      <X size={10} />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                              <button
+                                aria-label={t('adjustments.effects.relightAddLight')}
+                                data-tooltip={t('adjustments.effects.relightAddLight')}
+                                onClick={handleAddLight}
+                                className="w-6 h-6 flex items-center justify-center rounded-full border-2 border-dashed border-text-secondary text-text-secondary hover:border-text-primary hover:text-text-primary transition-colors"
+                              >
+                                <Plus size={14} />
+                              </button>
+                            </div>
+
+                            {activeLight ? (
+                              <>
+                                <div>
+                                  <Text variant={TextVariants.label} className="mb-2 block">
+                                    {t('adjustments.effects.relightType')}
+                                  </Text>
+                                  <Dropdown
+                                    options={[
+                                      { label: t('adjustments.effects.relightTypes.point'), value: 'point' },
+                                      { label: t('adjustments.effects.relightTypes.spot'), value: 'spot' },
+                                      {
+                                        label: t('adjustments.effects.relightTypes.directional'),
+                                        value: 'directional',
+                                      },
+                                    ]}
+                                    value={activeLight.type}
+                                    onChange={(val) => handleLightChange('type', val)}
+                                  />
+                                </div>
+
+                                <ColorField
+                                  color={activeLight.color || '#ffffff'}
+                                  disabled={false}
+                                  field={lightColorField}
+                                  label={t('adjustments.effects.relightColor')}
+                                  onColorChange={(color) => handleLightChange('color', color)}
+                                />
+
+                                <Slider
+                                  label={t('adjustments.effects.relightIntensity')}
+                                  max={100}
+                                  min={0}
+                                  defaultValue={40}
+                                  onChange={handleLightSliderChange('intensity')}
+                                  step={1}
+                                  value={activeLight.intensity}
+                                  onDragStateChange={onDragStateChange}
+                                  fillOrigin="min"
+                                />
+
+                                {activeLight.type !== 'directional' && (
+                                  <>
+                                    <DepthScope
+                                      mapKey="relightNormalMap"
+                                      scene={{
+                                        kind: 'relight',
+                                        lights: relightLights,
+                                        activeId: activeLight.id,
+                                        ambient: adjustments.relightAmbient ?? -50,
+                                        softness: adjustments.relightSoftness ?? 25,
+                                      }}
+                                      onChange={handleLightPatch}
+                                      onDragStateChange={onDragStateChange}
+                                    />
+
+                                    <Slider
+                                      label={t('adjustments.effects.relightDepth')}
+                                      max={100}
+                                      min={0}
+                                      defaultValue={0}
+                                      onChange={handleLightSliderChange('depth')}
+                                      step={1}
+                                      value={activeLight.depth}
+                                      onDragStateChange={onDragStateChange}
+                                      fillOrigin="min"
+                                    />
+
+                                    <Slider
+                                      label={t('adjustments.effects.relightFalloff')}
+                                      max={100}
+                                      min={0}
+                                      defaultValue={30}
+                                      onChange={handleLightSliderChange('radius')}
+                                      step={1}
+                                      value={activeLight.radius}
+                                      onDragStateChange={onDragStateChange}
+                                      fillOrigin="min"
+                                    />
+                                  </>
+                                )}
+
+                                {activeLight.type !== 'point' && (
+                                  <>
+                                    <Slider
+                                      label={t('adjustments.effects.relightAngle')}
+                                      max={360}
+                                      min={0}
+                                      defaultValue={135}
+                                      onChange={handleLightSliderChange('angle')}
+                                      step={1}
+                                      suffix="°"
+                                      value={activeLight.angle}
+                                      onDragStateChange={onDragStateChange}
+                                      fillOrigin="min"
+                                    />
+
+                                    <Slider
+                                      label={t('adjustments.effects.relightElevation')}
+                                      max={180}
+                                      min={-180}
+                                      defaultValue={60}
+                                      onChange={handleLightSliderChange('elevation')}
+                                      step={1}
+                                      suffix="°"
+                                      value={activeLight.elevation}
+                                      onDragStateChange={onDragStateChange}
+                                    />
+                                  </>
+                                )}
+
+                                {activeLight.type === 'spot' && (
+                                  <>
+                                    <Slider
+                                      label={t('adjustments.effects.relightCone')}
+                                      max={100}
+                                      min={0}
+                                      defaultValue={40}
+                                      onChange={handleLightSliderChange('cone')}
+                                      step={1}
+                                      value={activeLight.cone}
+                                      onDragStateChange={onDragStateChange}
+                                      fillOrigin="min"
+                                    />
+
+                                    <Slider
+                                      label={t('adjustments.effects.feather')}
+                                      max={100}
+                                      min={0}
+                                      defaultValue={50}
+                                      onChange={handleLightSliderChange('feather')}
+                                      step={1}
+                                      value={activeLight.feather}
+                                      onDragStateChange={onDragStateChange}
+                                      fillOrigin="min"
+                                    />
+                                  </>
+                                )}
+
+                                <Slider
+                                  label={t('adjustments.color.temperature')}
+                                  max={100}
+                                  min={-100}
+                                  onChange={handleLightSliderChange('temperature')}
+                                  step={1}
+                                  value={activeLight.temperature}
+                                  trackClassName="temperature-gradient-track"
+                                  onDragStateChange={onDragStateChange}
+                                />
+
+                                <Slider
+                                  label={t('adjustments.color.tint')}
+                                  max={100}
+                                  min={-100}
+                                  onChange={handleLightSliderChange('tint')}
+                                  step={1}
+                                  value={activeLight.tint}
+                                  trackClassName="tint-gradient-track"
+                                  onDragStateChange={onDragStateChange}
+                                />
+                              </>
+                            ) : (
+                              <Text variant={TextVariants.small} className="text-text-secondary">
+                                {t('adjustments.effects.relightHint')}
+                              </Text>
+                            )}
+                          </div>
+                        </>
                       )}
+                    </div>
+                  </SpatialEffect>
+                )}
+                {showSub('fog') && (
+                  <SpatialEffect
+                    enabled={!!adjustments.fogEnabled}
+                    label={t('adjustments.effects.fog')}
+                    onToggle={handleFogToggle}
+                  >
+                    {isGeneratingFogDepth ? (
+                      <MapGenerationStatus label={t('editor.ai.generatingDepthMap')} />
+                    ) : (
+                      <>
+                        <Slider
+                          resetKey="fogAmount"
+                          label={t('adjustments.effects.amount')}
+                          max={100}
+                          min={0}
+                          defaultValue={50}
+                          onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogAmount, e.target.value)}
+                          step={1}
+                          value={adjustments.fogAmount ?? 50}
+                          onDragStateChange={onDragStateChange}
+                          fillOrigin="min"
+                        />
 
-                      <Slider
-                        resetKey="fogStart"
-                        label={t('adjustments.effects.fogStart')}
-                        max={100}
-                        min={0}
-                        defaultValue={0}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogStart, e.target.value)}
-                        step={1}
-                        value={adjustments.fogStart ?? 0}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
+                        {adjustments.fogEnabled && (
+                          <DepthScope
+                            mapKey="fogDepthMap"
+                            scene={{
+                              kind: 'fog',
+                              amount: adjustments.fogAmount ?? 50,
+                              start: adjustments.fogStart ?? 0,
+                              density: adjustments.fogDensity ?? 50,
+                              height: adjustments.fogHeight ?? 0,
+                              temperature: adjustments.fogTemperature ?? 0,
+                              tint: adjustments.fogTint ?? 0,
+                            }}
+                            onChange={handleScenePatch}
+                            onDragStateChange={onDragStateChange}
+                          />
+                        )}
 
-                      <Slider
-                        resetKey="fogDensity"
-                        label={t('adjustments.effects.fogDensity')}
-                        max={100}
-                        min={0}
-                        defaultValue={50}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogDensity, e.target.value)}
-                        step={1}
-                        value={adjustments.fogDensity ?? 50}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
+                        <Slider
+                          resetKey="fogStart"
+                          label={t('adjustments.effects.fogStart')}
+                          max={100}
+                          min={0}
+                          defaultValue={0}
+                          onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogStart, e.target.value)}
+                          step={1}
+                          value={adjustments.fogStart ?? 0}
+                          onDragStateChange={onDragStateChange}
+                          fillOrigin="min"
+                        />
 
-                      <Slider
-                        resetKey="fogHeight"
-                        label={t('adjustments.effects.fogHeight')}
-                        max={100}
-                        min={0}
-                        defaultValue={0}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogHeight, e.target.value)}
-                        step={1}
-                        value={adjustments.fogHeight ?? 0}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
+                        <Slider
+                          resetKey="fogDensity"
+                          label={t('adjustments.effects.fogDensity')}
+                          max={100}
+                          min={0}
+                          defaultValue={50}
+                          onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogDensity, e.target.value)}
+                          step={1}
+                          value={adjustments.fogDensity ?? 50}
+                          onDragStateChange={onDragStateChange}
+                          fillOrigin="min"
+                        />
 
-                      <Slider
-                        resetKey="fogVariation"
-                        label={t('adjustments.effects.fogVariation')}
-                        max={100}
-                        min={0}
-                        defaultValue={25}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogVariation, e.target.value)}
-                        step={1}
-                        value={adjustments.fogVariation ?? 25}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
+                        <Slider
+                          resetKey="fogHeight"
+                          label={t('adjustments.effects.fogHeight')}
+                          max={100}
+                          min={0}
+                          defaultValue={0}
+                          onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogHeight, e.target.value)}
+                          step={1}
+                          value={adjustments.fogHeight ?? 0}
+                          onDragStateChange={onDragStateChange}
+                          fillOrigin="min"
+                        />
 
-                      <Slider
-                        resetKey="fogGlow"
-                        label={t('adjustments.effects.glow')}
-                        max={100}
-                        min={0}
-                        defaultValue={25}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogGlow, e.target.value)}
-                        step={1}
-                        value={adjustments.fogGlow ?? 25}
-                        onDragStateChange={onDragStateChange}
-                        fillOrigin="min"
-                      />
+                        <Slider
+                          resetKey="fogVariation"
+                          label={t('adjustments.effects.fogVariation')}
+                          max={100}
+                          min={0}
+                          defaultValue={25}
+                          onChange={(e: SliderChangeEvent) =>
+                            handleAdjustmentChange(Effect.FogVariation, e.target.value)
+                          }
+                          step={1}
+                          value={adjustments.fogVariation ?? 25}
+                          onDragStateChange={onDragStateChange}
+                          fillOrigin="min"
+                        />
 
-                      <Slider
-                        resetKey="fogTemperature"
-                        label={t('adjustments.color.temperature')}
-                        max={100}
-                        min={-100}
-                        onChange={(e: SliderChangeEvent) =>
-                          handleAdjustmentChange(Effect.FogTemperature, e.target.value)
-                        }
-                        step={1}
-                        value={adjustments.fogTemperature ?? 0}
-                        trackClassName="temperature-gradient-track"
-                        onDragStateChange={onDragStateChange}
-                      />
+                        <Slider
+                          resetKey="fogGlow"
+                          label={t('adjustments.effects.glow')}
+                          max={100}
+                          min={0}
+                          defaultValue={25}
+                          onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogGlow, e.target.value)}
+                          step={1}
+                          value={adjustments.fogGlow ?? 25}
+                          onDragStateChange={onDragStateChange}
+                          fillOrigin="min"
+                        />
 
-                      <Slider
-                        resetKey="fogTint"
-                        label={t('adjustments.color.tint')}
-                        max={100}
-                        min={-100}
-                        onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogTint, e.target.value)}
-                        step={1}
-                        value={adjustments.fogTint ?? 0}
-                        trackClassName="tint-gradient-track"
-                        onDragStateChange={onDragStateChange}
-                      />
-                    </>
-                  )}
-                </SpatialEffect>
+                        <Slider
+                          resetKey="fogTemperature"
+                          label={t('adjustments.color.temperature')}
+                          max={100}
+                          min={-100}
+                          onChange={(e: SliderChangeEvent) =>
+                            handleAdjustmentChange(Effect.FogTemperature, e.target.value)
+                          }
+                          step={1}
+                          value={adjustments.fogTemperature ?? 0}
+                          trackClassName="temperature-gradient-track"
+                          onDragStateChange={onDragStateChange}
+                        />
+
+                        <Slider
+                          resetKey="fogTint"
+                          label={t('adjustments.color.tint')}
+                          max={100}
+                          min={-100}
+                          onChange={(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogTint, e.target.value)}
+                          step={1}
+                          value={adjustments.fogTint ?? 0}
+                          trackClassName="tint-gradient-track"
+                          onDragStateChange={onDragStateChange}
+                        />
+                      </>
+                    )}
+                  </SpatialEffect>
                 )}
               </div>
             </AdjustmentSubSection>

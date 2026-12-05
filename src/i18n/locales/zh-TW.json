@@ -520,6 +520,7 @@
       "createNewTitle": "建立新的生成式編輯",
       "createNewTooltip": "建立新的 {{name}} 編輯",
       "denoising": "正在進行 AI 降噪...",
+      "depthMapFailed": "深度圖產生失敗：{{reason}}",
       "dropzoneText": "拖放到此處以建立新編輯",
       "editSettingsTitle": "編輯設定",
       "editsTitle": "編輯",
@@ -563,6 +564,7 @@
         "retouch_other": "修飾 {{count}}"
       },
       "resetInpaintingTooltip": "重置影像修復",
+      "retryDepthMap": "重試",
       "settings": {
         "aiModelDownloading": "AI 模型下載中：",
         "basicInpaintTooltipDisabled": "生成式後端不可用或未配置。需要基礎影像修復。",

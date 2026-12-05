@@ -538,6 +538,7 @@
       "createNewTitle": "Créer une nouvelle retouche générative",
       "createNewTooltip": "Créer une nouvelle retouche {{name}}",
       "denoising": "Débruitage IA en cours...",
+      "depthMapFailed": "Carte de profondeur indisponible : {{reason}}",
       "dropzoneText": "Déposer ici pour créer une nouvelle retouche",
       "editSettingsTitle": "Paramètres de retouche",
       "editsTitle": "Retouches",
@@ -590,6 +591,7 @@
         "retouch_other": "Retouche {{count}}"
       },
       "resetInpaintingTooltip": "Réinitialiser l'Inpainting",
+      "retryDepthMap": "Réessayer",
       "settings": {
         "aiModelDownloading": "Téléchargement du modèle IA : ",
         "basicInpaintTooltipDisabled": "Moteur génératif non disponible ou non configuré. L'inpainting simple est requis.",

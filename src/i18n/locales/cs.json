@@ -556,6 +556,7 @@
       "createNewTitle": "Vytvořit novou generativní úpravu",
       "createNewTooltip": "Vytvořit novou {{name}} úpravu",
       "denoising": "Probíhá AI odšumění...",
+      "depthMapFailed": "Mapa hloubky není k dispozici: {{reason}}",
       "dropzoneText": "Přetažením sem vytvoříte novou úpravu",
       "editSettingsTitle": "Upravit nastavení",
       "editsTitle": "Úpravy",
@@ -614,6 +615,7 @@
         "retouch_other": "Retuš {{count}}"
       },
       "resetInpaintingTooltip": "Obnovit AI retuš",
+      "retryDepthMap": "Zkusit znovu",
       "settings": {
         "aiModelDownloading": "Stažení modelu AI: ",
         "basicInpaintTooltipDisabled": "Generativní backend není k dispozici nebo není nakonfigurován. Je vyžadována základní retuš.",

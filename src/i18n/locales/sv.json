@@ -522,6 +522,7 @@
       "createNewTitle": "Skapa ny generativ redigering",
       "createNewTooltip": "Skapa ny redigering: {{name}}",
       "denoising": "Kör AI-brusreducering...",
+      "depthMapFailed": "Djupkarta inte tillgänglig: {{reason}}",
       "dropzoneText": "Släpp här för att skapa en ny redigering",
       "editSettingsTitle": "Redigeringsinställningar",
       "editsTitle": "Redigeringar",
@@ -568,6 +569,7 @@
         "retouch_other": "Retusch {{count}}"
       },
       "resetInpaintingTooltip": "Återställ ifyllning",
+      "retryDepthMap": "Försök igen",
       "settings": {
         "aiModelDownloading": "AI-modell hämtas: ",
         "basicInpaintTooltipDisabled": "Den generativa AI-motorn är inte tillgänglig eller har inte konfigurerats. Enkel ifyllning krävs.",

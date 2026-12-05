@@ -556,6 +556,7 @@
       "createNewTitle": "Создать новую генеративную правку",
       "createNewTooltip": "Создать правку: {{name}}",
       "denoising": "Выполняется ИИ-шумоподавление...",
+      "depthMapFailed": "Карта глубины недоступна: {{reason}}",
       "dropzoneText": "Перетащите сюда, чтобы создать новую правку",
       "editSettingsTitle": "Настройки редактирования",
       "editsTitle": "Правки",
@@ -614,6 +615,7 @@
         "retouch_other": "Ретушь {{count}}"
       },
       "resetInpaintingTooltip": "Сбросить восстановление",
+      "retryDepthMap": "Повторить",
       "settings": {
         "aiModelDownloading": "Загрузка ИИ-модели: ",
         "basicInpaintTooltipDisabled": "Генеративная платформа недоступна или не настроена. Требуется простое восстановление.",
