@@ -9,7 +9,12 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
 import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
-import { debouncedSave, debouncedThumbnailRefresh, getOriginalAdjustments } from './useEditorActions';
+import {
+  cancelPendingThumbnailRefresh,
+  debouncedSave,
+  debouncedThumbnailRefresh,
+  getOriginalAdjustments,
+} from './useEditorActions';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
@@ -34,6 +39,17 @@ const releasePreviewUrl = (url: string | null | undefined) => {
     }, 250);
   }
 };
+
+// Settle-render delays for non-dragging adjustment changes.
+// Discrete changes (tone mapper, preset, LUT, resets) keep the 600ms window
+// so the render response never lands inside their spring/value animation
+// (OHOS compositor raster contention, porting doc §6.39). A slider drag
+// RELEASE has no animation - displayValue already equals value when the
+// pointer comes up - and on render-on-release platforms (OHOS default) the
+// settle render is the only photo feedback the user gets, so fire it as soon
+// as the release commit has settled (~50ms).
+const DISCRETE_RENDER_DELAY_MS = 600;
+const DRAG_RELEASE_RENDER_DELAY_MS = 50;
 
 // ---- Event-driven discrete render scheduling (Vercel skill
 // rerender-move-effect-to-event) ----
@@ -96,6 +112,10 @@ export function useImageProcessing(
   const inFlightCountRef = useRef(0);
   const pendingApplyRef = useRef<{ adjustments: Adjustments; targetRes?: number } | null>(null);
   const dragIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Tracks the previous effect run's drag state so the settle branch can tell
+  // "the user just released a slider" (render at 100ms) from any other
+  // non-dragging change (render at 600ms, past the spring animations).
+  const prevDraggingRef = useRef(false);
   const activeWaveformChannelRef = useRef(activeWaveformChannel);
   activeWaveformChannelRef.current = activeWaveformChannel;
 
@@ -578,6 +598,9 @@ export function useImageProcessing(
   useEffect(() => {
     if (!selectedImage?.isReady) return;
 
+    const wasDragging = prevDraggingRef.current;
+    prevDraggingRef.current = isSliderDragging;
+
     if (dragIdleTimer.current) clearTimeout(dragIdleTimer.current);
 
     const targetRes = calculateTargetRes();
@@ -588,6 +611,9 @@ export function useImageProcessing(
     }
 
     if (isSliderDragging) {
+      // A new drag started: drop any pending thumbnail refresh so its ~800ms
+      // GPU render cannot land mid-drag (re-scheduled after the next settle).
+      cancelPendingThumbnailRefresh();
       if (appSettings?.enableLivePreviews !== false) {
         applyAdjustments(renderAdjustments, true, targetRes);
       }
@@ -609,6 +635,15 @@ export function useImageProcessing(
       // user a butter-smooth toggle first, then the photo change follows
       // as a natural settle - one raster stall instead of competing with
       // a running animation.
+      //
+      // Slider-release exception: releasing a drag runs no animation (the
+      // thumb is already at its final value) and - with live previews off
+      // (OHOS default) - this render is the user's only photo feedback, so
+      // fire it after 50ms instead of waiting out a window that does not
+      // exist. Measured on Mate 80 (2026-12-05): release renders arriving
+      // ~0.7s after pointer-up cause zero raster bursts >30ms because no
+      // animation is running to contend with.
+      const settleDelay = wasDragging ? DRAG_RELEASE_RENDER_DELAY_MS : DISCRETE_RENDER_DELAY_MS;
       dragIdleTimer.current = setTimeout(() => {
         currentResRef.current = targetRes;
 
@@ -651,7 +686,7 @@ export function useImageProcessing(
 
           prevAdjustmentsRef.current = { path: selectedImage.path, adjustments };
         }
-      }, 600);
+      }, settleDelay);
     }
 
     return () => {
