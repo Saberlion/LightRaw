@@ -1225,6 +1225,20 @@ function App() {
                             isPhoneLayout
                             gridBottomInset={80}
                             hideBottomBar
+                            renderPhoneSettings={() => (
+                              // Welcome-splash gear on phones: same phone-native
+                              // page as the "me" tab, hosted as an overlay with
+                              // its own back button (onBack closes the overlay).
+                              <Suspense fallback={null}>
+                                <PhoneSettings
+                                  appSettings={appSettings}
+                                  onBack={() => setUI({ isSettingsOpen: false })}
+                                  onLibraryRefresh={handleLibraryRefresh}
+                                  onSettingsChange={handleSettingsChange}
+                                  rootPaths={rootPaths}
+                                />
+                              </Suspense>
+                            )}
                           />
                         </PhoneTabShell>
                       </Suspense>
@@ -1275,15 +1289,31 @@ function App() {
                 </div>
                 {isSettingsOpen && appSettings && hasRoots && (
                   <div className="absolute inset-0 z-50 flex bg-bg-secondary rounded-lg">
-                    <div className="w-full h-full flex flex-col p-4 lg:p-8 overflow-y-auto custom-scrollbar">
-                      <SettingsPanel
-                        appSettings={appSettings}
-                        onBack={() => setUI({ isSettingsOpen: false })}
-                        onLibraryRefresh={handleLibraryRefresh}
-                        onSettingsChange={handleSettingsChange}
-                        rootPaths={rootPaths}
-                      />
-                    </div>
+                    {usePhoneTabShell ? (
+                      // Hardware-keyboard shortcut entry on phones: same
+                      // phone-native page, overlay-hosted with back button.
+                      <div className="w-full h-full flex flex-col min-h-0">
+                        <Suspense fallback={null}>
+                          <PhoneSettings
+                            appSettings={appSettings}
+                            onBack={() => setUI({ isSettingsOpen: false })}
+                            onLibraryRefresh={handleLibraryRefresh}
+                            onSettingsChange={handleSettingsChange}
+                            rootPaths={rootPaths}
+                          />
+                        </Suspense>
+                      </div>
+                    ) : (
+                      <div className="w-full h-full flex flex-col p-4 lg:p-8 overflow-y-auto custom-scrollbar">
+                        <SettingsPanel
+                          appSettings={appSettings}
+                          onBack={() => setUI({ isSettingsOpen: false })}
+                          onLibraryRefresh={handleLibraryRefresh}
+                          onSettingsChange={handleSettingsChange}
+                          rootPaths={rootPaths}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -51,6 +51,11 @@ interface LibraryViewProps {
   /** Phone tab shell: the shell owns the bottom bar area (tab nav / batch
    * actions), so the library BottomBar would stack on top of it. */
   hideBottomBar?: boolean;
+  /** Phone splash-host settings overlay: forwards the mount host's
+   * phone-native settings renderer into MainLibrary (isolation gate: the
+   * phone page may only enter shared files through render props owned by
+   * App.tsx). */
+  renderPhoneSettings?: () => React.ReactNode;
 }
 
 export default function LibraryView({
@@ -84,6 +89,7 @@ export default function LibraryView({
   isPhoneLayout = false,
   gridBottomInset = 0,
   hideBottomBar = false,
+  renderPhoneSettings,
 }: LibraryViewProps) {
   const { activeView, setUI } = useUIStore(
     useShallow((state) => ({
@@ -180,6 +186,7 @@ export default function LibraryView({
           onThumbnailAspectRatioChange={setThumbnailAspectRatio}
           onThumbnailSizeChange={setThumbnailSize}
           onRequestThumbnails={requestThumbnails}
+          renderPhoneSettings={renderPhoneSettings}
           rootPaths={rootPaths}
           setLibraryViewMode={setLibraryViewMode}
           theme={theme}

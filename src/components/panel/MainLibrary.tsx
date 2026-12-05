@@ -64,6 +64,12 @@ interface MainLibraryProps {
   groupByDate?: boolean;
   /** Phone tab shell: compact header (no display-mode switch / jobs menu). */
   isPhoneLayout?: boolean;
+  /** Phone layout settings host: the mount host (App.tsx) injects the
+   * phone-native settings page here. Shared files must not import
+   * components/phone directly (isolation gate), so the phone page reaches
+   * this splash-host overlay through a render prop only. Falls back to the
+   * desktop SettingsPanel when absent (non-OHOS touch layouts). */
+  renderPhoneSettings?: () => React.ReactNode;
   /** Phone floating nav: spacer height under the grid so the last row can
    * scroll above the pill (flows into LibraryGrid via {...props}). */
   gridBottomInset?: number;
@@ -360,25 +366,34 @@ export default function MainLibrary(props: MainLibraryProps) {
 
             <div
               className={clsx(
-                'w-full h-full flex flex-col overflow-y-auto custom-scrollbar relative z-10',
+                'w-full h-full flex flex-col relative z-10',
                 // Phone settings opened from the welcome screen host: the
                 // desktop splash padding (p-8 lg:p-16 = 32px sides on a 366px
                 // viewport) squeezed the settings tab strip until the "about"
                 // tab left its rounded box, and it left no clearance for the
-                // floating capsule tab bar. Mirror the Tab-shell settings host
-                // (App.tsx renderSettings: p-4 pb-20); the welcome screen
-                // itself keeps its verified desktop padding.
-                isSettingsOpen && props.isPhoneLayout ? 'p-4 pb-20' : 'p-8 lg:p-16',
+                // floating capsule tab bar. The legacy desktop-panel path
+                // keeps the old scroll host (p-4 pb-20); the phone-native
+                // page owns its scroll container and nav clearance itself, so
+                // its host stays unpadded and non-scrolling.
+                isSettingsOpen && props.isPhoneLayout
+                  ? props.renderPhoneSettings
+                    ? 'p-0 overflow-hidden'
+                    : 'p-4 pb-20 overflow-y-auto custom-scrollbar'
+                  : 'p-8 lg:p-16 overflow-y-auto custom-scrollbar',
               )}
             >
               {isSettingsOpen && props.appSettings ? (
-                <SettingsPanel
-                  appSettings={props.appSettings}
-                  onBack={() => setUI({ isSettingsOpen: false })}
-                  onLibraryRefresh={props.onLibraryRefresh}
-                  onSettingsChange={props.onSettingsChange}
-                  rootPaths={props.rootPaths}
-                />
+                props.isPhoneLayout && props.renderPhoneSettings ? (
+                  props.renderPhoneSettings()
+                ) : (
+                  <SettingsPanel
+                    appSettings={props.appSettings}
+                    onBack={() => setUI({ isSettingsOpen: false })}
+                    onLibraryRefresh={props.onLibraryRefresh}
+                    onSettingsChange={props.onSettingsChange}
+                    rootPaths={props.rootPaths}
+                  />
+                )
               ) : (
                 <>
                   <div className="my-auto text-left relative z-10">

@@ -611,13 +611,14 @@ const MiniKey = ({ code, osPlatform }: { code: string; osPlatform: string }) => 
 
 export default function PhoneSettings({
   appSettings,
+  onBack,
   onLibraryRefresh,
   onSettingsChange,
   rootPaths,
 }: PhoneSettingsProps) {
-  // `onBack` stays in the props contract (drop-in parity with the desktop
-  // SettingsPanel) but is unused: tab navigation, not a back button, leaves
-  // the phone settings page.
+  // `onBack` is optional in practice: inside the tab shell the pill nav owns
+  // leaving the page, but the welcome-splash host (MainLibrary render prop)
+  // passes it so the root page grows a back button of its own.
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState<PhoneSettingsPage>('root');
 
@@ -1129,6 +1130,21 @@ export default function PhoneSettings({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [page, goRoot, recordingAction]);
 
+  // Welcome-splash host: there the root page is an overlay over the splash, so
+  // the back gesture (synthetic Escape from the OHOS back chain) must dismiss
+  // it via onBack. Inside the tab shell onBack is undefined and the pill nav
+  // owns navigation.
+  useEffect(() => {
+    if (!onBack || page !== 'root') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      onBack();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onBack, page]);
+
   /* -------------------------------------------------------------------------
    * Sub-page chrome
    * ----------------------------------------------------------------------- */
@@ -1213,8 +1229,17 @@ export default function PhoneSettings({
 
   const rootPage = (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="shrink-0 px-4 pt-4 pb-1">
-        <h1 className="text-2xl font-bold text-text-primary truncate">{t('settings.title')}</h1>
+      <div className="shrink-0 flex items-center gap-2 px-2 pt-3 pb-1">
+        {onBack && (
+          <button
+            aria-label={t('settings.tooltips.goHome')}
+            className="h-11 w-11 shrink-0 rounded-full bg-surface flex items-center justify-center text-text-primary active:bg-card-active transition-colors select-none"
+            onClick={onBack}
+          >
+            <ArrowLeft size={20} />
+          </button>
+        )}
+        <h1 className="flex-1 min-w-0 truncate text-2xl font-bold text-text-primary">{t('settings.title')}</h1>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <div className="flex flex-col gap-4 p-3 pb-24">
