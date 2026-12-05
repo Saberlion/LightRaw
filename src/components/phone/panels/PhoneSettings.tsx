@@ -1227,7 +1227,7 @@ export default function PhoneSettings({
     [],
   );
 
-  const rootPage = (
+  const rootPage = () => (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="shrink-0 flex items-center gap-2 px-2 pt-3 pb-1">
         {onBack && (
@@ -1341,1386 +1341,1414 @@ export default function PhoneSettings({
    * Sub-pages
    * ----------------------------------------------------------------------- */
 
-  const generalPage = subPage(
-    t('settings.general.title'),
-    <>
-      <RowCard>
-        <BlockRow label={t('settings.general.theme')} description={t('settings.general.themeDesc')}>
-          <Dropdown
-            onChange={(value: any) => onSettingsChange({ ...appSettings, theme: value })}
-            options={[
-              { value: Theme.System, label: t('settings.themes.system') },
-              ...THEMES.map((theme: ThemeProps) => ({ value: theme.id, label: t(theme.name as ParseKeys) })),
-            ]}
-            value={appSettings?.theme || DEFAULT_THEME_ID}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-        <BlockRow label={t('settings.language')} description={t('settings.languageDesc')}>
-          <Dropdown
-            onChange={(value: any) => onSettingsChange({ ...appSettings, language: value })}
-            options={languageOptions}
-            value={appSettings?.language || 'en'}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-        <BlockRow label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
-          <Dropdown
-            onChange={(value: any) => onSettingsChange({ ...appSettings, fontFamily: value })}
-            options={fontOptions}
-            value={appSettings?.fontFamily || 'poppins'}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-        <BlockRow label={t('settings.general.uiScale')} description={t('settings.general.uiScaleDesc')}>
-          <Dropdown
-            onChange={(value: number) => {
-              onSettingsChange({ ...appSettings, uiScale: value });
-              applyUiScale(value);
-            }}
-            options={uiScaleOptions}
-            value={clampUiScale(appSettings?.uiScale)}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-      </RowCard>
+  const generalPage = () =>
+    subPage(
+      t('settings.general.title'),
+      <>
+        <RowCard>
+          <BlockRow label={t('settings.general.theme')} description={t('settings.general.themeDesc')}>
+            <Dropdown
+              onChange={(value: any) => onSettingsChange({ ...appSettings, theme: value })}
+              options={[
+                { value: Theme.System, label: t('settings.themes.system') },
+                ...THEMES.map((theme: ThemeProps) => ({ value: theme.id, label: t(theme.name as ParseKeys) })),
+              ]}
+              value={appSettings?.theme || DEFAULT_THEME_ID}
+              triggerClassName="bg-bg-primary"
+            />
+          </BlockRow>
+          <BlockRow label={t('settings.language')} description={t('settings.languageDesc')}>
+            <Dropdown
+              onChange={(value: any) => onSettingsChange({ ...appSettings, language: value })}
+              options={languageOptions}
+              value={appSettings?.language || 'en'}
+              triggerClassName="bg-bg-primary"
+            />
+          </BlockRow>
+          <BlockRow label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
+            <Dropdown
+              onChange={(value: any) => onSettingsChange({ ...appSettings, fontFamily: value })}
+              options={fontOptions}
+              value={appSettings?.fontFamily || 'poppins'}
+              triggerClassName="bg-bg-primary"
+            />
+          </BlockRow>
+          <BlockRow label={t('settings.general.uiScale')} description={t('settings.general.uiScaleDesc')}>
+            <Dropdown
+              onChange={(value: number) => {
+                onSettingsChange({ ...appSettings, uiScale: value });
+                applyUiScale(value);
+              }}
+              options={uiScaleOptions}
+              value={clampUiScale(appSettings?.uiScale)}
+              triggerClassName="bg-bg-primary"
+            />
+          </BlockRow>
+        </RowCard>
 
-      <RowCard>
-        <ToggleRow
-          checked={appSettings?.enableXmpSync ?? true}
-          description={t('settings.general.xmpSyncDesc')}
-          id="phone-enable-xmp-sync-toggle"
-          label={t('settings.general.xmpSync')}
-          onChange={(checked) => {
-            const newSettings = { ...appSettings, enableXmpSync: checked };
-            if (!checked) newSettings.createXmpIfMissing = false;
-            onSettingsChange(newSettings);
-          }}
-        />
-        {(appSettings?.enableXmpSync ?? true) && (
+        <RowCard>
           <ToggleRow
-            checked={appSettings?.createXmpIfMissing ?? false}
-            description={t('settings.general.createXmpDesc')}
-            id="phone-create-xmp-missing-toggle"
-            label={t('settings.general.createXmp')}
-            onChange={(checked) => onSettingsChange({ ...appSettings, createXmpIfMissing: checked })}
+            checked={appSettings?.enableXmpSync ?? true}
+            description={t('settings.general.xmpSyncDesc')}
+            id="phone-enable-xmp-sync-toggle"
+            label={t('settings.general.xmpSync')}
+            onChange={(checked) => {
+              const newSettings = { ...appSettings, enableXmpSync: checked };
+              if (!checked) newSettings.createXmpIfMissing = false;
+              onSettingsChange(newSettings);
+            }}
           />
-        )}
-        <ToggleRow
-          checked={appSettings?.enableFolderImageCounts ?? false}
-          description={t('settings.general.folderImageCountsDesc')}
-          id="phone-folder-image-counts-toggle"
-          label={t('settings.general.folderImageCounts')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })}
-        />
-        <ToggleRow
-          checked={appSettings?.editorNeutralGreyBg ?? false}
-          description={t('settings.general.neutralGreyCanvasDesc')}
-          id="phone-neutral-grey-bg-toggle"
-          label={t('settings.general.neutralGreyCanvas')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, editorNeutralGreyBg: checked })}
-        />
-        <ToggleRow
-          checked={appSettings?.displayEditIcon ?? true}
-          description={t('settings.general.displayEditIconDesc')}
-          id="phone-display-edit-icon-toggle"
-          label={t('settings.general.displayEditIcon')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, displayEditIcon: checked })}
-        />
-        <ToggleRow
-          checked={appSettings?.enableFocusMode ?? false}
-          description={t('settings.general.focusModeDesc')}
-          id="phone-focus-mode-toggle"
-          label={t('settings.general.focusMode')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
-        />
-        <ToggleRow
-          checked={appSettings?.enableToolFocusMode ?? false}
-          description={t('settings.general.toolFocusModeDesc')}
-          id="phone-tool-focus-mode-toggle"
-          label={t('settings.general.toolFocusMode')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
-        />
-        <ToggleRow
-          checked={appSettings?.hideCollapsedPanels ?? false}
-          description={t('settings.general.hideCollapsedPanelsDesc')}
-          id="phone-hide-collapsed-panels-toggle"
-          label={t('settings.general.hideCollapsedPanels')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, hideCollapsedPanels: checked })}
-        />
-        {/* Desktop Linux only: OHOS reports osPlatform 'linux' too, and its
+          {(appSettings?.enableXmpSync ?? true) && (
+            <ToggleRow
+              checked={appSettings?.createXmpIfMissing ?? false}
+              description={t('settings.general.createXmpDesc')}
+              id="phone-create-xmp-missing-toggle"
+              label={t('settings.general.createXmp')}
+              onChange={(checked) => onSettingsChange({ ...appSettings, createXmpIfMissing: checked })}
+            />
+          )}
+          <ToggleRow
+            checked={appSettings?.enableFolderImageCounts ?? false}
+            description={t('settings.general.folderImageCountsDesc')}
+            id="phone-folder-image-counts-toggle"
+            label={t('settings.general.folderImageCounts')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })}
+          />
+          <ToggleRow
+            checked={appSettings?.editorNeutralGreyBg ?? false}
+            description={t('settings.general.neutralGreyCanvasDesc')}
+            id="phone-neutral-grey-bg-toggle"
+            label={t('settings.general.neutralGreyCanvas')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, editorNeutralGreyBg: checked })}
+          />
+          <ToggleRow
+            checked={appSettings?.displayEditIcon ?? true}
+            description={t('settings.general.displayEditIconDesc')}
+            id="phone-display-edit-icon-toggle"
+            label={t('settings.general.displayEditIcon')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, displayEditIcon: checked })}
+          />
+          <ToggleRow
+            checked={appSettings?.enableFocusMode ?? false}
+            description={t('settings.general.focusModeDesc')}
+            id="phone-focus-mode-toggle"
+            label={t('settings.general.focusMode')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
+          />
+          <ToggleRow
+            checked={appSettings?.enableToolFocusMode ?? false}
+            description={t('settings.general.toolFocusModeDesc')}
+            id="phone-tool-focus-mode-toggle"
+            label={t('settings.general.toolFocusMode')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
+          />
+          <ToggleRow
+            checked={appSettings?.hideCollapsedPanels ?? false}
+            description={t('settings.general.hideCollapsedPanelsDesc')}
+            id="phone-hide-collapsed-panels-toggle"
+            label={t('settings.general.hideCollapsedPanels')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, hideCollapsedPanels: checked })}
+          />
+          {/* Desktop Linux only: OHOS reports osPlatform 'linux' too, and its
             window is always system-managed — never show the titlebar toggle
             on the phone (AGENTS cfg vocabulary, frontend equivalent). */}
-        {osPlatform === 'linux' && !isOhos && (
-          <ToggleRow
-            checked={appSettings?.decorations ?? true}
-            description={t('settings.general.nativeTitlebarDesc')}
-            id="phone-native-titlebar-toggle"
-            label={t('settings.general.nativeTitlebar')}
-            onChange={(checked) => onSettingsChange({ ...appSettings, decorations: checked })}
-          />
-        )}
-      </RowCard>
-    </>,
-  );
-
-  const aiPage = subPage(
-    t('settings.processing.ai.title'),
-    <>
-      <RowCard>
-        <div className="px-4 py-3.5">
-          <Text variant={TextVariants.small}>{t('settings.processing.ai.description')}</Text>
-          <div className="mt-3">
-            <Segmented
-              layoutId="phone-ai-provider-switch-bubble"
-              onChange={handleProviderChange}
-              options={aiProviderOptions}
-              value={aiProvider}
+          {osPlatform === 'linux' && !isOhos && (
+            <ToggleRow
+              checked={appSettings?.decorations ?? true}
+              description={t('settings.general.nativeTitlebarDesc')}
+              id="phone-native-titlebar-toggle"
+              label={t('settings.general.nativeTitlebar')}
+              onChange={(checked) => onSettingsChange({ ...appSettings, decorations: checked })}
             />
+          )}
+        </RowCard>
+      </>,
+    );
+
+  const aiPage = () =>
+    subPage(
+      t('settings.processing.ai.title'),
+      <>
+        <RowCard>
+          <div className="px-4 py-3.5">
+            <Text variant={TextVariants.small}>{t('settings.processing.ai.description')}</Text>
+            <div className="mt-3">
+              <Segmented
+                layoutId="phone-ai-provider-switch-bubble"
+                onChange={handleProviderChange}
+                options={aiProviderOptions}
+                value={aiProvider}
+              />
+            </div>
           </div>
-        </div>
-      </RowCard>
+        </RowCard>
 
-      <AnimatePresence mode="wait">
-        {aiProvider === 'cpu' && (
-          <motion.div
-            key="phone-ai-cpu"
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.2 }}
-          >
-            <RowCard>
-              <div className="px-4 py-3.5">
-                <Text variant={TextVariants.heading}>{t('settings.processing.ai.cpu.title')}</Text>
-                <Text variant={TextVariants.small} className="mt-1 block">
-                  {t('settings.processing.ai.cpu.description')}
-                </Text>
-                <Text as="ul" variant={TextVariants.small} className="mt-3 space-y-1 list-disc list-inside">
-                  <li>{t('settings.processing.ai.cpu.feature1')}</li>
-                  <li>{t('settings.processing.ai.cpu.feature2')}</li>
-                  <li>{t('settings.processing.ai.cpu.feature3')}</li>
-                </Text>
-              </div>
-              {(osPlatform === 'windows' || osPlatform === 'macos') && (
-                <ToggleRow
-                  checked={appSettings?.aiGpuAcceleration ?? true}
-                  description={t('settings.processing.ai.cpu.gpuAccelerationDesc')}
-                  id="phone-ai-gpu-acceleration-toggle"
-                  label={t('settings.processing.ai.cpu.gpuAcceleration')}
-                  onChange={(checked) => onSettingsChange({ ...appSettings, aiGpuAcceleration: checked })}
-                />
-              )}
-            </RowCard>
-          </motion.div>
-        )}
-
-        {aiProvider === 'ai-free' && (
-          <motion.div
-            key="phone-ai-free"
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.2 }}
-          >
-            <RowCard>
-              <div className="px-4 py-3.5">
-                <Text variant={TextVariants.heading}>{t('settings.processing.ai.aiFree.title')}</Text>
-                <Text variant={TextVariants.small} className="mt-1 block">
-                  {t('settings.processing.ai.aiFree.description')}
-                </Text>
-                <Text as="ul" variant={TextVariants.small} className="mt-3 space-y-1 list-disc list-inside">
-                  <li>{t('settings.processing.ai.aiFree.feature1')}</li>
-                  <li>{t('settings.processing.ai.aiFree.feature2')}</li>
-                  <li>{t('settings.processing.ai.aiFree.feature3')}</li>
-                </Text>
-              </div>
-            </RowCard>
-          </motion.div>
-        )}
-
-        {aiProvider === 'ai-connector' && (
-          <motion.div
-            key="phone-ai-connector"
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.2 }}
-          >
-            <RowCard>
-              <div className="px-4 py-3.5">
-                <Text variant={TextVariants.heading}>{t('settings.processing.ai.connector.title')}</Text>
-                <Text variant={TextVariants.small} className="mt-1 block">
-                  {t('settings.processing.ai.connector.description')}
-                </Text>
-                <Text as="ul" variant={TextVariants.small} className="mt-3 space-y-1 list-disc list-inside">
-                  <li>{t('settings.processing.ai.connector.feature1')}</li>
-                  <li>{t('settings.processing.ai.connector.feature2')}</li>
-                  <li>{t('settings.processing.ai.connector.feature3')}</li>
-                </Text>
-              </div>
-              <BlockRow
-                label={t('settings.processing.ai.connector.address')}
-                description={t('settings.processing.ai.connector.addressDesc')}
-              >
-                <div className="flex items-center gap-2">
-                  <Input
-                    className="grow"
-                    id="phone-ai-connector-address"
-                    onBlur={() => onSettingsChange({ ...appSettings, aiConnectorAddress: aiConnectorAddress })}
-                    onChange={(e: any) => setAiConnectorAddress(e.target.value)}
-                    onKeyDown={(e: any) => e.stopPropagation()}
-                    placeholder="127.0.0.1:8188"
-                    type="text"
-                    value={aiConnectorAddress}
-                    bgClassName="bg-bg-primary"
-                  />
-                  <Button
-                    className="w-28 shrink-0"
-                    disabled={testStatus.testing || !aiConnectorAddress}
-                    onClick={handleTestConnection}
-                  >
-                    {testStatus.testing
-                      ? t('settings.processing.ai.connector.testing')
-                      : t('settings.processing.ai.connector.test')}
-                  </Button>
-                </div>
-                {testStatus.message && (
-                  <Text
-                    color={testStatus.success ? TextColors.success : TextColors.error}
-                    className="mt-2 flex items-center gap-2"
-                  >
-                    {testStatus.success === true && <Wifi size={16} />}
-                    {testStatus.success === false && <WifiOff size={16} />}
-                    {testStatus.message}
+        <AnimatePresence mode="wait">
+          {aiProvider === 'cpu' && (
+            <motion.div
+              key="phone-ai-cpu"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.2 }}
+            >
+              <RowCard>
+                <div className="px-4 py-3.5">
+                  <Text variant={TextVariants.heading}>{t('settings.processing.ai.cpu.title')}</Text>
+                  <Text variant={TextVariants.small} className="mt-1 block">
+                    {t('settings.processing.ai.cpu.description')}
                   </Text>
+                  <Text as="ul" variant={TextVariants.small} className="mt-3 space-y-1 list-disc list-inside">
+                    <li>{t('settings.processing.ai.cpu.feature1')}</li>
+                    <li>{t('settings.processing.ai.cpu.feature2')}</li>
+                    <li>{t('settings.processing.ai.cpu.feature3')}</li>
+                  </Text>
+                </div>
+                {(osPlatform === 'windows' || osPlatform === 'macos') && (
+                  <ToggleRow
+                    checked={appSettings?.aiGpuAcceleration ?? true}
+                    description={t('settings.processing.ai.cpu.gpuAccelerationDesc')}
+                    id="phone-ai-gpu-acceleration-toggle"
+                    label={t('settings.processing.ai.cpu.gpuAcceleration')}
+                    onChange={(checked) => onSettingsChange({ ...appSettings, aiGpuAcceleration: checked })}
+                  />
                 )}
-              </BlockRow>
-            </RowCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </RowCard>
+            </motion.div>
+          )}
 
-      <RowCard>
-        <NavRow icon={SettingsIcon} label={t('settings.aiModels.title')} onClick={() => setPage('models')} />
-      </RowCard>
-    </>,
-  );
+          {aiProvider === 'ai-free' && (
+            <motion.div
+              key="phone-ai-free"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.2 }}
+            >
+              <RowCard>
+                <div className="px-4 py-3.5">
+                  <Text variant={TextVariants.heading}>{t('settings.processing.ai.aiFree.title')}</Text>
+                  <Text variant={TextVariants.small} className="mt-1 block">
+                    {t('settings.processing.ai.aiFree.description')}
+                  </Text>
+                  <Text as="ul" variant={TextVariants.small} className="mt-3 space-y-1 list-disc list-inside">
+                    <li>{t('settings.processing.ai.aiFree.feature1')}</li>
+                    <li>{t('settings.processing.ai.aiFree.feature2')}</li>
+                    <li>{t('settings.processing.ai.aiFree.feature3')}</li>
+                  </Text>
+                </div>
+              </RowCard>
+            </motion.div>
+          )}
 
-  const defaultsPage = subPage(
-    t('settings.processing.defaultAdjustments.title'),
-    <div className="rounded-2xl bg-surface p-4">
-      <DefaultAdjustmentsSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
-    </div>,
-  );
-
-  const lensesPage = subPage(
-    t('settings.lenses.title'),
-    <>
-      <Text variant={TextVariants.small} className="px-1">
-        {t('settings.lenses.description')}
-      </Text>
-      <RowCard>
-        <div className="px-4 py-3.5 space-y-3">
-          <Text variant={TextVariants.heading}>{t('settings.lenses.addNew')}</Text>
-          <Dropdown
-            options={lensMakers.map((m) => ({ label: m, value: m }))}
-            value={tempLensMaker}
-            onChange={handleTempMakerChange}
-            placeholder={t('settings.lenses.manufacturerPlaceholder')}
-            triggerClassName="bg-bg-primary"
-          />
-          <Dropdown
-            options={lensModels.map((m) => ({ label: m, value: m }))}
-            value={tempLensModel}
-            onChange={setTempLensModel}
-            placeholder={t('settings.lenses.modelPlaceholder')}
-            disabled={!tempLensMaker}
-            triggerClassName="bg-bg-primary"
-          />
-          <button
-            className="w-full h-11 rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity disabled:opacity-50 flex items-center justify-center gap-1"
-            disabled={!tempLensMaker || !tempLensModel}
-            onClick={handleAddLens}
-          >
-            <Plus size={16} />
-            {t('settings.lenses.addButton')}
-          </button>
-        </div>
-      </RowCard>
-
-      <div className="flex flex-col gap-1.5">
-        <SectionLabel>{t('settings.lenses.saved')}</SectionLabel>
-        {(!appSettings?.myLenses || appSettings.myLenses.length === 0) && (
-          <Text variant={TextVariants.small} className="italic px-1">
-            {t('settings.lenses.noLenses')}
-          </Text>
-        )}
-        {(appSettings?.myLenses || []).length > 0 && (
-          <RowCard>
-            {(appSettings?.myLenses || []).map((lens: MyLens, index: number) => (
-              <div key={`${lens.maker}-${lens.model}-${index}`} className="flex min-h-14 items-center gap-3 px-4 py-2">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-                  <Bookmark size={16} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block truncate text-text-primary font-medium">{lens.model}</span>
-                  <span className="block truncate text-text-secondary text-xs">{lens.maker}</span>
-                </span>
-                <button
-                  aria-label={t('settings.lenses.removeTooltip')}
-                  className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full text-text-secondary active:text-red-400 active:bg-card-active transition-colors"
-                  onClick={() => handleRemoveLens(index)}
+          {aiProvider === 'ai-connector' && (
+            <motion.div
+              key="phone-ai-connector"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.2 }}
+            >
+              <RowCard>
+                <div className="px-4 py-3.5">
+                  <Text variant={TextVariants.heading}>{t('settings.processing.ai.connector.title')}</Text>
+                  <Text variant={TextVariants.small} className="mt-1 block">
+                    {t('settings.processing.ai.connector.description')}
+                  </Text>
+                  <Text as="ul" variant={TextVariants.small} className="mt-3 space-y-1 list-disc list-inside">
+                    <li>{t('settings.processing.ai.connector.feature1')}</li>
+                    <li>{t('settings.processing.ai.connector.feature2')}</li>
+                    <li>{t('settings.processing.ai.connector.feature3')}</li>
+                  </Text>
+                </div>
+                <BlockRow
+                  label={t('settings.processing.ai.connector.address')}
+                  description={t('settings.processing.ai.connector.addressDesc')}
                 >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            ))}
-          </RowCard>
-        )}
-      </div>
-    </>,
-  );
+                  <div className="flex items-center gap-2">
+                    <Input
+                      className="grow"
+                      id="phone-ai-connector-address"
+                      onBlur={() => onSettingsChange({ ...appSettings, aiConnectorAddress: aiConnectorAddress })}
+                      onChange={(e: any) => setAiConnectorAddress(e.target.value)}
+                      onKeyDown={(e: any) => e.stopPropagation()}
+                      placeholder="127.0.0.1:8188"
+                      type="text"
+                      value={aiConnectorAddress}
+                      bgClassName="bg-bg-primary"
+                    />
+                    <Button
+                      className="w-28 shrink-0"
+                      disabled={testStatus.testing || !aiConnectorAddress}
+                      onClick={handleTestConnection}
+                    >
+                      {testStatus.testing
+                        ? t('settings.processing.ai.connector.testing')
+                        : t('settings.processing.ai.connector.test')}
+                    </Button>
+                  </div>
+                  {testStatus.message && (
+                    <Text
+                      color={testStatus.success ? TextColors.success : TextColors.error}
+                      className="mt-2 flex items-center gap-2"
+                    >
+                      {testStatus.success === true && <Wifi size={16} />}
+                      {testStatus.success === false && <WifiOff size={16} />}
+                      {testStatus.message}
+                    </Text>
+                  )}
+                </BlockRow>
+              </RowCard>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <RowCard>
+          <NavRow icon={SettingsIcon} label={t('settings.aiModels.title')} onClick={() => setPage('models')} />
+        </RowCard>
+      </>,
+    );
+
+  const defaultsPage = () =>
+    subPage(
+      t('settings.processing.defaultAdjustments.title'),
+      <div className="rounded-2xl bg-surface p-4">
+        <DefaultAdjustmentsSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+      </div>,
+    );
+
+  const lensesPage = () =>
+    subPage(
+      t('settings.lenses.title'),
+      <>
+        <Text variant={TextVariants.small} className="px-1">
+          {t('settings.lenses.description')}
+        </Text>
+        <RowCard>
+          <div className="px-4 py-3.5 space-y-3">
+            <Text variant={TextVariants.heading}>{t('settings.lenses.addNew')}</Text>
+            <Dropdown
+              options={lensMakers.map((m) => ({ label: m, value: m }))}
+              value={tempLensMaker}
+              onChange={handleTempMakerChange}
+              placeholder={t('settings.lenses.manufacturerPlaceholder')}
+              triggerClassName="bg-bg-primary"
+            />
+            <Dropdown
+              options={lensModels.map((m) => ({ label: m, value: m }))}
+              value={tempLensModel}
+              onChange={setTempLensModel}
+              placeholder={t('settings.lenses.modelPlaceholder')}
+              disabled={!tempLensMaker}
+              triggerClassName="bg-bg-primary"
+            />
+            <button
+              className="w-full h-11 rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity disabled:opacity-50 flex items-center justify-center gap-1"
+              disabled={!tempLensMaker || !tempLensModel}
+              onClick={handleAddLens}
+            >
+              <Plus size={16} />
+              {t('settings.lenses.addButton')}
+            </button>
+          </div>
+        </RowCard>
+
+        <div className="flex flex-col gap-1.5">
+          <SectionLabel>{t('settings.lenses.saved')}</SectionLabel>
+          {(!appSettings?.myLenses || appSettings.myLenses.length === 0) && (
+            <Text variant={TextVariants.small} className="italic px-1">
+              {t('settings.lenses.noLenses')}
+            </Text>
+          )}
+          {(appSettings?.myLenses || []).length > 0 && (
+            <RowCard>
+              {(appSettings?.myLenses || []).map((lens: MyLens, index: number) => (
+                <div
+                  key={`${lens.maker}-${lens.model}-${index}`}
+                  className="flex min-h-14 items-center gap-3 px-4 py-2"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                    <Bookmark size={16} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate text-text-primary font-medium">{lens.model}</span>
+                    <span className="block truncate text-text-secondary text-xs">{lens.maker}</span>
+                  </span>
+                  <button
+                    aria-label={t('settings.lenses.removeTooltip')}
+                    className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full text-text-secondary active:text-red-400 active:bg-card-active transition-colors"
+                    onClick={() => handleRemoveLens(index)}
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              ))}
+            </RowCard>
+          )}
+        </div>
+      </>,
+    );
 
   // ImmichSettings renders its own desktop card (p-6 bg-surface rounded-xl) —
   // inside the phone page background that reads as a card already.
-  const immichPage = subPage(t('immich.settings.title'), <ImmichSettings />);
+  const immichPage = () => subPage(t('immich.settings.title'), <ImmichSettings />);
 
-  const taggingPage = subPage(
-    t('settings.tagging.title'),
-    <>
-      <RowCard>
-        <ToggleRow
-          checked={appSettings?.enableAiTagging ?? false}
-          description={t('settings.tagging.aiTaggingDesc')}
-          id="phone-ai-tagging-toggle"
-          label={t('settings.tagging.aiTagging')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, enableAiTagging: checked })}
-        />
-        {(appSettings?.enableAiTagging ?? false) && (
-          <>
-            <BlockRow label={t('settings.tagging.maxAiTags')} description={t('settings.tagging.maxAiTagsDesc')}>
-              <Slider
-                label={t('settings.tagging.amount')}
-                min={1}
-                max={20}
-                step={1}
-                value={appSettings?.aiTagCount ?? 10}
-                defaultValue={10}
-                onChange={(e: any) => onSettingsChange({ ...appSettings, aiTagCount: parseInt(e.target.value) })}
-              />
-            </BlockRow>
-            <BlockRow label={t('settings.tagging.customList')} description={t('settings.tagging.customListDesc')}>
-              <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
-                <AnimatePresence>
-                  {customAiTags.length > 0 ? (
-                    customAiTags.map((tag: string) => (
-                      <motion.div
-                        key={tag}
-                        layout
-                        variants={shortcutTagVariants}
-                        initial={false}
-                        animate="visible"
-                        exit="exit"
-                        onClick={() => handleRemoveAiTag(tag)}
-                        className="flex items-center gap-1 bg-surface px-2 py-1.5 rounded-full active:bg-card-active cursor-pointer"
-                      >
-                        <Text variant={TextVariants.label} color={TextColors.primary}>
-                          {tag}
-                        </Text>
-                        <X size={14} />
-                      </motion.div>
-                    ))
-                  ) : (
-                    <Text variant={TextVariants.small} className="px-1 italic select-none">
-                      {t('settings.tagging.noCustomTags')}
-                    </Text>
-                  )}
-                </AnimatePresence>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Input
-                    type="text"
-                    value={newAiTag}
-                    onChange={(e: any) => setNewAiTag(e.target.value)}
-                    onKeyDown={(e: any) => {
-                      e.stopPropagation();
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddAiTag();
-                      }
-                    }}
-                    placeholder={t('settings.tagging.addCustomPlaceholder')}
-                    className="pr-10"
-                    bgClassName="bg-bg-primary"
-                  />
+  const taggingPage = () =>
+    subPage(
+      t('settings.tagging.title'),
+      <>
+        <RowCard>
+          <ToggleRow
+            checked={appSettings?.enableAiTagging ?? false}
+            description={t('settings.tagging.aiTaggingDesc')}
+            id="phone-ai-tagging-toggle"
+            label={t('settings.tagging.aiTagging')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, enableAiTagging: checked })}
+          />
+          {(appSettings?.enableAiTagging ?? false) && (
+            <>
+              <BlockRow label={t('settings.tagging.maxAiTags')} description={t('settings.tagging.maxAiTagsDesc')}>
+                <Slider
+                  label={t('settings.tagging.amount')}
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={appSettings?.aiTagCount ?? 10}
+                  defaultValue={10}
+                  onChange={(e: any) => onSettingsChange({ ...appSettings, aiTagCount: parseInt(e.target.value) })}
+                />
+              </BlockRow>
+              <BlockRow label={t('settings.tagging.customList')} description={t('settings.tagging.customListDesc')}>
+                <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
+                  <AnimatePresence>
+                    {customAiTags.length > 0 ? (
+                      customAiTags.map((tag: string) => (
+                        <motion.div
+                          key={tag}
+                          layout
+                          variants={shortcutTagVariants}
+                          initial={false}
+                          animate="visible"
+                          exit="exit"
+                          onClick={() => handleRemoveAiTag(tag)}
+                          className="flex items-center gap-1 bg-surface px-2 py-1.5 rounded-full active:bg-card-active cursor-pointer"
+                        >
+                          <Text variant={TextVariants.label} color={TextColors.primary}>
+                            {tag}
+                          </Text>
+                          <X size={14} />
+                        </motion.div>
+                      ))
+                    ) : (
+                      <Text variant={TextVariants.small} className="px-1 italic select-none">
+                        {t('settings.tagging.noCustomTags')}
+                      </Text>
+                    )}
+                  </AnimatePresence>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      type="text"
+                      value={newAiTag}
+                      onChange={(e: any) => setNewAiTag(e.target.value)}
+                      onKeyDown={(e: any) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddAiTag();
+                        }
+                      }}
+                      placeholder={t('settings.tagging.addCustomPlaceholder')}
+                      className="pr-10"
+                      bgClassName="bg-bg-primary"
+                    />
+                    <button
+                      aria-label={t('settings.tagging.addCustomTooltip')}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-full text-text-secondary active:text-text-primary active:bg-surface"
+                      onClick={handleAddAiTag}
+                    >
+                      <Plus size={18} />
+                    </button>
+                  </div>
                   <button
-                    aria-label={t('settings.tagging.addCustomTooltip')}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-full text-text-secondary active:text-text-primary active:bg-surface"
-                    onClick={handleAddAiTag}
+                    aria-label={t('settings.tagging.clearCustomTooltip')}
+                    className="p-3 text-text-secondary active:text-red-400 rounded-full transition-colors disabled:opacity-50"
+                    disabled={customAiTags.length === 0}
+                    onClick={() => onSettingsChange({ ...appSettings, customAiTags: [] })}
                   >
-                    <Plus size={18} />
+                    <Trash2 size={18} />
                   </button>
                 </div>
+              </BlockRow>
+            </>
+          )}
+        </RowCard>
+
+        <RowCard>
+          <BlockRow label={t('settings.tagging.shortcuts')} description={t('settings.tagging.shortcutsDesc')}>
+            <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
+              <AnimatePresence>
+                {taggingShortcuts.length > 0 ? (
+                  taggingShortcuts.map((shortcut: string) => (
+                    <motion.div
+                      key={shortcut}
+                      layout
+                      variants={shortcutTagVariants}
+                      initial={false}
+                      animate="visible"
+                      exit="exit"
+                      onClick={() => handleRemoveShortcut(shortcut)}
+                      className="flex items-center gap-1 bg-surface px-2 py-1.5 rounded-full active:bg-card-active cursor-pointer"
+                    >
+                      <Text variant={TextVariants.label} color={TextColors.primary}>
+                        {shortcut}
+                      </Text>
+                      <X size={14} />
+                    </motion.div>
+                  ))
+                ) : (
+                  <Text variant={TextVariants.small} className="px-1 italic select-none">
+                    {t('settings.tagging.noShortcuts')}
+                  </Text>
+                )}
+              </AnimatePresence>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Input
+                  type="text"
+                  value={newShortcut}
+                  onChange={(e: any) => setNewShortcut(e.target.value)}
+                  onKeyDown={(e: any) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddShortcut();
+                    }
+                  }}
+                  placeholder={t('settings.tagging.addShortcutsPlaceholder')}
+                  className="pr-10"
+                  bgClassName="bg-bg-primary"
+                />
                 <button
-                  aria-label={t('settings.tagging.clearCustomTooltip')}
-                  className="p-3 text-text-secondary active:text-red-400 rounded-full transition-colors disabled:opacity-50"
-                  disabled={customAiTags.length === 0}
-                  onClick={() => onSettingsChange({ ...appSettings, customAiTags: [] })}
+                  aria-label={t('settings.tagging.addShortcutTooltip')}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-full text-text-secondary active:text-text-primary active:bg-surface"
+                  onClick={handleAddShortcut}
                 >
-                  <Trash2 size={18} />
+                  <Plus size={18} />
                 </button>
               </div>
-            </BlockRow>
-          </>
-        )}
-      </RowCard>
-
-      <RowCard>
-        <BlockRow label={t('settings.tagging.shortcuts')} description={t('settings.tagging.shortcutsDesc')}>
-          <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
-            <AnimatePresence>
-              {taggingShortcuts.length > 0 ? (
-                taggingShortcuts.map((shortcut: string) => (
-                  <motion.div
-                    key={shortcut}
-                    layout
-                    variants={shortcutTagVariants}
-                    initial={false}
-                    animate="visible"
-                    exit="exit"
-                    onClick={() => handleRemoveShortcut(shortcut)}
-                    className="flex items-center gap-1 bg-surface px-2 py-1.5 rounded-full active:bg-card-active cursor-pointer"
-                  >
-                    <Text variant={TextVariants.label} color={TextColors.primary}>
-                      {shortcut}
-                    </Text>
-                    <X size={14} />
-                  </motion.div>
-                ))
-              ) : (
-                <Text variant={TextVariants.small} className="px-1 italic select-none">
-                  {t('settings.tagging.noShortcuts')}
-                </Text>
-              )}
-            </AnimatePresence>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Input
-                type="text"
-                value={newShortcut}
-                onChange={(e: any) => setNewShortcut(e.target.value)}
-                onKeyDown={(e: any) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddShortcut();
-                  }
-                }}
-                placeholder={t('settings.tagging.addShortcutsPlaceholder')}
-                className="pr-10"
-                bgClassName="bg-bg-primary"
-              />
               <button
-                aria-label={t('settings.tagging.addShortcutTooltip')}
-                className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-full text-text-secondary active:text-text-primary active:bg-surface"
-                onClick={handleAddShortcut}
+                aria-label={t('settings.tagging.clearShortcutsTooltip')}
+                className="p-3 text-text-secondary active:text-red-400 rounded-full transition-colors disabled:opacity-50"
+                disabled={taggingShortcuts.length === 0}
+                onClick={() => onSettingsChange({ ...appSettings, taggingShortcuts: [] })}
               >
-                <Plus size={18} />
+                <Trash2 size={18} />
               </button>
             </div>
-            <button
-              aria-label={t('settings.tagging.clearShortcutsTooltip')}
-              className="p-3 text-text-secondary active:text-red-400 rounded-full transition-colors disabled:opacity-50"
-              disabled={taggingShortcuts.length === 0}
-              onClick={() => onSettingsChange({ ...appSettings, taggingShortcuts: [] })}
-            >
-              <Trash2 size={18} />
-            </button>
-          </div>
-        </BlockRow>
-      </RowCard>
-    </>,
-  );
+          </BlockRow>
+        </RowCard>
+      </>,
+    );
 
-  const enginePage = subPage(
-    t('settings.processing.title'),
-    <>
-      <RowCard>
-        <BlockRow label={t('settings.processing.previewStrategy')}>
-          <Segmented
-            layoutId="phone-preview-mode-switch-bubble"
-            onChange={handlePreviewModeChange}
-            options={[
-              { id: 'static', label: t('settings.processing.modes.static'), icon: ImageIcon },
-              { id: 'dynamic', label: t('settings.processing.modes.dynamic'), icon: Scaling },
-            ]}
-            value={appSettings?.enableZoomHifi ? 'dynamic' : 'static'}
-          />
-          {/* The mode description lives INSIDE this row: as a separate RowCard
+  const enginePage = () =>
+    subPage(
+      t('settings.processing.title'),
+      <>
+        <RowCard>
+          <BlockRow label={t('settings.processing.previewStrategy')}>
+            <Segmented
+              layoutId="phone-preview-mode-switch-bubble"
+              onChange={handlePreviewModeChange}
+              options={[
+                { id: 'static', label: t('settings.processing.modes.static'), icon: ImageIcon },
+                { id: 'dynamic', label: t('settings.processing.modes.dynamic'), icon: Scaling },
+              ]}
+              value={appSettings?.enableZoomHifi ? 'dynamic' : 'static'}
+            />
+            {/* The mode description lives INSIDE this row: as a separate RowCard
               child it would pick up the card's sibling divider and read as an
               unrelated section. */}
-          <Text variant={TextVariants.small} className="mt-3 block">
-            {(appSettings?.enableZoomHifi ?? true)
-              ? t('settings.processing.dynamicDesc')
-              : t('settings.processing.staticDesc')}
-          </Text>
-        </BlockRow>
-        {!(appSettings?.enableZoomHifi ?? true) ? (
-          <BlockRow label={t('settings.processing.previewRes')} description={t('settings.processing.previewResDesc')}>
-            <Dropdown
-              onChange={(value: any) => handleProcessingSettingChange('editorPreviewResolution', value)}
-              options={resolutions}
-              value={processingSettings.editorPreviewResolution}
-              triggerClassName="bg-bg-primary"
-            />
+            <Text variant={TextVariants.small} className="mt-3 block">
+              {(appSettings?.enableZoomHifi ?? true)
+                ? t('settings.processing.dynamicDesc')
+                : t('settings.processing.staticDesc')}
+            </Text>
           </BlockRow>
-        ) : (
-          <>
-            <BlockRow
-              label={t('settings.processing.renderScale')}
-              description={t('settings.processing.renderScaleDesc')}
-            >
+          {!(appSettings?.enableZoomHifi ?? true) ? (
+            <BlockRow label={t('settings.processing.previewRes')} description={t('settings.processing.previewResDesc')}>
               <Dropdown
-                onChange={(value: any) => handleProcessingSettingChange('highResZoomMultiplier', value)}
-                options={zoomMultiplierOptions}
-                value={processingSettings.highResZoomMultiplier}
+                onChange={(value: any) => handleProcessingSettingChange('editorPreviewResolution', value)}
+                options={resolutions}
+                value={processingSettings.editorPreviewResolution}
                 triggerClassName="bg-bg-primary"
               />
             </BlockRow>
-            <ToggleRow
-              checked={processingSettings.useFullDpiRendering}
-              description={
-                dpr > 1
-                  ? t('settings.processing.highDpiDesc', { dpr: dpr.toFixed(1) })
-                  : t('settings.processing.highDpiDescStandard')
-              }
-              disabled={dpr <= 1}
-              id="phone-full-dpi-rendering-toggle"
-              label={t('settings.processing.highDpi')}
-              onChange={(checked) => handleProcessingSettingChange('useFullDpiRendering', checked)}
-            />
-          </>
-        )}
-        <ToggleRow
-          checked={appSettings?.enableLivePreviews ?? true}
-          description={t('settings.processing.livePreviewsDesc')}
-          id="phone-live-previews-toggle"
-          label={t('settings.processing.livePreviews')}
-          onChange={(checked) => {
-            onSettingsChange({ ...appSettings, enableLivePreviews: checked });
-          }}
-        />
-        {(appSettings?.enableLivePreviews ?? true) && (
+          ) : (
+            <>
+              <BlockRow
+                label={t('settings.processing.renderScale')}
+                description={t('settings.processing.renderScaleDesc')}
+              >
+                <Dropdown
+                  onChange={(value: any) => handleProcessingSettingChange('highResZoomMultiplier', value)}
+                  options={zoomMultiplierOptions}
+                  value={processingSettings.highResZoomMultiplier}
+                  triggerClassName="bg-bg-primary"
+                />
+              </BlockRow>
+              <ToggleRow
+                checked={processingSettings.useFullDpiRendering}
+                description={
+                  dpr > 1
+                    ? t('settings.processing.highDpiDesc', { dpr: dpr.toFixed(1) })
+                    : t('settings.processing.highDpiDescStandard')
+                }
+                disabled={dpr <= 1}
+                id="phone-full-dpi-rendering-toggle"
+                label={t('settings.processing.highDpi')}
+                onChange={(checked) => handleProcessingSettingChange('useFullDpiRendering', checked)}
+              />
+            </>
+          )}
+          <ToggleRow
+            checked={appSettings?.enableLivePreviews ?? true}
+            description={t('settings.processing.livePreviewsDesc')}
+            id="phone-live-previews-toggle"
+            label={t('settings.processing.livePreviews')}
+            onChange={(checked) => {
+              onSettingsChange({ ...appSettings, enableLivePreviews: checked });
+            }}
+          />
+          {(appSettings?.enableLivePreviews ?? true) && (
+            <BlockRow
+              label={t('settings.processing.livePreviewQuality')}
+              description={t('settings.processing.livePreviewQualityDesc')}
+            >
+              <Dropdown
+                onChange={(value: any) => onSettingsChange({ ...appSettings, livePreviewQuality: value })}
+                options={livePreviewQualityOptions}
+                value={appSettings?.livePreviewQuality === 'performance' ? 'performance' : 'high'}
+                triggerClassName="bg-bg-primary"
+              />
+            </BlockRow>
+          )}
+        </RowCard>
+
+        <RowCard>
           <BlockRow
-            label={t('settings.processing.livePreviewQuality')}
-            description={t('settings.processing.livePreviewQualityDesc')}
+            label={t('settings.processing.smallThumbnailRes')}
+            description={t('settings.processing.smallThumbnailResDesc')}
           >
             <Dropdown
-              onChange={(value: any) => onSettingsChange({ ...appSettings, livePreviewQuality: value })}
-              options={livePreviewQualityOptions}
-              value={appSettings?.livePreviewQuality === 'performance' ? 'performance' : 'high'}
+              onChange={(value: any) => handleProcessingSettingChange('smallThumbnailResolution', value)}
+              options={smallThumbnailResolutions}
+              value={processingSettings.smallThumbnailResolution}
               triggerClassName="bg-bg-primary"
             />
           </BlockRow>
-        )}
-      </RowCard>
-
-      <RowCard>
-        <BlockRow
-          label={t('settings.processing.smallThumbnailRes')}
-          description={t('settings.processing.smallThumbnailResDesc')}
-        >
-          <Dropdown
-            onChange={(value: any) => handleProcessingSettingChange('smallThumbnailResolution', value)}
-            options={smallThumbnailResolutions}
-            value={processingSettings.smallThumbnailResolution}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-        <BlockRow
-          label={t('settings.processing.mediumThumbnailRes')}
-          description={t('settings.processing.mediumThumbnailResDesc')}
-        >
-          <Dropdown
-            onChange={(value: any) => handleProcessingSettingChange('mediumThumbnailResolution', value)}
-            value={processingSettings.mediumThumbnailResolution}
-            options={mediumThumbnailResolutions}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-        <ToggleRow
-          checked={appSettings?.alwaysDecodeRawThumbnails ?? false}
-          description={t('settings.processing.alwaysDecodeRawDesc')}
-          id="phone-always-decode-raw-thumbnails-toggle"
-          label={t('settings.processing.alwaysDecodeRaw')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, alwaysDecodeRawThumbnails: checked })}
-        />
-      </RowCard>
-
-      <RowCard>
-        <ToggleRow
-          checked={processingSettings.useWgpuRenderer}
-          description={
-            osPlatform === 'android'
-              ? t('settings.processing.wgpuDescAndroid')
-              : osPlatform === 'linux'
-                ? isWgpuSupported
-                  ? t('settings.processing.wgpuDescLinuxExperimental')
-                  : t('settings.processing.wgpuDescLinuxX11')
-                : t('settings.processing.wgpuDescRecommended')
-          }
-          disabled={osPlatform === 'android' || !isWgpuSupported}
-          id="phone-wgpu-renderer-toggle"
-          label={t('settings.processing.wgpu')}
-          onChange={(checked) => handleProcessingSettingChange('useWgpuRenderer', checked)}
-        />
-        {/* OpenHarmony renders through Vulkan only — no backend choice there. */}
-        {!isOhos && (
           <BlockRow
-            label={t('settings.processing.backend')}
-            description={t('settings.processing.backendDesc')}
+            label={t('settings.processing.mediumThumbnailRes')}
+            description={t('settings.processing.mediumThumbnailResDesc')}
+          >
+            <Dropdown
+              onChange={(value: any) => handleProcessingSettingChange('mediumThumbnailResolution', value)}
+              value={processingSettings.mediumThumbnailResolution}
+              options={mediumThumbnailResolutions}
+              triggerClassName="bg-bg-primary"
+            />
+          </BlockRow>
+          <ToggleRow
+            checked={appSettings?.alwaysDecodeRawThumbnails ?? false}
+            description={t('settings.processing.alwaysDecodeRawDesc')}
+            id="phone-always-decode-raw-thumbnails-toggle"
+            label={t('settings.processing.alwaysDecodeRaw')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, alwaysDecodeRawThumbnails: checked })}
+          />
+        </RowCard>
+
+        <RowCard>
+          <ToggleRow
+            checked={processingSettings.useWgpuRenderer}
+            description={
+              osPlatform === 'android'
+                ? t('settings.processing.wgpuDescAndroid')
+                : osPlatform === 'linux'
+                  ? isWgpuSupported
+                    ? t('settings.processing.wgpuDescLinuxExperimental')
+                    : t('settings.processing.wgpuDescLinuxX11')
+                  : t('settings.processing.wgpuDescRecommended')
+            }
+            disabled={osPlatform === 'android' || !isWgpuSupported}
+            id="phone-wgpu-renderer-toggle"
+            label={t('settings.processing.wgpu')}
+            onChange={(checked) => handleProcessingSettingChange('useWgpuRenderer', checked)}
+          />
+          {/* OpenHarmony renders through Vulkan only — no backend choice there. */}
+          {!isOhos && (
+            <BlockRow
+              label={t('settings.processing.backend')}
+              description={t('settings.processing.backendDesc')}
+              status={
+                backendFallback
+                  ? backendFallback.retryPending
+                    ? t('settings.processing.backendFallbackRetryPending', {
+                        failed: backendName(backendFallback.failed),
+                      })
+                    : t('settings.processing.backendFallback', {
+                        failed: backendName(backendFallback.failed),
+                        using: backendName(backendFallback.using),
+                      })
+                  : null
+              }
+              statusAction={
+                backendFallback && !backendFallback.retryPending
+                  ? {
+                      label: t('settings.processing.backendFallbackRetry', {
+                        failed: backendName(backendFallback.failed),
+                      }),
+                      onClick: () => resetGpuFallback('backend'),
+                    }
+                  : null
+              }
+            >
+              <Dropdown
+                onChange={(value: any) => handleProcessingSettingChange('processingBackend', value)}
+                options={filteredBackendOptions}
+                value={
+                  filteredBackendOptions.some((option) => option.value === processingSettings.processingBackend)
+                    ? processingSettings.processingBackend
+                    : 'auto'
+                }
+                triggerClassName="bg-bg-primary"
+              />
+            </BlockRow>
+          )}
+          {isOhos && (
+            <BlockRow
+              label={t('settings.processing.aiDenoiseBackend')}
+              description={t('settings.processing.aiDenoiseBackendDesc')}
+            >
+              <Dropdown
+                onChange={(value: string) => handleProcessingSettingChange('aiDenoiseBackend', value)}
+                options={denoiseBackendOptions}
+                value={
+                  denoiseBackendOptions.some((option) => option.value === processingSettings.aiDenoiseBackend)
+                    ? processingSettings.aiDenoiseBackend
+                    : 'cpu'
+                }
+                triggerClassName="bg-bg-primary"
+              />
+            </BlockRow>
+          )}
+          {isOhos && (
+            <BlockRow
+              label={t('settings.processing.aiDenoiseNpuModel')}
+              description={t('settings.processing.aiDenoiseNpuModelDesc')}
+            >
+              <OhosNpuModelStatus backend={processingSettings.aiDenoiseBackend} />
+            </BlockRow>
+          )}
+          <BlockRow
+            label={t('settings.processing.rawDecoding')}
+            description={t('settings.processing.rawDecodingDesc')}
             status={
-              backendFallback
-                ? backendFallback.retryPending
-                  ? t('settings.processing.backendFallbackRetryPending', {
-                      failed: backendName(backendFallback.failed),
+              rawDecodingUnavailable
+                ? t('settings.processing.rawDecodingUnavailable')
+                : rawDecodingMegapixels
+                  ? t('settings.processing.rawDecodingFallback', {
+                      megapixels: Math.round(rawDecodingMegapixels),
                     })
-                  : t('settings.processing.backendFallback', {
-                      failed: backendName(backendFallback.failed),
-                      using: backendName(backendFallback.using),
-                    })
-                : null
+                  : null
             }
             statusAction={
-              backendFallback && !backendFallback.retryPending
+              rawDecodingMegapixels
                 ? {
-                    label: t('settings.processing.backendFallbackRetry', {
-                      failed: backendName(backendFallback.failed),
-                    }),
-                    onClick: () => resetGpuFallback('backend'),
+                    label: t('settings.processing.rawDecodingFallbackRetry'),
+                    onClick: () => resetGpuFallback('rawDecoding'),
                   }
                 : null
             }
           >
             <Dropdown
-              onChange={(value: any) => handleProcessingSettingChange('processingBackend', value)}
-              options={filteredBackendOptions}
-              value={
-                filteredBackendOptions.some((option) => option.value === processingSettings.processingBackend)
-                  ? processingSettings.processingBackend
-                  : 'auto'
-              }
+              onChange={(value: string) => onSettingsChange({ ...appSettings, rawDecoding: value })}
+              options={rawDecodingOptions}
+              value={appSettings?.rawDecoding ?? 'auto'}
               triggerClassName="bg-bg-primary"
             />
           </BlockRow>
+          {osPlatform !== 'macos' && osPlatform !== 'windows' && (
+            <ToggleRow
+              checked={processingSettings.linuxGpuOptimization}
+              description={t('settings.processing.linuxCompatDesc')}
+              id="phone-gpu-compat-toggle"
+              label={t('settings.processing.linuxCompat')}
+              onChange={(checked) => handleProcessingSettingChange('linuxGpuOptimization', checked)}
+            />
+          )}
+        </RowCard>
+
+        <RowCard>
+          <button
+            className="w-full min-h-14 flex items-center justify-between gap-3 px-4 active:bg-card-active transition-colors select-none"
+            onClick={() => setIsAdvancedProcessingExpanded((expanded) => !expanded)}
+          >
+            <span className="flex min-w-0 items-center gap-2 text-text-primary font-medium">
+              <SettingsIcon size={16} className="shrink-0 text-accent" />
+              <span className="truncate">{t('settings.processing.advanced.title')}</span>
+            </span>
+            <span className="shrink-0 text-text-secondary">
+              {isAdvancedProcessingExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            </span>
+          </button>
+          <AnimatePresence initial={false}>
+            {isAdvancedProcessingExpanded && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="border-t border-border-color/50">
+                  <BlockRow
+                    label={t('settings.processing.workerThreads')}
+                    description={t('settings.processing.workerThreadsDesc')}
+                  >
+                    <Slider
+                      label={t('settings.processing.threads')}
+                      min={2}
+                      max={10}
+                      step={1}
+                      value={processingSettings.thumbnailWorkerThreads}
+                      defaultValue={4}
+                      onChange={(e: any) =>
+                        handleProcessingSettingChange('thumbnailWorkerThreads', parseInt(e.target.value))
+                      }
+                      fillOrigin="min"
+                    />
+                  </BlockRow>
+                  <BlockRow
+                    label={t('settings.processing.imageCache')}
+                    description={t('settings.processing.imageCacheDesc')}
+                  >
+                    <Slider
+                      label={t('settings.processing.images')}
+                      min={2}
+                      max={10}
+                      step={1}
+                      value={processingSettings.imageCacheSize}
+                      defaultValue={5}
+                      onChange={(e: any) => handleProcessingSettingChange('imageCacheSize', parseInt(e.target.value))}
+                      fillOrigin="min"
+                    />
+                  </BlockRow>
+                  <BlockRow
+                    label={t('settings.processing.advanced.exportThreads')}
+                    description={t('settings.processing.advanced.exportThreadsDesc')}
+                  >
+                    <Dropdown
+                      onChange={(value: any) => onSettingsChange({ ...appSettings, exportWorkerThreads: value })}
+                      options={exportWorkerThreadOptions}
+                      value={appSettings?.exportWorkerThreads ?? 0}
+                      triggerClassName="bg-bg-primary"
+                    />
+                  </BlockRow>
+                  <BlockRow
+                    label={t('settings.processing.advanced.exportMemoryLimit')}
+                    description={t('settings.processing.advanced.exportMemoryLimitDesc')}
+                  >
+                    <Dropdown
+                      onChange={(value: any) => onSettingsChange({ ...appSettings, exportMemoryLimit: value })}
+                      options={exportMemoryLimits}
+                      value={appSettings?.exportMemoryLimit ?? 80}
+                      triggerClassName="bg-bg-primary"
+                    />
+                  </BlockRow>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </RowCard>
+
+        {restartRequired && (
+          <div className="rounded-2xl bg-blue-900/10 border border-blue-500/50 p-4 flex flex-col gap-3">
+            <div className="flex items-center gap-3 text-text-primary">
+              <Info size={18} className="shrink-0 text-blue-400" />
+              <Text variant={TextVariants.small}>{t('settings.processing.restartRequired')}</Text>
+            </div>
+            <button
+              className="h-11 w-full rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity"
+              onClick={handleSaveAndRelaunch}
+            >
+              {t('settings.processing.saveRelaunch')}
+            </button>
+          </div>
         )}
-        {isOhos && (
+      </>,
+    );
+
+  const displayPage = () =>
+    subPage(
+      t('settings.processing.display.title'),
+      <RowCard>
+        <BlockRow
+          label={t('settings.processing.colorManagement.profile')}
+          description={t('settings.processing.colorManagement.profileDesc')}
+          status={displayColorStatus}
+        >
+          <Dropdown
+            onChange={(value: any) => onSettingsChange({ ...appSettings, displayColorMode: value })}
+            options={displayColorOptions}
+            value={displayColorMode}
+            triggerClassName="bg-bg-primary"
+          />
+          {/* The ICC file picker rides tauri-plugin-dialog, which is OHOS-excluded
+            (rfd has no OpenHarmony backend) — hide the dead button there. */}
+          {displayColorMode === 'custom' && !isOhos && (
+            <div className="mt-3 flex items-center gap-3">
+              <Button className="bg-surface" onClick={pickDisplayProfile}>
+                {t('settings.processing.colorManagement.chooseProfile')}
+              </Button>
+              {appSettings?.displayIccProfile && (
+                <Text variant={TextVariants.small} className="truncate">
+                  {appSettings.displayIccProfile.split(/[\\/]/).pop()}
+                </Text>
+              )}
+            </div>
+          )}
+        </BlockRow>
+        {displayColorMode !== 'off' && (
           <BlockRow
-            label={t('settings.processing.aiDenoiseBackend')}
-            description={t('settings.processing.aiDenoiseBackendDesc')}
+            label={t('settings.processing.colorManagement.previewGamut')}
+            description={t('settings.processing.colorManagement.previewGamutDesc')}
           >
             <Dropdown
-              onChange={(value: string) => handleProcessingSettingChange('aiDenoiseBackend', value)}
-              options={denoiseBackendOptions}
-              value={
-                denoiseBackendOptions.some((option) => option.value === processingSettings.aiDenoiseBackend)
-                  ? processingSettings.aiDenoiseBackend
-                  : 'cpu'
-              }
+              onChange={(value: string) => onSettingsChange({ ...appSettings, wideGamutPreview: value === 'wide' })}
+              options={previewGamutOptions}
+              value={appSettings?.wideGamutPreview ? 'wide' : 'srgb'}
               triggerClassName="bg-bg-primary"
             />
-          </BlockRow>
-        )}
-        {isOhos && (
-          <BlockRow
-            label={t('settings.processing.aiDenoiseNpuModel')}
-            description={t('settings.processing.aiDenoiseNpuModelDesc')}
-          >
-            <OhosNpuModelStatus backend={processingSettings.aiDenoiseBackend} />
           </BlockRow>
         )}
         <BlockRow
-          label={t('settings.processing.rawDecoding')}
-          description={t('settings.processing.rawDecodingDesc')}
+          label={t('settings.processing.hdr.gainMaps')}
+          description={t('settings.processing.hdr.gainMapsDesc')}
           status={
-            rawDecodingUnavailable
-              ? t('settings.processing.rawDecodingUnavailable')
-              : rawDecodingMegapixels
-                ? t('settings.processing.rawDecodingFallback', {
-                    megapixels: Math.round(rawDecodingMegapixels),
-                  })
-                : null
-          }
-          statusAction={
-            rawDecodingMegapixels
-              ? {
-                  label: t('settings.processing.rawDecodingFallbackRetry'),
-                  onClick: () => resetGpuFallback('rawDecoding'),
-                }
+            displayStatus
+              ? !displayStatus.hdrSupported
+                ? t('settings.processing.hdr.statusUnsupported')
+                : displayStatus.hdrActive
+                  ? t('settings.processing.hdr.statusActive')
+                  : t('settings.processing.hdr.statusInactive')
               : null
           }
         >
           <Dropdown
-            onChange={(value: string) => onSettingsChange({ ...appSettings, rawDecoding: value })}
-            options={rawDecodingOptions}
-            value={appSettings?.rawDecoding ?? 'auto'}
+            onChange={(value: string) => onSettingsChange({ ...appSettings, gainMapMode: value as 'auto' | 'never' })}
+            options={gainMapOptions}
+            value={appSettings?.gainMapMode ?? 'auto'}
             triggerClassName="bg-bg-primary"
           />
         </BlockRow>
-        {osPlatform !== 'macos' && osPlatform !== 'windows' && (
+      </RowCard>,
+    );
+
+  const preprocessPage = () =>
+    subPage(
+      t('settings.processing.preprocessing.title'),
+      <>
+        <RowCard>
           <ToggleRow
-            checked={processingSettings.linuxGpuOptimization}
-            description={t('settings.processing.linuxCompatDesc')}
-            id="phone-gpu-compat-toggle"
-            label={t('settings.processing.linuxCompat')}
-            onChange={(checked) => handleProcessingSettingChange('linuxGpuOptimization', checked)}
+            checked={processingSettings.removeHotPixels}
+            description={t('settings.processing.preprocessing.hotPixelsDesc')}
+            id="phone-hot-pixels-toggle"
+            label={t('settings.processing.preprocessing.hotPixels')}
+            onChange={(checked) => handleProcessingSettingChange('removeHotPixels', checked)}
           />
-        )}
-      </RowCard>
-
-      <RowCard>
-        <button
-          className="w-full min-h-14 flex items-center justify-between gap-3 px-4 active:bg-card-active transition-colors select-none"
-          onClick={() => setIsAdvancedProcessingExpanded((expanded) => !expanded)}
-        >
-          <span className="flex min-w-0 items-center gap-2 text-text-primary font-medium">
-            <SettingsIcon size={16} className="shrink-0 text-accent" />
-            <span className="truncate">{t('settings.processing.advanced.title')}</span>
-          </span>
-          <span className="shrink-0 text-text-secondary">
-            {isAdvancedProcessingExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-          </span>
-        </button>
-        <AnimatePresence initial={false}>
-          {isAdvancedProcessingExpanded && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-              className="overflow-hidden"
-            >
-              <div className="border-t border-border-color/50">
-                <BlockRow
-                  label={t('settings.processing.workerThreads')}
-                  description={t('settings.processing.workerThreadsDesc')}
-                >
-                  <Slider
-                    label={t('settings.processing.threads')}
-                    min={2}
-                    max={10}
-                    step={1}
-                    value={processingSettings.thumbnailWorkerThreads}
-                    defaultValue={4}
-                    onChange={(e: any) =>
-                      handleProcessingSettingChange('thumbnailWorkerThreads', parseInt(e.target.value))
-                    }
-                    fillOrigin="min"
-                  />
-                </BlockRow>
-                <BlockRow
-                  label={t('settings.processing.imageCache')}
-                  description={t('settings.processing.imageCacheDesc')}
-                >
-                  <Slider
-                    label={t('settings.processing.images')}
-                    min={2}
-                    max={10}
-                    step={1}
-                    value={processingSettings.imageCacheSize}
-                    defaultValue={5}
-                    onChange={(e: any) => handleProcessingSettingChange('imageCacheSize', parseInt(e.target.value))}
-                    fillOrigin="min"
-                  />
-                </BlockRow>
-                <BlockRow
-                  label={t('settings.processing.advanced.exportThreads')}
-                  description={t('settings.processing.advanced.exportThreadsDesc')}
-                >
-                  <Dropdown
-                    onChange={(value: any) => onSettingsChange({ ...appSettings, exportWorkerThreads: value })}
-                    options={exportWorkerThreadOptions}
-                    value={appSettings?.exportWorkerThreads ?? 0}
-                    triggerClassName="bg-bg-primary"
-                  />
-                </BlockRow>
-                <BlockRow
-                  label={t('settings.processing.advanced.exportMemoryLimit')}
-                  description={t('settings.processing.advanced.exportMemoryLimitDesc')}
-                >
-                  <Dropdown
-                    onChange={(value: any) => onSettingsChange({ ...appSettings, exportMemoryLimit: value })}
-                    options={exportMemoryLimits}
-                    value={appSettings?.exportMemoryLimit ?? 80}
-                    triggerClassName="bg-bg-primary"
-                  />
-                </BlockRow>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </RowCard>
-
-      {restartRequired && (
-        <div className="rounded-2xl bg-blue-900/10 border border-blue-500/50 p-4 flex flex-col gap-3">
-          <div className="flex items-center gap-3 text-text-primary">
-            <Info size={18} className="shrink-0 text-blue-400" />
-            <Text variant={TextVariants.small}>{t('settings.processing.restartRequired')}</Text>
-          </div>
-          <button
-            className="h-11 w-full rounded-full bg-accent text-button-text font-medium active:opacity-80 transition-opacity"
-            onClick={handleSaveAndRelaunch}
-          >
-            {t('settings.processing.saveRelaunch')}
-          </button>
-        </div>
-      )}
-    </>,
-  );
-
-  const displayPage = subPage(
-    t('settings.processing.display.title'),
-    <RowCard>
-      <BlockRow
-        label={t('settings.processing.colorManagement.profile')}
-        description={t('settings.processing.colorManagement.profileDesc')}
-        status={displayColorStatus}
-      >
-        <Dropdown
-          onChange={(value: any) => onSettingsChange({ ...appSettings, displayColorMode: value })}
-          options={displayColorOptions}
-          value={displayColorMode}
-          triggerClassName="bg-bg-primary"
-        />
-        {/* The ICC file picker rides tauri-plugin-dialog, which is OHOS-excluded
-            (rfd has no OpenHarmony backend) — hide the dead button there. */}
-        {displayColorMode === 'custom' && !isOhos && (
-          <div className="mt-3 flex items-center gap-3">
-            <Button className="bg-surface" onClick={pickDisplayProfile}>
-              {t('settings.processing.colorManagement.chooseProfile')}
-            </Button>
-            {appSettings?.displayIccProfile && (
-              <Text variant={TextVariants.small} className="truncate">
-                {appSettings.displayIccProfile.split(/[\\/]/).pop()}
-              </Text>
-            )}
-          </div>
-        )}
-      </BlockRow>
-      {displayColorMode !== 'off' && (
-        <BlockRow
-          label={t('settings.processing.colorManagement.previewGamut')}
-          description={t('settings.processing.colorManagement.previewGamutDesc')}
-        >
-          <Dropdown
-            onChange={(value: string) => onSettingsChange({ ...appSettings, wideGamutPreview: value === 'wide' })}
-            options={previewGamutOptions}
-            value={appSettings?.wideGamutPreview ? 'wide' : 'srgb'}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-      )}
-      <BlockRow
-        label={t('settings.processing.hdr.gainMaps')}
-        description={t('settings.processing.hdr.gainMapsDesc')}
-        status={
-          displayStatus
-            ? !displayStatus.hdrSupported
-              ? t('settings.processing.hdr.statusUnsupported')
-              : displayStatus.hdrActive
-                ? t('settings.processing.hdr.statusActive')
-                : t('settings.processing.hdr.statusInactive')
-            : null
-        }
-      >
-        <Dropdown
-          onChange={(value: string) => onSettingsChange({ ...appSettings, gainMapMode: value as 'auto' | 'never' })}
-          options={gainMapOptions}
-          value={appSettings?.gainMapMode ?? 'auto'}
-          triggerClassName="bg-bg-primary"
-        />
-      </BlockRow>
-    </RowCard>,
-  );
-
-  const preprocessPage = subPage(
-    t('settings.processing.preprocessing.title'),
-    <>
-      <RowCard>
-        <ToggleRow
-          checked={processingSettings.removeHotPixels}
-          description={t('settings.processing.preprocessing.hotPixelsDesc')}
-          id="phone-hot-pixels-toggle"
-          label={t('settings.processing.preprocessing.hotPixels')}
-          onChange={(checked) => handleProcessingSettingChange('removeHotPixels', checked)}
-        />
-        <BlockRow
-          label={t('settings.processing.preprocessing.colorNr')}
-          description={t('settings.processing.preprocessing.colorNrDesc')}
-        >
-          <Slider
-            label={t('settings.tagging.amount')}
-            min={0}
-            max={1.0}
-            step={0.05}
-            value={processingSettings.rawPreprocessingColorNr}
-            defaultValue={0.5}
-            onChange={(e: any) => handleProcessingSettingChange('rawPreprocessingColorNr', parseFloat(e.target.value))}
-            fillOrigin="min"
-          />
-        </BlockRow>
-        <BlockRow
-          label={t('settings.processing.preprocessing.sharpening')}
-          description={t('settings.processing.preprocessing.sharpeningDesc')}
-        >
-          <Slider
-            label={t('settings.tagging.amount')}
-            min={0}
-            max={1.0}
-            step={0.05}
-            value={processingSettings.rawPreprocessingSharpening}
-            defaultValue={0.35}
-            onChange={(e: any) =>
-              handleProcessingSettingChange('rawPreprocessingSharpening', parseFloat(e.target.value))
-            }
-            fillOrigin="min"
-          />
-        </BlockRow>
-        <ToggleRow
-          checked={processingSettings.applyPreprocessingToNonRaws}
-          description={t('settings.processing.preprocessing.applyPreprocessingDesc')}
-          id="phone-preprocessing-non-raws-toggle"
-          label={t('settings.processing.preprocessing.applyPreprocessing')}
-          onChange={(checked) => handleProcessingSettingChange('applyPreprocessingToNonRaws', checked)}
-        />
-      </RowCard>
-
-      <RowCard>
-        <BlockRow
-          label={t('settings.processing.preprocessing.linearRaw')}
-          description={t('settings.processing.preprocessing.linearRawDesc')}
-        >
-          <Dropdown
-            onChange={(value: any) => onSettingsChange({ ...appSettings, linearRawMode: value })}
-            options={linearRawOptions}
-            value={appSettings?.linearRawMode || 'auto'}
-            triggerClassName="bg-bg-primary"
-          />
-        </BlockRow>
-        <ToggleRow
-          checked={appSettings?.enableBaselineExposure ?? true}
-          description={t('settings.processing.preprocessing.baselineExposureDesc')}
-          id="phone-baseline-exposure-toggle"
-          label={t('settings.processing.preprocessing.baselineExposure')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, enableBaselineExposure: checked })}
-        />
-        {(appSettings?.enableBaselineExposure ?? true) && (
           <BlockRow
-            label={t('settings.processing.preprocessing.baselineExposureAmount')}
-            description={t('settings.processing.preprocessing.baselineExposureAmountDesc')}
+            label={t('settings.processing.preprocessing.colorNr')}
+            description={t('settings.processing.preprocessing.colorNrDesc')}
           >
             <Slider
               label={t('settings.tagging.amount')}
               min={0}
-              max={2}
+              max={1.0}
               step={0.05}
-              value={processingSettings.baselineExposure}
-              defaultValue={DEFAULT_BASELINE_EXPOSURE}
-              onChange={(e) => handleProcessingSettingChange('baselineExposure', Number(e.target.value))}
+              value={processingSettings.rawPreprocessingColorNr}
+              defaultValue={0.5}
+              onChange={(e: any) =>
+                handleProcessingSettingChange('rawPreprocessingColorNr', parseFloat(e.target.value))
+              }
               fillOrigin="min"
-              suffix=" EV"
             />
           </BlockRow>
-        )}
-        <ToggleRow
-          checked={appSettings?.compensateHighlightPreservation ?? true}
-          description={t('settings.processing.preprocessing.highlightPreservationDesc')}
-          id="phone-highlight-preservation-toggle"
-          label={t('settings.processing.preprocessing.highlightPreservation')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, compensateHighlightPreservation: checked })}
-        />
-        <ToggleRow
-          checked={appSettings?.tonemapperOverrideEnabled ?? false}
-          description={t('settings.processing.preprocessing.tonemapperOverrideDesc')}
-          id="phone-tonemapper-override-toggle"
-          label={t('settings.processing.preprocessing.tonemapperOverride')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, tonemapperOverrideEnabled: checked })}
-        />
-        {(appSettings?.tonemapperOverrideEnabled ?? false) && (
-          <>
-            <BlockRow
-              label={t('settings.processing.preprocessing.defaultRawTonemapper')}
-              description={t('settings.processing.preprocessing.defaultRawTonemapperDesc')}
-            >
-              <Dropdown
-                onChange={(value: any) => onSettingsChange({ ...appSettings, defaultRawTonemapper: value })}
-                options={tonemapperOptions}
-                value={appSettings?.defaultRawTonemapper || 'agx'}
-                triggerClassName="bg-bg-primary"
-              />
-            </BlockRow>
-            <BlockRow
-              label={t('settings.processing.preprocessing.defaultNonRawTonemapper')}
-              description={t('settings.processing.preprocessing.defaultNonRawTonemapperDesc')}
-            >
-              <Dropdown
-                onChange={(value: any) => onSettingsChange({ ...appSettings, defaultNonRawTonemapper: value })}
-                options={tonemapperOptions}
-                value={appSettings?.defaultNonRawTonemapper || 'basic'}
-                triggerClassName="bg-bg-primary"
-              />
-            </BlockRow>
-          </>
-        )}
-      </RowCard>
-    </>,
-  );
-
-  const modelsPage = subPage(
-    t('settings.aiModels.title'),
-    <div className="rounded-2xl bg-surface p-4">
-      <AiModelsSettings
-        appSettings={appSettings}
-        onSettingsChange={onSettingsChange}
-        onRequestConfirm={(request) =>
-          setConfirmModalState({ ...request, confirmVariant: 'destructive', isOpen: true })
-        }
-      />
-    </div>,
-  );
-
-  const editInPage = subPage(
-    t('settings.processing.editIn.title'),
-    <div className="rounded-2xl bg-surface p-4">
-      <EditInAppsSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
-    </div>,
-  );
-
-  const dataPage = subPage(
-    t('settings.data.title'),
-    <div className="rounded-2xl bg-surface p-4">
-      <DataManagementSettings
-        appSettings={appSettings}
-        onLibraryRefresh={onLibraryRefresh}
-        onManageModels={() => setPage('models')}
-        onRequestConfirm={(request) =>
-          setConfirmModalState({ ...request, confirmVariant: 'destructive', isOpen: true })
-        }
-        onSettingsChange={onSettingsChange}
-        rootPaths={effectiveRootPaths}
-      />
-    </div>,
-  );
-
-  const controlsPage = subPage(
-    t('settings.categories.shortcuts'),
-    <>
-      <RowCard>
-        <BlockRow label={t('settings.controls.optimization')} description={t('settings.controls.optimizationDesc')}>
-          <Segmented
-            layoutId="phone-canvas-input-mode-bubble"
-            onChange={(mode) => onSettingsChange({ ...appSettings, canvasInputMode: mode })}
-            options={[
-              { id: 'mouse', label: t('settings.controls.modes.mouse'), icon: Mouse },
-              { id: 'trackpad', label: t('settings.controls.modes.trackpad'), icon: Touchpad },
-            ]}
-            value={(appSettings?.canvasInputMode as 'mouse' | 'trackpad') || 'mouse'}
-          />
-        </BlockRow>
-        <BlockRow label={t('settings.controls.zoom')} description={t('settings.controls.zoomDesc')}>
-          <Slider
-            label={t('settings.controls.speed')}
-            min={0.1}
-            max={3.0}
-            step={0.1}
-            value={appSettings?.zoomSpeedMultiplier ?? 1.0}
-            defaultValue={1.0}
-            onChange={(e: any) => onSettingsChange({ ...appSettings, zoomSpeedMultiplier: parseFloat(e.target.value) })}
-            fillOrigin="min"
-          />
-        </BlockRow>
-        <ToggleRow
-          checked={appSettings?.zoomPhotoToPixelClick ?? false}
-          description={t('settings.controls.zoomClickInfo')}
-          id="phone-zoom-photo-to-pixel-click"
-          label={t('settings.controls.zoomClick')}
-          onChange={(checked) => onSettingsChange({ ...appSettings, zoomPhotoToPixelClick: checked })}
-        />
-      </RowCard>
-
-      <div className="flex flex-col gap-1.5">
-        <SectionLabel>{t('settings.controls.speedEdit.title')}</SectionLabel>
-        <RowCard>
-          <div className="px-4 py-4">
-            <div className="flex flex-wrap items-end gap-6">
-              {[SPEED_EDIT_KEY_ROWS, SPEED_EDIT_ARROW_ROWS].map((rows) => (
-                <div className="space-y-1.5" key={rows[0].keys[0].code}>
-                  {rows.map(({ offset, keys }) => (
-                    <div className={clsx('flex gap-1.5', offset)} key={keys[0].code}>
-                      {keys.map(({ code, label }) => (
-                        <SpeedEditKey code={code} key={code} label={label && t(label)} osPlatform={osPlatform} />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2 mt-4">
-              {SPEED_EDIT_GESTURES.map(({ icon: Icon, label, isPrimary }) => (
-                <span
-                  className={clsx(
-                    'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs',
-                    isPrimary ? 'bg-accent text-button-text font-semibold' : 'bg-bg-primary text-text-secondary',
-                  )}
-                  key={label}
-                >
-                  <Icon size={14} />
-                  {t(label)}
-                </span>
-              ))}
-            </div>
-          </div>
-          <BlockRow label={t('settings.controls.speedEdit.adjustments')}>
-            <div className="flex flex-wrap items-center gap-1.5 mb-4 text-xs">
-              <MiniKey code="KeyA" osPlatform={osPlatform} />
-              {SPEED_EDIT_ADJUSTMENTS.filter(({ id }) => speedEditAdjustments.includes(id)).map(
-                ({ id, label }, index) => (
-                  <Fragment key={id}>
-                    {index > 0 && <ChevronRight size={12} className="text-text-secondary" />}
-                    <span className="px-2 py-0.5 rounded-full bg-bg-primary">{t(label)}</span>
-                  </Fragment>
-                ),
-              )}
-              <MiniKey code="KeyD" osPlatform={osPlatform} />
-            </div>
-            <div className="flex flex-col gap-3">
-              {SPEED_EDIT_ADJUSTMENTS.map(({ id, label }) => (
-                <Switch
-                  checked={speedEditAdjustments.includes(id)}
-                  id={`phone-speed-edit-${id}`}
-                  key={id}
-                  label={t(label)}
-                  onChange={(checked) =>
-                    onSettingsChange({
-                      ...appSettings,
-                      speedEditAdjustments: checked
-                        ? [...speedEditAdjustments, id]
-                        : speedEditAdjustments.filter((item) => item !== id),
-                    })
-                  }
-                />
-              ))}
-            </div>
+          <BlockRow
+            label={t('settings.processing.preprocessing.sharpening')}
+            description={t('settings.processing.preprocessing.sharpeningDesc')}
+          >
+            <Slider
+              label={t('settings.tagging.amount')}
+              min={0}
+              max={1.0}
+              step={0.05}
+              value={processingSettings.rawPreprocessingSharpening}
+              defaultValue={0.35}
+              onChange={(e: any) =>
+                handleProcessingSettingChange('rawPreprocessingSharpening', parseFloat(e.target.value))
+              }
+              fillOrigin="min"
+            />
           </BlockRow>
+          <ToggleRow
+            checked={processingSettings.applyPreprocessingToNonRaws}
+            description={t('settings.processing.preprocessing.applyPreprocessingDesc')}
+            id="phone-preprocessing-non-raws-toggle"
+            label={t('settings.processing.preprocessing.applyPreprocessing')}
+            onChange={(checked) => handleProcessingSettingChange('applyPreprocessingToNonRaws', checked)}
+          />
         </RowCard>
-      </div>
 
-      <div className="flex flex-col gap-1.5">
-        <SectionLabel>
-          <span className="flex items-center gap-1.5">
-            <Keyboard size={12} /> {t('settings.controls.keyboardTitle')}
-          </span>
-        </SectionLabel>
-        {KEYBIND_SECTIONS.map((section) => {
-          const sectionDefs = KEYBIND_DEFINITIONS.filter((d) => d.section === section.id);
-          const userKb = appSettings?.keybinds || {};
-          return (
-            <div className="flex flex-col gap-1.5" key={section.id}>
-              <Text variant={TextVariants.heading} className="px-1">
-                {t(section.label as ParseKeys)}
-              </Text>
-              <RowCard>
-                {sectionDefs.map((def) => (
-                  <PhoneKeybindRow
-                    key={def.action}
-                    def={def}
-                    currentCombo={userKb[def.action]}
-                    osPlatform={osPlatform}
-                    onSave={handleKeybindSave}
-                    recordingAction={recordingAction}
-                    onStartRecording={setRecordingAction}
-                    isConflicting={conflictingKeys.has(def.action)}
+        <RowCard>
+          <BlockRow
+            label={t('settings.processing.preprocessing.linearRaw')}
+            description={t('settings.processing.preprocessing.linearRawDesc')}
+          >
+            <Dropdown
+              onChange={(value: any) => onSettingsChange({ ...appSettings, linearRawMode: value })}
+              options={linearRawOptions}
+              value={appSettings?.linearRawMode || 'auto'}
+              triggerClassName="bg-bg-primary"
+            />
+          </BlockRow>
+          <ToggleRow
+            checked={appSettings?.enableBaselineExposure ?? true}
+            description={t('settings.processing.preprocessing.baselineExposureDesc')}
+            id="phone-baseline-exposure-toggle"
+            label={t('settings.processing.preprocessing.baselineExposure')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, enableBaselineExposure: checked })}
+          />
+          {(appSettings?.enableBaselineExposure ?? true) && (
+            <BlockRow
+              label={t('settings.processing.preprocessing.baselineExposureAmount')}
+              description={t('settings.processing.preprocessing.baselineExposureAmountDesc')}
+            >
+              <Slider
+                label={t('settings.tagging.amount')}
+                min={0}
+                max={2}
+                step={0.05}
+                value={processingSettings.baselineExposure}
+                defaultValue={DEFAULT_BASELINE_EXPOSURE}
+                onChange={(e) => handleProcessingSettingChange('baselineExposure', Number(e.target.value))}
+                fillOrigin="min"
+                suffix=" EV"
+              />
+            </BlockRow>
+          )}
+          <ToggleRow
+            checked={appSettings?.compensateHighlightPreservation ?? true}
+            description={t('settings.processing.preprocessing.highlightPreservationDesc')}
+            id="phone-highlight-preservation-toggle"
+            label={t('settings.processing.preprocessing.highlightPreservation')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, compensateHighlightPreservation: checked })}
+          />
+          <ToggleRow
+            checked={appSettings?.tonemapperOverrideEnabled ?? false}
+            description={t('settings.processing.preprocessing.tonemapperOverrideDesc')}
+            id="phone-tonemapper-override-toggle"
+            label={t('settings.processing.preprocessing.tonemapperOverride')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, tonemapperOverrideEnabled: checked })}
+          />
+          {(appSettings?.tonemapperOverrideEnabled ?? false) && (
+            <>
+              <BlockRow
+                label={t('settings.processing.preprocessing.defaultRawTonemapper')}
+                description={t('settings.processing.preprocessing.defaultRawTonemapperDesc')}
+              >
+                <Dropdown
+                  onChange={(value: any) => onSettingsChange({ ...appSettings, defaultRawTonemapper: value })}
+                  options={tonemapperOptions}
+                  value={appSettings?.defaultRawTonemapper || 'agx'}
+                  triggerClassName="bg-bg-primary"
+                />
+              </BlockRow>
+              <BlockRow
+                label={t('settings.processing.preprocessing.defaultNonRawTonemapper')}
+                description={t('settings.processing.preprocessing.defaultNonRawTonemapperDesc')}
+              >
+                <Dropdown
+                  onChange={(value: any) => onSettingsChange({ ...appSettings, defaultNonRawTonemapper: value })}
+                  options={tonemapperOptions}
+                  value={appSettings?.defaultNonRawTonemapper || 'basic'}
+                  triggerClassName="bg-bg-primary"
+                />
+              </BlockRow>
+            </>
+          )}
+        </RowCard>
+      </>,
+    );
+
+  const modelsPage = () =>
+    subPage(
+      t('settings.aiModels.title'),
+      <div className="rounded-2xl bg-surface p-4">
+        <AiModelsSettings
+          appSettings={appSettings}
+          onSettingsChange={onSettingsChange}
+          onRequestConfirm={(request) =>
+            setConfirmModalState({ ...request, confirmVariant: 'destructive', isOpen: true })
+          }
+        />
+      </div>,
+    );
+
+  const editInPage = () =>
+    subPage(
+      t('settings.processing.editIn.title'),
+      <div className="rounded-2xl bg-surface p-4">
+        <EditInAppsSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+      </div>,
+    );
+
+  const dataPage = () =>
+    subPage(
+      t('settings.data.title'),
+      <div className="rounded-2xl bg-surface p-4">
+        <DataManagementSettings
+          appSettings={appSettings}
+          onLibraryRefresh={onLibraryRefresh}
+          onManageModels={() => setPage('models')}
+          onRequestConfirm={(request) =>
+            setConfirmModalState({ ...request, confirmVariant: 'destructive', isOpen: true })
+          }
+          onSettingsChange={onSettingsChange}
+          rootPaths={effectiveRootPaths}
+        />
+      </div>,
+    );
+
+  const controlsPage = () =>
+    subPage(
+      t('settings.categories.shortcuts'),
+      <>
+        <RowCard>
+          <BlockRow label={t('settings.controls.optimization')} description={t('settings.controls.optimizationDesc')}>
+            <Segmented
+              layoutId="phone-canvas-input-mode-bubble"
+              onChange={(mode) => onSettingsChange({ ...appSettings, canvasInputMode: mode })}
+              options={[
+                { id: 'mouse', label: t('settings.controls.modes.mouse'), icon: Mouse },
+                { id: 'trackpad', label: t('settings.controls.modes.trackpad'), icon: Touchpad },
+              ]}
+              value={(appSettings?.canvasInputMode as 'mouse' | 'trackpad') || 'mouse'}
+            />
+          </BlockRow>
+          <BlockRow label={t('settings.controls.zoom')} description={t('settings.controls.zoomDesc')}>
+            <Slider
+              label={t('settings.controls.speed')}
+              min={0.1}
+              max={3.0}
+              step={0.1}
+              value={appSettings?.zoomSpeedMultiplier ?? 1.0}
+              defaultValue={1.0}
+              onChange={(e: any) =>
+                onSettingsChange({ ...appSettings, zoomSpeedMultiplier: parseFloat(e.target.value) })
+              }
+              fillOrigin="min"
+            />
+          </BlockRow>
+          <ToggleRow
+            checked={appSettings?.zoomPhotoToPixelClick ?? false}
+            description={t('settings.controls.zoomClickInfo')}
+            id="phone-zoom-photo-to-pixel-click"
+            label={t('settings.controls.zoomClick')}
+            onChange={(checked) => onSettingsChange({ ...appSettings, zoomPhotoToPixelClick: checked })}
+          />
+        </RowCard>
+
+        <div className="flex flex-col gap-1.5">
+          <SectionLabel>{t('settings.controls.speedEdit.title')}</SectionLabel>
+          <RowCard>
+            <div className="px-4 py-4">
+              <div className="flex flex-wrap items-end gap-6">
+                {[SPEED_EDIT_KEY_ROWS, SPEED_EDIT_ARROW_ROWS].map((rows) => (
+                  <div className="space-y-1.5" key={rows[0].keys[0].code}>
+                    {rows.map(({ offset, keys }) => (
+                      <div className={clsx('flex gap-1.5', offset)} key={keys[0].code}>
+                        {keys.map(({ code, label }) => (
+                          <SpeedEditKey code={code} key={code} label={label && t(label)} osPlatform={osPlatform} />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2 mt-4">
+                {SPEED_EDIT_GESTURES.map(({ icon: Icon, label, isPrimary }) => (
+                  <span
+                    className={clsx(
+                      'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs',
+                      isPrimary ? 'bg-accent text-button-text font-semibold' : 'bg-bg-primary text-text-secondary',
+                    )}
+                    key={label}
+                  >
+                    <Icon size={14} />
+                    {t(label)}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <BlockRow label={t('settings.controls.speedEdit.adjustments')}>
+              <div className="flex flex-wrap items-center gap-1.5 mb-4 text-xs">
+                <MiniKey code="KeyA" osPlatform={osPlatform} />
+                {SPEED_EDIT_ADJUSTMENTS.filter(({ id }) => speedEditAdjustments.includes(id)).map(
+                  ({ id, label }, index) => (
+                    <Fragment key={id}>
+                      {index > 0 && <ChevronRight size={12} className="text-text-secondary" />}
+                      <span className="px-2 py-0.5 rounded-full bg-bg-primary">{t(label)}</span>
+                    </Fragment>
+                  ),
+                )}
+                <MiniKey code="KeyD" osPlatform={osPlatform} />
+              </div>
+              <div className="flex flex-col gap-3">
+                {SPEED_EDIT_ADJUSTMENTS.map(({ id, label }) => (
+                  <Switch
+                    checked={speedEditAdjustments.includes(id)}
+                    id={`phone-speed-edit-${id}`}
+                    key={id}
+                    label={t(label)}
+                    onChange={(checked) =>
+                      onSettingsChange({
+                        ...appSettings,
+                        speedEditAdjustments: checked
+                          ? [...speedEditAdjustments, id]
+                          : speedEditAdjustments.filter((item) => item !== id),
+                      })
+                    }
                   />
                 ))}
-              </RowCard>
-            </div>
-          );
-        })}
-        <button
-          className="h-11 w-full rounded-full bg-surface text-text-primary font-medium active:bg-card-active transition-colors select-none"
-          onClick={() => onSettingsChange({ ...appSettings, keybinds: {} })}
-        >
-          {t('settings.controls.resetDefaults')}
-        </button>
-      </div>
-    </>,
-  );
+              </div>
+            </BlockRow>
+          </RowCard>
+        </div>
 
-  const aboutPage = subPage(
-    t('settings.about.title'),
-    <>
-      <RowCard>
-        {isOhos ? (
-          <>
-            <BlockRow label={t('settings.privacy.status')} description={t('settings.privacy.managedNotice')}>
-              <Text variant={TextVariants.small} color={TextColors.secondary}>
-                {privacyConsent === 'granted'
-                  ? t('settings.privacy.statusGranted')
-                  : privacyConsent === 'denied'
-                    ? t('settings.privacy.statusDenied')
-                    : privacyHostingMissing
-                      ? t('settings.privacy.notIntegrated')
-                      : t('settings.privacy.statusUnknown')}
-              </Text>
-            </BlockRow>
-            {privacyLinks.map((link) => (
-              <button
-                key={link.url}
-                className="w-full min-h-14 flex items-center gap-3 px-4 text-left active:bg-card-active transition-colors select-none"
-                onClick={() => openExternalUrl(link.url)}
-              >
-                <span className="flex-1 min-w-0 truncate text-text-primary font-medium">{t(link.labelKey)}</span>
-                <span className="text-accent text-sm shrink-0">{t('settings.about.view')}</span>
-                <ChevronRight size={18} className="text-text-secondary shrink-0" />
-              </button>
-            ))}
-            <div className="px-4 py-3.5 flex flex-col gap-3">
-              <div>
-                <Text variant={TextVariants.heading}>{t('settings.privacy.requestConsent')}</Text>
-                <Text variant={TextVariants.small} className="mt-1 block">
-                  {t('settings.privacy.requestConsentDesc')}
-                </Text>
-              </div>
-              {/* Disabled rather than hidden when the hosted statement is not in
-                  use — same discoverability contract as desktop (docs 6.20). */}
-              <button
-                className="h-11 w-full rounded-full bg-bg-primary border border-border-color text-text-primary font-medium active:bg-card-active transition-colors disabled:opacity-50"
-                disabled={privacyBusy || privacyHostingMissing}
-                onClick={handleRequestPrivacyConsent}
-              >
-                {t('settings.privacy.requestConsent')}
-              </button>
-              <div>
-                <Text variant={TextVariants.heading}>{t('settings.privacy.revoke')}</Text>
-                <Text variant={TextVariants.small} className="mt-1 block">
-                  {t('settings.privacy.revokeDesc')}
-                </Text>
-              </div>
-              <button
-                className="h-11 w-full rounded-full bg-bg-primary border border-red-500/50 text-red-400 font-medium active:bg-card-active transition-colors disabled:opacity-50"
-                disabled={privacyBusy || privacyHostingMissing}
-                onClick={() => setPrivacyRevokeOpen(true)}
-              >
-                {t('settings.privacy.revoke')}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <BlockRow label={t('settings.about.privacyPolicy')} description={t('settings.about.privacyPolicyDesc')}>
-              <Button className="bg-surface" onClick={() => setViewingDoc(viewingDoc === 'privacy' ? null : 'privacy')}>
-                {t('settings.about.view')}
-              </Button>
-            </BlockRow>
-            <BlockRow label={t('settings.about.userAgreement')} description={t('settings.about.userAgreementDesc')}>
-              <Button className="bg-surface" onClick={() => setViewingDoc(viewingDoc === 'terms' ? null : 'terms')}>
-                {t('settings.about.view')}
-              </Button>
-            </BlockRow>
-          </>
-        )}
-        <button
-          className="w-full min-h-14 flex items-center gap-3 px-4 text-left active:bg-card-active transition-colors select-none"
-          onClick={() => openExternalUrl('https://www.gnu.org/licenses/agpl-3.0.en.html')}
-        >
-          <span className="flex-1 min-w-0">
-            <span className="block truncate text-text-primary font-medium">
-              {t('settings.about.openSourceLicense')}
+        <div className="flex flex-col gap-1.5">
+          <SectionLabel>
+            <span className="flex items-center gap-1.5">
+              <Keyboard size={12} /> {t('settings.controls.keyboardTitle')}
             </span>
-            <span className="block truncate text-text-secondary text-xs">{t('settings.about.licenseDesc')}</span>
-          </span>
-          <span className="text-accent text-sm shrink-0">{t('settings.about.view')}</span>
-          <ChevronRight size={18} className="text-text-secondary shrink-0" />
-        </button>
-        <button
-          className="w-full min-h-14 flex items-center gap-3 px-4 text-left active:bg-card-active transition-colors select-none"
-          onClick={() => openExternalUrl('https://github.com/Saberlion/LightRaw')}
-        >
-          <span className="flex-1 min-w-0">
-            <span className="block truncate text-text-primary font-medium">{t('settings.about.sourceCode')}</span>
-            <span className="block truncate text-text-secondary text-xs">{t('settings.about.sourceCodeDesc')}</span>
-          </span>
-          <span className="text-accent text-sm shrink-0">GitHub</span>
-          <ChevronRight size={18} className="text-text-secondary shrink-0" />
-        </button>
-      </RowCard>
-
-      <AnimatePresence>
-        {viewingDoc && !isOhos && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="rounded-2xl bg-surface p-4">
-              <Text variant={TextVariants.heading} className="mb-2 block">
-                {t(viewingDoc === 'privacy' ? 'settings.about.privacyPolicy' : 'settings.about.userAgreement')}
-              </Text>
-              <div className="max-h-80 overflow-y-auto custom-scrollbar bg-bg-primary rounded-md p-4">
-                <Text className="whitespace-pre-wrap leading-relaxed">
-                  {getAgreementDocument(viewingDoc, i18n.language)}
+          </SectionLabel>
+          {KEYBIND_SECTIONS.map((section) => {
+            const sectionDefs = KEYBIND_DEFINITIONS.filter((d) => d.section === section.id);
+            const userKb = appSettings?.keybinds || {};
+            return (
+              <div className="flex flex-col gap-1.5" key={section.id}>
+                <Text variant={TextVariants.heading} className="px-1">
+                  {t(section.label as ParseKeys)}
                 </Text>
+                <RowCard>
+                  {sectionDefs.map((def) => (
+                    <PhoneKeybindRow
+                      key={def.action}
+                      def={def}
+                      currentCombo={userKb[def.action]}
+                      osPlatform={osPlatform}
+                      onSave={handleKeybindSave}
+                      recordingAction={recordingAction}
+                      onStartRecording={setRecordingAction}
+                      isConflicting={conflictingKeys.has(def.action)}
+                    />
+                  ))}
+                </RowCard>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <Text variant={TextVariants.small} color={TextColors.secondary} className="px-1">
-        {t('settings.about.agplNotice')}
-      </Text>
-    </>,
-  );
-
-  const thanksPage = subPage(
-    t('settings.thanks.title'),
-    <>
-      <Text variant={TextVariants.small} className="px-1">
-        {t('settings.thanks.description')}
-      </Text>
-      <RowCard>
-        {THANKS_CREDITS.map((credit) => (
+            );
+          })}
           <button
-            key={credit.name}
-            className="w-full min-h-14 flex items-center gap-3 px-4 py-2 text-left active:bg-card-active transition-colors select-none"
-            onClick={() => openExternalUrl(credit.url)}
+            className="h-11 w-full rounded-full bg-surface text-text-primary font-medium active:bg-card-active transition-colors select-none"
+            onClick={() => onSettingsChange({ ...appSettings, keybinds: {} })}
+          >
+            {t('settings.controls.resetDefaults')}
+          </button>
+        </div>
+      </>,
+    );
+
+  const aboutPage = () =>
+    subPage(
+      t('settings.about.title'),
+      <>
+        <RowCard>
+          {isOhos ? (
+            <>
+              <BlockRow label={t('settings.privacy.status')} description={t('settings.privacy.managedNotice')}>
+                <Text variant={TextVariants.small} color={TextColors.secondary}>
+                  {privacyConsent === 'granted'
+                    ? t('settings.privacy.statusGranted')
+                    : privacyConsent === 'denied'
+                      ? t('settings.privacy.statusDenied')
+                      : privacyHostingMissing
+                        ? t('settings.privacy.notIntegrated')
+                        : t('settings.privacy.statusUnknown')}
+                </Text>
+              </BlockRow>
+              {privacyLinks.map((link) => (
+                <button
+                  key={link.url}
+                  className="w-full min-h-14 flex items-center gap-3 px-4 text-left active:bg-card-active transition-colors select-none"
+                  onClick={() => openExternalUrl(link.url)}
+                >
+                  <span className="flex-1 min-w-0 truncate text-text-primary font-medium">{t(link.labelKey)}</span>
+                  <span className="text-accent text-sm shrink-0">{t('settings.about.view')}</span>
+                  <ChevronRight size={18} className="text-text-secondary shrink-0" />
+                </button>
+              ))}
+              <div className="px-4 py-3.5 flex flex-col gap-3">
+                <div>
+                  <Text variant={TextVariants.heading}>{t('settings.privacy.requestConsent')}</Text>
+                  <Text variant={TextVariants.small} className="mt-1 block">
+                    {t('settings.privacy.requestConsentDesc')}
+                  </Text>
+                </div>
+                {/* Disabled rather than hidden when the hosted statement is not in
+                  use — same discoverability contract as desktop (docs 6.20). */}
+                <button
+                  className="h-11 w-full rounded-full bg-bg-primary border border-border-color text-text-primary font-medium active:bg-card-active transition-colors disabled:opacity-50"
+                  disabled={privacyBusy || privacyHostingMissing}
+                  onClick={handleRequestPrivacyConsent}
+                >
+                  {t('settings.privacy.requestConsent')}
+                </button>
+                <div>
+                  <Text variant={TextVariants.heading}>{t('settings.privacy.revoke')}</Text>
+                  <Text variant={TextVariants.small} className="mt-1 block">
+                    {t('settings.privacy.revokeDesc')}
+                  </Text>
+                </div>
+                <button
+                  className="h-11 w-full rounded-full bg-bg-primary border border-red-500/50 text-red-400 font-medium active:bg-card-active transition-colors disabled:opacity-50"
+                  disabled={privacyBusy || privacyHostingMissing}
+                  onClick={() => setPrivacyRevokeOpen(true)}
+                >
+                  {t('settings.privacy.revoke')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <BlockRow label={t('settings.about.privacyPolicy')} description={t('settings.about.privacyPolicyDesc')}>
+                <Button
+                  className="bg-surface"
+                  onClick={() => setViewingDoc(viewingDoc === 'privacy' ? null : 'privacy')}
+                >
+                  {t('settings.about.view')}
+                </Button>
+              </BlockRow>
+              <BlockRow label={t('settings.about.userAgreement')} description={t('settings.about.userAgreementDesc')}>
+                <Button className="bg-surface" onClick={() => setViewingDoc(viewingDoc === 'terms' ? null : 'terms')}>
+                  {t('settings.about.view')}
+                </Button>
+              </BlockRow>
+            </>
+          )}
+          <button
+            className="w-full min-h-14 flex items-center gap-3 px-4 text-left active:bg-card-active transition-colors select-none"
+            onClick={() => openExternalUrl('https://www.gnu.org/licenses/agpl-3.0.en.html')}
           >
             <span className="flex-1 min-w-0">
-              <span className="block truncate text-accent font-semibold">{credit.name}</span>
-              <span className="block truncate text-text-secondary text-xs">{t(credit.description)}</span>
+              <span className="block truncate text-text-primary font-medium">
+                {t('settings.about.openSourceLicense')}
+              </span>
+              <span className="block truncate text-text-secondary text-xs">{t('settings.about.licenseDesc')}</span>
             </span>
-            <ExternalLinkIcon size={16} className="text-text-secondary shrink-0" />
+            <span className="text-accent text-sm shrink-0">{t('settings.about.view')}</span>
+            <ChevronRight size={18} className="text-text-secondary shrink-0" />
           </button>
-        ))}
-        <div className="px-4 py-3">
-          <span className="block text-accent font-semibold">{t('settings.thanks.list.youLabel')}</span>
-          <span className="block text-text-secondary text-xs mt-0.5">{t('settings.thanks.list.you')}</span>
-        </div>
-      </RowCard>
-    </>,
-  );
+          <button
+            className="w-full min-h-14 flex items-center gap-3 px-4 text-left active:bg-card-active transition-colors select-none"
+            onClick={() => openExternalUrl('https://github.com/Saberlion/LightRaw')}
+          >
+            <span className="flex-1 min-w-0">
+              <span className="block truncate text-text-primary font-medium">{t('settings.about.sourceCode')}</span>
+              <span className="block truncate text-text-secondary text-xs">{t('settings.about.sourceCodeDesc')}</span>
+            </span>
+            <span className="text-accent text-sm shrink-0">GitHub</span>
+            <ChevronRight size={18} className="text-text-secondary shrink-0" />
+          </button>
+        </RowCard>
+
+        <AnimatePresence>
+          {viewingDoc && !isOhos && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <div className="rounded-2xl bg-surface p-4">
+                <Text variant={TextVariants.heading} className="mb-2 block">
+                  {t(viewingDoc === 'privacy' ? 'settings.about.privacyPolicy' : 'settings.about.userAgreement')}
+                </Text>
+                <div className="max-h-80 overflow-y-auto custom-scrollbar bg-bg-primary rounded-md p-4">
+                  <Text className="whitespace-pre-wrap leading-relaxed">
+                    {getAgreementDocument(viewingDoc, i18n.language)}
+                  </Text>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <Text variant={TextVariants.small} color={TextColors.secondary} className="px-1">
+          {t('settings.about.agplNotice')}
+        </Text>
+      </>,
+    );
+
+  const thanksPage = () =>
+    subPage(
+      t('settings.thanks.title'),
+      <>
+        <Text variant={TextVariants.small} className="px-1">
+          {t('settings.thanks.description')}
+        </Text>
+        <RowCard>
+          {THANKS_CREDITS.map((credit) => (
+            <button
+              key={credit.name}
+              className="w-full min-h-14 flex items-center gap-3 px-4 py-2 text-left active:bg-card-active transition-colors select-none"
+              onClick={() => openExternalUrl(credit.url)}
+            >
+              <span className="flex-1 min-w-0">
+                <span className="block truncate text-accent font-semibold">{credit.name}</span>
+                <span className="block truncate text-text-secondary text-xs">{t(credit.description)}</span>
+              </span>
+              <ExternalLinkIcon size={16} className="text-text-secondary shrink-0" />
+            </button>
+          ))}
+          <div className="px-4 py-3">
+            <span className="block text-accent font-semibold">{t('settings.thanks.list.youLabel')}</span>
+            <span className="block text-text-secondary text-xs mt-0.5">{t('settings.thanks.list.you')}</span>
+          </div>
+        </RowCard>
+      </>,
+    );
 
   /* -------------------------------------------------------------------------
    * Page switch. `page` swaps synchronously (no deferred value needed: only
    * one sub-page is ever mounted, and the slide animation is transform-only).
+   * Pages are thunks: building all sixteen JSX trees on every render would
+   * rebuild the ~60-row keybind list and every hidden toggle on each switch
+   * flip (vercel-react-best-practices: memoize/defer expensive derived
+   * renders), so only the active page's tree is constructed.
    * ----------------------------------------------------------------------- */
 
-  const pages: Record<PhoneSettingsPage, React.ReactNode> = {
+  const pages: Record<PhoneSettingsPage, () => React.ReactNode> = {
     root: rootPage,
     general: generalPage,
     ai: aiPage,
@@ -2762,7 +2790,7 @@ export default function PhoneSettings({
             exit={{ opacity: 0, x: -24 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
-            {pages[page]}
+            {pages[page]()}
           </motion.div>
         </AnimatePresence>
       </div>
