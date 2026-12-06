@@ -33,9 +33,18 @@
 | `jpeg/gray18_1024x1024.jpg` | 1024×1024 | 18% 灰平场(直方图/白平衡取点) | 17 KB |
 | `jpeg/tiny_64x64.jpg` | 64×64 | 极小图(缩略/ROI 边界) | 2.7 KB |
 
+## HEIC(1 个,社区样例,许可证干净)
+
+来源:[strukturag/libheif](https://github.com/strukturag/libheif) 仓库自带样例(`examples/example.heic`,ISO BMFF `mif1` brand,HEVC 主项)。下载:`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fetch-test-assets.ps1`。覆盖点:OHOS 系统 ImageSource 解码路径(`decode/heic.rs` 的 `target_env = "ohos"` FFI 分支);Windows/macOS 走 WIC/ImageIO 同文件回归。
+
+| 文件 | 格式 | 说明 | 大小 |
+|---|---|---|---|
+| `heic/libheif_example.heic` | HEIC(ISO BMFF `mif1`) | 1280×854 sRGB;OHOS 真机已验证列表→缩略图→编辑器全链(2026-12-06,Mate 80) | 0.7 MB |
+
 ## 哈希(SHA-256)
 
 ```
+7f8b363e4936c0666a25f64f3a92fda10bd8e5453be4592530b65a55dd98f3f2  heic/libheif_example.heic
 a8012571f6be280e26b9d7219689e9c61560036ccaa0d14838ff8c1fa641efcf  jpeg/gray18_1024x1024.jpg
 64d1c204ac9cf3e1704809aa1553aa101978c3150346215d7f3d12fe7e980785  jpeg/grayscale_gradient_2048x2048.jpg
 ea3c33028ebbe5a4be9e1440b48ee6a7b78904584689c1032036480880269521  jpeg/landscape_4096x2732_noexif.jpg

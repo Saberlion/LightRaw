@@ -593,14 +593,14 @@ fn decode_gain_map_pixels(bytes: &[u8], _container: &Container, _item: u16) -> R
     core_image_decode(bytes, true)
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_env = "ohos")))]
 fn decode_pixels(_bytes: &[u8], _container: &Container) -> Result<Rgb32FImage> {
     Err(anyhow!(
         "HEIC files can only be opened with the decoder built into Windows or macOS"
     ))
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_env = "ohos")))]
 fn decode_gain_map_pixels(
     _bytes: &[u8],
     _container: &Container,
@@ -609,4 +609,212 @@ fn decode_gain_map_pixels(
     Err(anyhow!(
         "HEIC gain maps need the decoder built into Windows or macOS"
     ))
+}
+
+// OHOS decodes HEIC/HEIF through the system Image Kit native API (ImageSource
+// + PixelMap): the HEVC patent licensing stays with the platform codec, no
+// third-party decoder enters the build matrix. The container parse above
+// (brands, nclx/ICC, gain-map item discovery) is shared with every platform;
+// only the pixel decode is delegated. RGBA_8888 output is linearized with the
+// same sRGB transfer the AVIF path uses, and the container color (nclx/ICC)
+// is applied by the caller exactly as on Windows/macOS.
+#[cfg(target_env = "ohos")]
+fn decode_pixels(bytes: &[u8], _container: &Container) -> Result<Rgb32FImage> {
+    ohos_image_source::decode_primary(bytes)
+}
+
+// The system ImageSource decodes the primary item only; auxiliary gain-map
+// items are unreachable through it. `read_gain_layer` turns the Err into
+// "no gain layer", so HDR HEIC degrades gracefully to its SDR base on OHOS.
+#[cfg(target_env = "ohos")]
+fn decode_gain_map_pixels(
+    _bytes: &[u8],
+    _container: &Container,
+    _item: u16,
+) -> Result<Rgb32FImage> {
+    Err(anyhow!(
+        "HEIC gain maps need the decoder built into Windows or macOS"
+    ))
+}
+
+#[cfg(target_env = "ohos")]
+mod ohos_image_source {
+    use super::srgb_decode;
+    use anyhow::{Result, anyhow};
+    use image::Rgb32FImage;
+    use std::ffi::c_void;
+    use std::ptr;
+
+    type ImageErrorCode = i32;
+
+    #[repr(C)]
+    struct OHImageSourceNative {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    struct OHDecodingOptions {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    struct OHPixelmapNative {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    struct OHPixelmapImageInfo {
+        _private: [u8; 0],
+    }
+
+    #[link(name = "image_source")]
+    unsafe extern "C" {
+        fn OH_ImageSourceNative_CreateFromData(
+            data: *mut u8,
+            data_size: usize,
+            res: *mut *mut OHImageSourceNative,
+        ) -> ImageErrorCode;
+        fn OH_ImageSourceNative_CreatePixelmap(
+            source: *mut OHImageSourceNative,
+            options: *mut OHDecodingOptions,
+            pixelmap: *mut *mut OHPixelmapNative,
+        ) -> ImageErrorCode;
+        fn OH_ImageSourceNative_Release(source: *mut OHImageSourceNative) -> ImageErrorCode;
+        fn OH_DecodingOptions_Create(options: *mut *mut OHDecodingOptions) -> ImageErrorCode;
+        fn OH_DecodingOptions_SetPixelFormat(
+            options: *mut OHDecodingOptions,
+            pixel_format: i32,
+        ) -> ImageErrorCode;
+        fn OH_DecodingOptions_Release(options: *mut OHDecodingOptions) -> ImageErrorCode;
+    }
+
+    #[link(name = "pixelmap")]
+    unsafe extern "C" {
+        fn OH_PixelmapImageInfo_Create(info: *mut *mut OHPixelmapImageInfo) -> ImageErrorCode;
+        fn OH_PixelmapImageInfo_GetWidth(
+            info: *mut OHPixelmapImageInfo,
+            width: *mut u32,
+        ) -> ImageErrorCode;
+        fn OH_PixelmapImageInfo_GetHeight(
+            info: *mut OHPixelmapImageInfo,
+            height: *mut u32,
+        ) -> ImageErrorCode;
+        fn OH_PixelmapImageInfo_GetRowStride(
+            info: *mut OHPixelmapImageInfo,
+            row_stride: *mut u32,
+        ) -> ImageErrorCode;
+        fn OH_PixelmapImageInfo_Release(info: *mut OHPixelmapImageInfo) -> ImageErrorCode;
+        fn OH_PixelmapNative_GetImageInfo(
+            pixelmap: *mut OHPixelmapNative,
+            info: *mut OHPixelmapImageInfo,
+        ) -> ImageErrorCode;
+        fn OH_PixelmapNative_GetByteCount(
+            pixelmap: *mut OHPixelmapNative,
+            size: *mut usize,
+        ) -> ImageErrorCode;
+        fn OH_PixelmapNative_AccessPixels(
+            pixelmap: *mut OHPixelmapNative,
+            addr: *mut *mut c_void,
+        ) -> ImageErrorCode;
+        fn OH_PixelmapNative_Release(pixelmap: *mut OHPixelmapNative) -> ImageErrorCode;
+    }
+
+    const PIXEL_FORMAT_RGBA_8888: i32 = 3;
+
+    pub fn decode_primary(bytes: &[u8]) -> Result<Rgb32FImage> {
+        if bytes.is_empty() {
+            return Err(anyhow!("Empty HEIC payload"));
+        }
+        unsafe {
+            let mut source = ptr::null_mut();
+            let mut options = ptr::null_mut();
+            let mut pixelmap = ptr::null_mut();
+            let decoded = (|| {
+                let mut rc = OH_ImageSourceNative_CreateFromData(
+                    bytes.as_ptr() as *mut u8,
+                    bytes.len(),
+                    &mut source,
+                );
+                if rc != 0 || source.is_null() {
+                    return Err(anyhow!(
+                        "OHOS ImageSource rejected the HEIC container (code {rc})"
+                    ));
+                }
+                rc = OH_DecodingOptions_Create(&mut options);
+                if rc != 0 || options.is_null() {
+                    return Err(anyhow!("OH_DecodingOptions_Create failed (code {rc})"));
+                }
+                rc = OH_DecodingOptions_SetPixelFormat(options, PIXEL_FORMAT_RGBA_8888);
+                if rc != 0 {
+                    return Err(anyhow!(
+                        "OH_DecodingOptions_SetPixelFormat failed (code {rc})"
+                    ));
+                }
+                rc = OH_ImageSourceNative_CreatePixelmap(source, options, &mut pixelmap);
+                if rc != 0 || pixelmap.is_null() {
+                    return Err(anyhow!("OHOS system HEIC decoder failed (code {rc})"));
+                }
+                let mut info = ptr::null_mut();
+                rc = OH_PixelmapImageInfo_Create(&mut info);
+                if rc != 0 || info.is_null() {
+                    return Err(anyhow!("OH_PixelmapImageInfo_Create failed (code {rc})"));
+                }
+                let mut width = 0u32;
+                let mut height = 0u32;
+                let mut stride = 0u32;
+                rc = OH_PixelmapNative_GetImageInfo(pixelmap, info);
+                if rc != 0 {
+                    OH_PixelmapImageInfo_Release(info);
+                    return Err(anyhow!("OH_PixelmapNative_GetImageInfo failed (code {rc})"));
+                }
+                let rc_w = OH_PixelmapImageInfo_GetWidth(info, &mut width);
+                let rc_h = OH_PixelmapImageInfo_GetHeight(info, &mut height);
+                let rc_s = OH_PixelmapImageInfo_GetRowStride(info, &mut stride);
+                OH_PixelmapImageInfo_Release(info);
+                if rc_w != 0 || rc_h != 0 {
+                    return Err(anyhow!(
+                        "OHOS HEIC pixelmap size query failed (width code {rc_w}, height code {rc_h})"
+                    ));
+                }
+                if width == 0 || height == 0 {
+                    return Err(anyhow!("OHOS HEIC decode produced an empty pixelmap"));
+                }
+                let stride = if rc_s == 0 && stride >= width * 4 {
+                    stride as usize
+                } else {
+                    let mut byte_count = 0usize;
+                    rc = OH_PixelmapNative_GetByteCount(pixelmap, &mut byte_count);
+                    if rc == 0 && byte_count >= width as usize * 4 {
+                        byte_count / height as usize
+                    } else {
+                        width as usize * 4
+                    }
+                };
+                let mut addr = ptr::null_mut();
+                rc = OH_PixelmapNative_AccessPixels(pixelmap, &mut addr);
+                if rc != 0 || addr.is_null() {
+                    return Err(anyhow!("OH_PixelmapNative_AccessPixels failed (code {rc})"));
+                }
+                let buffer =
+                    std::slice::from_raw_parts(addr as *const u8, stride * height as usize);
+                let mut data = Vec::with_capacity(width as usize * height as usize * 3);
+                for row in buffer.chunks_exact(stride).take(height as usize) {
+                    for rgba in row[..width as usize * 4].chunks_exact(4) {
+                        data.push(srgb_decode(rgba[0] as f32 / 255.0));
+                        data.push(srgb_decode(rgba[1] as f32 / 255.0));
+                        data.push(srgb_decode(rgba[2] as f32 / 255.0));
+                    }
+                }
+                Rgb32FImage::from_raw(width, height, data)
+                    .ok_or_else(|| anyhow!("Invalid HEIC image size"))
+            })();
+            if !pixelmap.is_null() {
+                OH_PixelmapNative_Release(pixelmap);
+            }
+            if !options.is_null() {
+                OH_DecodingOptions_Release(options);
+            }
+            if !source.is_null() {
+                OH_ImageSourceNative_Release(source);
+            }
+            decoded
+        }
+    }
 }

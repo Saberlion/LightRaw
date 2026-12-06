@@ -78,9 +78,9 @@ pub const NON_RAW_EXTENSIONS: &[&str] = &[
     "pnm", "pbm", "pgm", "ppm", "pam", // Netpbm family
 ];
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "windows", target_os = "macos", target_env = "ohos"))]
 pub const OS_DECODED_EXTENSIONS: &[&str] = &["heic", "heif"];
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_env = "ohos")))]
 pub const OS_DECODED_EXTENSIONS: &[&str] = &[];
 
 pub fn is_raw_file<P: AsRef<Path>>(path: P) -> bool {

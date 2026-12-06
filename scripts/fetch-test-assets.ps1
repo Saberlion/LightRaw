@@ -23,7 +23,10 @@ $Raw = @(
   @{ p = 'raw/nikon/Nikon_Z8_high_efficiency.NEF'; mb = 23; url = 'https://raw.pixls.us/data/Nikon/Z%208/Nikon_Z8_high_efficiency_low.NEF' },
   @{ p = 'raw/fujifilm/Fujifilm_X-T5_DSCF0022.RAF'; mb = 27; url = 'https://raw.pixls.us/data/Fujifilm/X-T5/DSCF0022.RAF' },
   @{ p = 'raw/hasselblad/Hasselblad_X2D_100C_Job_0079.fff'; mb = 153; url = 'https://raw.pixls.us/data/Hasselblad/X2D%20100C/Job_0079.fff' },
-  @{ p = 'raw/panasonic/Panasonic_DC-S5M2_P1126458_mechanical.RW2'; mb = 36; url = 'https://raw.pixls.us/data/Panasonic/DC-S5M2/P1126458_mechanical.RW2' }
+  @{ p = 'raw/panasonic/Panasonic_DC-S5M2_P1126458_mechanical.RW2'; mb = 36; url = 'https://raw.pixls.us/data/Panasonic/DC-S5M2/P1126458_mechanical.RW2' },
+  # HEIC container sample (ISO BMFF `mif1`): exercises the OHOS system
+  # ImageSource decode path (decode/heic.rs) and WIC/ImageIO on desktop.
+  @{ p = 'heic/libheif_example.heic'; mb = 0.7; url = 'https://raw.githubusercontent.com/strukturag/libheif/master/examples/example.heic' }
 )
 
 $root = Resolve-Path $Dest -ErrorAction SilentlyContinue
