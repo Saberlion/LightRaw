@@ -495,7 +495,16 @@ export function useFileOperations(
             );
           }
 
-          if (isAndroid || isOhos) {
+          if (isOhos) {
+            // The FileKit flow stages picker bytes into the app cache since
+            // 2026-12-06 (EntryAbility pickFiles: the picker grant covers the
+            // URI, not the resolved path), same as the album flow - register
+            // the staged files for cleanup when the import worker completes.
+            setOhosImportStaging(validFiles);
+            await startImportFiles(validFiles, targetPath, DEFAULT_IMPORT_SETTINGS);
+            return;
+          }
+          if (isAndroid) {
             await startImportFiles(validFiles, targetPath, DEFAULT_IMPORT_SETTINGS);
             return;
           }

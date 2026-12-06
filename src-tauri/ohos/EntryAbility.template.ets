@@ -1494,20 +1494,41 @@ export default class EntryAbility extends RustAbility {
     }
     const documentPicker = new picker.DocumentViewPicker(this.context);
     this.boundPickerResult<Array<string>>(documentPicker.select(options), [], 'pick_files', 180000)
-      .then((uris: Array<string>) => {
-      const paths: Array<string> = [];
-      if (uris) {
-        for (const rawUri of uris) {
+      .then(async (uris: Array<string>) => {
+      // The picker grant is bound to the URI entry, not to the resolved path
+      // (select-user-file: select() yields a temporary read authorization on
+      // the URI). Reading the resolved path from the Rust process is outside
+      // that grant's scope - on Mate 80 (2026-12-06) such a path read of a
+      // media-library asset in collab-desktop sync transition silently
+      // returned 724KB of ZEROS (no error), which imported as a hollow,
+      // undecodable file (permanent grey grid card). Stage the bytes through
+      // the granted URI first - the same fd-based pattern with strict size
+      // equality as the album import - and hand sandbox paths to Rust.
+      const staged: Array<string> = [];
+      if (uris && uris.length > 0) {
+        const stagingDir: string = `${this.context.cacheDir}/import_staging/pick_${requestId}`;
+        if (!fs.accessSync(stagingDir)) {
+          fs.mkdirSync(stagingDir, true);
+        }
+        for (let i = 0; i < uris.length; i++) {
+          const rawUri: string = uris[i];
+          let name: string;
           try {
-            paths.push(new fileUri.FileUri(rawUri).path || rawUri);
+            name = this.galleryAssetName(rawUri, i);
           } catch (e) {
-            console.error(`[RapidRAW] file URI path resolution failed for ${rawUri}: ${JSON.stringify(e)}`);
-            paths.push(rawUri);
+            name = `picked_${i}.bin`;
+          }
+          const target: string = `${stagingDir}/${name}`;
+          const ok: boolean = await this.copyGalleryAsset(rawUri, target);
+          if (ok) {
+            staged.push(target);
+          } else {
+            console.error(`[RapidRAW] pick_files: staging copy failed for ${rawUri}`);
           }
         }
       }
-      console.info(`[RapidRAW] pick_files -> ${paths.length} file(s)`);
-      resolvePickFiles(requestId, paths);
+      console.info(`[RapidRAW] pick_files -> ${staged.length} staged file(s)`);
+      resolvePickFiles(requestId, staged);
     }).catch((e: BusinessError) => {
       console.error(`[RapidRAW] file picker failed: ${JSON.stringify(e)}`);
       resolvePickFiles(requestId, []);

@@ -723,12 +723,21 @@ pub fn generate_single_thumbnail_and_cache(
         before_decode,
     );
 
-    if let Ok(thumb_image) = thumb_result
-        && let (Ok(small_data), Ok(medium_data)) = (
-            encode_thumbnail(&thumb_image, target_width_small),
-            encode_thumbnail(&thumb_image, target_width_medium),
-        )
-    {
+    // Surface decode failures: a silent None here used to leave permanent grey
+    // grid cards with no diagnostic anywhere (Mate 80 hollow-file incident,
+    // 2026-12-06).
+    let thumb_image = match thumb_result {
+        Ok(image) => image,
+        Err(error) => {
+            log::warn!("[thumbnail] decode failed for {path_str}: {error}");
+            return None;
+        }
+    };
+
+    if let (Ok(small_data), Ok(medium_data)) = (
+        encode_thumbnail(&thumb_image, target_width_small),
+        encode_thumbnail(&thumb_image, target_width_medium),
+    ) {
         let _ = fs::write(&small_path, &small_data);
         let _ = fs::write(&medium_path, &medium_data);
         crate::app::storage::record_thumbnail_write((small_data.len() + medium_data.len()) as u64);
@@ -739,6 +748,7 @@ pub fn generate_single_thumbnail_and_cache(
             is_edited,
         ));
     }
+    log::warn!("[thumbnail] JPEG encode failed for {path_str}");
     None
 }
 
@@ -811,6 +821,14 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                                 &medium_path,
                                 rating,
                                 is_edited,
+                            );
+                        } else {
+                            // Silent None here used to leave a permanent grey
+                            // card with no diagnostic anywhere (Mate 80
+                            // 2026-12-06: a hollow all-zero import). Log it.
+                            log::warn!(
+                                "[thumbnail] generation produced no result for '{}' (decode/encode failure, unreadable or corrupt source); grid keeps its placeholder",
+                                path_to_process
                             );
                         }
                         increment_thumbnail_progress(&state, &app_clone);

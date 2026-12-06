@@ -673,9 +673,13 @@ mod file_bridge {
     use std::sync::Mutex;
 
     /// Upper bound for an ArkTS bridge round-trip (BUG-2026-12-01-06). Picker
-    /// dialogs are user-paced; 30s covers slow FUSE walks while still failing
-    /// fast on a dead channel instead of parking the command forever.
-    const BRIDGE_TIMEOUT_SECS: u64 = 30;
+    /// dialogs are user-paced and the ArkTS side bounds them at 180s
+    /// (boundPickerResult); the bridge timeout must sit ABOVE that, otherwise
+    /// a user who browses longer than the old 30s gets a spurious "bridge did
+    /// not respond" failure while the still-open picker's later result is
+    /// discarded (observed in picker driving, 2026-12-06). 185s still fails
+    /// fast enough on a dead channel instead of parking the command forever.
+    const BRIDGE_TIMEOUT_SECS: u64 = 185;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use napi_ohos::bindgen_prelude::Result;

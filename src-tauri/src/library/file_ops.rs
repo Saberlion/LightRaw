@@ -922,7 +922,26 @@ fn is_truncated_image_file(path: &Path) -> Result<bool, String> {
     let jpeg = magic[..JPEG_SOI.len()] == JPEG_SOI;
     let png = magic == PNG_SIG;
     if !jpeg && !png {
-        return Ok(false);
+        // Positive corruption for hollow/mis-headed files: an all-zero head
+        // matches no supported format (JPEG FF D8, PNG 89 50, WEBP 'RIFF',
+        // HEIC/AVIF 'ftyp' at offset 4, TIFF II/MM, BMP 'BM', GIF 'GIF8') -
+        // a sparse file copied while a cloud/collab sync was still
+        // materializing reads exactly like this (Mate 80 2026-12-06: 724KB of
+        // zeros that passed every size guard because the zeros copied
+        // "completely"). For jpg/png the missing signature is equally
+        // decisive. The fail-open philosophy below stays reserved for READ
+        // ERRORS (FUSE EPERM), never for successfully-read garbage.
+        if magic == [0u8; 8] {
+            return Ok(true);
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let mismatch = (matches!(ext.as_str(), "jpg" | "jpeg") && magic[..2] != [0xFF, 0xD8])
+            || (ext == "png" && magic[0] != 0x89);
+        return Ok(mismatch);
     }
 
     // Reads a short buffer at `pos`; Err on a physical failure, Ok(None) past EOF.
