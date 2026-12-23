@@ -1,4 +1,4 @@
-﻿# AGC 权限一致性整改 · 「只在隐私政策中的权限」驳回
+# AGC 权限一致性整改 · 「只在隐私政策中的权限」驳回
 
 > 驳回原文：检测到当前软件包 user_grant 类型的权限与隐私政策中声明的权限不一致，请修改后提交。
 > 只在隐私政策中的权限：[WRITE_IMAGEVIDEO, READ_WRITE_DESKTOP_DIRECTORY, READ_WRITE_DOCUMENTS_DIRECTORY, READ_WRITE_DOWNLOAD_DIRECTORY]
