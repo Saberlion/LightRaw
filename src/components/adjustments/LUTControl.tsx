@@ -82,7 +82,7 @@ export default function LUTControl({
   const isOhos = useSettingsStore((state) => state.isOhos);
   // Custom LUT import rides tauri-plugin-dialog (desktop) or the OHOS FileKit
   // bridge; the OHOS path is unverified, so the import entry points are not
-  // rendered there for now (temporarily — see docs/HARMONYOS_PORTING.md).
+  // rendered there for now (temporarily — see docs/porting/HARMONYOS_PORTING.md).
   const canImportLuts = !isOhos;
 
   const [isExpanded, setIsExpanded] = useState(false);
@@ -516,7 +516,7 @@ export default function LUTControl({
 
               {/* Custom LUT import is unavailable on OHOS for now: the FileKit
                   bridge path is unverified, so every import entry point is
-                  simply not rendered there (docs/HARMONYOS_PORTING.md). With no
+                  simply not rendered there (docs/porting/HARMONYOS_PORTING.md). With no
                   custom LUTs to show either, the whole section hides. */}
               {(customLuts.length > 0 || canImportLuts) && (
                 <div>

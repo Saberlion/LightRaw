@@ -254,7 +254,7 @@ pub fn run_lama_inpainting(
 
     // Tensor layout per backend: ORT keeps the variable 32-aligned size; the
     // CANN `.om` graph is compiled with a static 768x768 input
-    // (docs/LAMA_CANN_NPU_ANALYSIS.md §3), so the NPU path always pads to the
+    // (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3), so the NPU path always pads to the
     // fixed side and the shared decode below crops back to (fw, fh). Extreme
     // aspect ratios can still exceed the budget on one axis; clamp both sides
     // there (rare; slightly lower resolution, still correct, and PatchMatch

@@ -2,7 +2,7 @@
 #
 # Lives at scripts/build-ohos.ps1 so it survives TEMP cleanup; repo root is derived
 # from this script's location. Machine-local prerequisites still apply (porting doc
-# docs/HARMONYOS_PORTING.md section 8): DevEco Studio, ohos-devstudio junctions,
+# docs/porting/HARMONYOS_PORTING.md section 8): DevEco Studio, ohos-devstudio junctions,
 # ~/.cargo/bin clang wrappers, cargo-tauri (feat/open-harmony fork), ohrs,
 # and the ONNX Runtime source submodule (git submodule update --init --recursive).
 #
@@ -35,7 +35,7 @@ param(
   [switch]$SkipOrtBuild,         # do not build ONNX Runtime from source (use an existing libs/ohos/<abi>/libonnxruntime.so)
   [switch]$RebuildOrt,           # force a clean ONNX Runtime source build
   [switch]$ResetHvigor,          # kill hvigor daemons first; default is to REUSE the warm daemon (~20-25 s faster per build). Use when a build hangs on a stale daemon.
-  [switch]$NoTethering,          # build without the tethering feature (default ON since the phone Connect tab needs it; docs/OHOS_USB_TETHERING_PLAN.md)
+  [switch]$NoTethering,          # build without the tethering feature (default ON since the phone Connect tab needs it; docs/porting/OHOS_USB_TETHERING_PLAN.md)
   [ValidateSet('thin', 'fat')]
   [string]$Lto = 'thin'          # release-profile LTO override (CARGO_PROFILE_RELEASE_LTO). Default 'thin': ThinLTO
                                   # partitions + codegens in parallel, cutting minutes off every -Release link vs the
@@ -199,7 +199,7 @@ if (-not $SkipOrtBuild) {
 
 # ---------- 2.5b libgphoto2 tethering stack (vendored pins) ----------
 # Same pattern as ORT above: build from the pinned submodules when the libs
-# are missing (docs/OHOS_USB_TETHERING_PLAN.md §4.1), then point the Rust
+# are missing (docs/porting/OHOS_USB_TETHERING_PLAN.md §4.1), then point the Rust
 # link path at the HAP libs dir. Tethering is optional at runtime (AI-style
 # graceful degradation), so the stack build is only mandatory with the feature
 # on — which is the default for this script.
@@ -417,7 +417,7 @@ try {
   } else {
     Write-Host "no source-built libonnxruntime.so under src-tauri/libs/ohos/$targetAbi - HAP ships without ORT (AI degrades gracefully)"
   }
-  # libgphoto2 tethering stack (docs/OHOS_USB_TETHERING_PLAN.md). The two core
+  # libgphoto2 tethering stack (docs/porting/OHOS_USB_TETHERING_PLAN.md). The two core
   # libs ride in via the cargo stage's DT_NEEDED copy; the usb1 io driver and
   # the camlibs are dlopen'd at runtime from CAMLIBS/IOLIBS (lib.rs setup points
   # both at the app lib dir), so they need the same post-package injection
@@ -531,7 +531,7 @@ try {
   # (AGC submission / hand-off) must not silently lose the NPU path.
   if ($cannInjected -lt $cannLibs.Count) {
     $cannMsg = "CANN injection: $cannInjected/$($cannLibs.Count) libs present under src-tauri\libs\ohos\$targetAbi (missing $($cannLibs.Count - $cannInjected))"
-    if ($Release) { Fail "$cannMsg - release builds require the full CANN set (see docs/HARMONYOS_PORTING.md NPU provisioning)" }
+    if ($Release) { Fail "$cannMsg - release builds require the full CANN set (see docs/porting/HARMONYOS_PORTING.md NPU provisioning)" }
     Write-Host "!! $cannMsg - NPU path degrades to ORT at runtime" -ForegroundColor Yellow
   }
   else {
@@ -574,12 +574,12 @@ try {
   # registry entry (d117f706): upstream 404, never bundled, and its fallback
   # rung is unreachable on CANN-capable SoCs.
   # LaMa fp16-weight `.om` is NOT bundled on purpose: it fails NPU runtime Init
-  # (partition overflow — docs/LAMA_CANN_NPU_ANALYSIS.md §4); fp32w is the only
+  # (partition overflow — docs/npu/LAMA_CANN_NPU_ANALYSIS.md §4); fp32w is the only
   # device-proven variant.
   $releaseNpuModels = @(
     'nind_v2.om',                    #  59.2 MB  CANN/HIAI denoise (ai_denoise_backend=npu)
     'lama_fp32w.om',                 # 205.3 MB  CANN/HIAI LaMa quick erase (static 768x768, §6.34)
-    '2xBHI_small_span_rapidraw.om'   # CANN/HIAI RapidRes upscale (tile 544x544, docs/RAPIDRES_NPU_FEASIBILITY.md)
+    '2xBHI_small_span_rapidraw.om'   # CANN/HIAI RapidRes upscale (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
   )
   $modelsDir = if ($ModelsDir) { $ModelsDir } else { "$repo\src-tauri\libs\ohos\models" }
   if ($Release) {

@@ -5,7 +5,7 @@
 Fork of [CyberTimon/RapidRAW](https://github.com/CyberTimon/RapidRAW) — a GPU-accelerated, non-destructive RAW editor — being ported to HarmonyOS/OpenHarmony. Tauri v2 app: React 19 + TypeScript frontend in `src/`, Rust backend in `src-tauri/`.
 
 - `main` mirrors upstream RapidRAW (Windows/macOS/Linux + Android); `feature/harmonyos-port` is the port work.
-- **`docs/HARMONYOS_PORTING.md` (Chinese, this branch's `docs/`) is the authoritative porting doc**: phase progress, verified command sequences, risk register. Read it before touching port code; do not reconstruct its recipes from memory.
+- **`docs/porting/HARMONYOS_PORTING.md` (Chinese, this branch's `docs/`) is the authoritative porting doc**: phase progress, verified command sequences, risk register. Read it before touching port code; do not reconstruct its recipes from memory.
 - Port strategy: Tauri community `feat/open-harmony` branch wired in via `[patch.crates-io]` in `src-tauri/Cargo.toml`. While patches are in place, **all platforms build against the fork** (tauri 2.11.5, not upstream 2.12).
 
 ## Commands
@@ -29,11 +29,11 @@ No frontend tests, no Rust unit tests. Verification = lint + typecheck + clippy 
 
 Every model the app runs at inference time must have a golden test — ORT/ONNX set: SAM, EfficientSAM3 (encoder/decoders), U-2Net/skyseg, BiRefNet, DepthAnything V2, CLIP, LaMa, NIND, MediaPipe face-landmarks/selfie, superres (`2xBHI`); CANN `.om` set: `nind_v2`, `u2net`. No new model ships, and no runtime change lands, without one.
 
-- **Definition**: fixed, seeded input (synthetic tensor or fixture image) run through the **production inference path** → output checked against a recorded golden reference: **NaN/Inf count must be 0**, plus min/max/mean (float outputs) or a byte digest (mask/patch outputs) within tolerance. Baseline values are recorded in the test report under `docs/reports/` the first time they are captured.
+- **Definition**: fixed, seeded input (synthetic tensor or fixture image) run through the **production inference path** → output checked against a recorded golden reference: **NaN/Inf count must be 0**, plus min/max/mean (float outputs) or a byte digest (mask/patch outputs) within tolerance. Baseline values are recorded in the test report under `docs/testing/reports/` the first time they are captured.
 - **Run on host x86** whenever a model file, its URL/SHA pin (`ai/models.rs`), or inference-path Rust code changes.
 - **Run on a real OHOS device** whenever `scripts/build-ort-ohos.ps1` changes (flags, patches, ORT pin) or a model is first enabled on OHOS. Cross-compiled MLAS kernels can silently emit all-NaN output that only surfaces as garbage pixels: BUG-2026-11-23-01 (`lama_fp16.onnx`, fp32 I/O, 1837056/1837056 NaN on the OHOS build while x86 official builds were healthy; found only via on-device pixel diff, fixed by disabling fp16 dispatch in `scripts/build-ort-ohos.ps1`). Precedent harnesses: the `[lama] output stats` log + NaN guard in `ai/lama.rs` (in-app), and the x86 Python ORT probe with fixed input + stats comparison (isolation).
 - **fp16-weight models (`*_fp16.onnx`) get the golden test on every runtime/platform change without exception** — the fp16 kernel path is the historically broken one.
-- New models or runtime changes must add/update the matching TC-AI cases in `docs/TEST_CASES.md` §3.12 (lightraw-qa skill maintenance rule).
+- New models or runtime changes must add/update the matching TC-AI cases in `docs/testing/TEST_CASES.md` §3.12 (lightraw-qa skill maintenance rule).
 
 ## Conventions & gotchas
 
@@ -48,7 +48,7 @@ Every model the app runs at inference time must have a golden test — ORT/ONNX 
 
 ## HarmonyOS port rules (`feature/harmonyos-port`)
 
-Violating any of these breaks builds — details in `docs/HARMONYOS_PORTING.md` §6. New OHOS integration code belongs in `src-tauri/src/ohos_integration.rs`.
+Violating any of these breaks builds — details in `docs/porting/HARMONYOS_PORTING.md` §6. New OHOS integration code belongs in `src-tauri/src/ohos_integration.rs`.
 
 - **The OHOS target satisfies `target_os = "linux"`** (with `target_env = "ohos"`), so bare `target_os = "linux"` / `any(windows, linux)` gates pull GTK/webkit2gtk into OHOS builds. Established cfg vocabulary: OHOS `target_env = "ohos"`; mobile `any(target_os = "android", target_env = "ohos")`; desktop Linux `all(target_os = "linux", not(target_env = "ohos"))`; desktop trio `any(windows, macos, all(linux, not(ohos)))`.
 - **Never run bare `cargo update`.** Cargo.lock is load-bearing: the archmage trio (archmage 0.9.28 + archmage-macros 0.9.28 + magetypes 0.9.26) breaks all aarch64 builds if macros drifts, and `windows` is hand-pinned to 0.62.2 (gpu-allocator vs wgpu-hal conflict). Update with explicit package lists, then re-verify host and `aarch64-unknown-linux-ohos` checks.
@@ -68,7 +68,7 @@ Violating any of these breaks builds — details in `docs/HARMONYOS_PORTING.md` 
   3. v200 warmup"成功"后仍崩、flag 被移除 → 无限崩循环 → 成功后保留 flag（`686e4e96`）
   4. **根因**：后台 decode 预热线程在同一适配器上创建第二个 wgpu 设备 → v200 必崩 → OHOS 上不再启动该线程（`5cf8986a`），decode GPU 按需惰性初始化
 
-  5. **第 5 轮（2026-12-03/04，BUG-2026-12-03-02）**：deferred 主线程首帧窗在 v200 仍概率性 SIGSEGV（9/60 冷启 = 15.0%，Wilson CI 8.1–26.1%；锁屏/解锁无关；Mate 60/910 对照 0/38 异族）。符号化栈 = 设备创建期**第一个** `vkCreateDescriptorSetLayout`（wgpu-hal `Device::new` 内部 BGL）；反汇编 + 跨进程同值故障地址 + 寄存器标签字节野值（`"et_physi"`/`"vlocalCo"`/`"ord_S0"`）⇒ **驱动全局描述符池容器 packed 字段被当指针的确定性缺陷**（`docs/MALEOON_V200_DEFECT_REPORT.md`），概率仅来自路径/槽命中。OHOS 已单 device（decode 共享主 device，`context.rs` BUG-2026-11-28-33/36 修复），**无第二创建事件可消除**；时机/线程/锁类缓解全部证伪。**规则**：不得再为此缺陷尝试时机类修复；厂商报告 + OTA 后按本条配方复测（18 冷启/轮）；GLES 后端降级（v200 族）仅作厂商不修且发布候选仍崩时的预案
+  5. **第 5 轮（2026-12-03/04，BUG-2026-12-03-02）**：deferred 主线程首帧窗在 v200 仍概率性 SIGSEGV（9/60 冷启 = 15.0%，Wilson CI 8.1–26.1%；锁屏/解锁无关；Mate 60/910 对照 0/38 异族）。符号化栈 = 设备创建期**第一个** `vkCreateDescriptorSetLayout`（wgpu-hal `Device::new` 内部 BGL）；反汇编 + 跨进程同值故障地址 + 寄存器标签字节野值（`"et_physi"`/`"vlocalCo"`/`"ord_S0"`）⇒ **驱动全局描述符池容器 packed 字段被当指针的确定性缺陷**（`docs/porting/MALEOON_V200_DEFECT_REPORT.md`），概率仅来自路径/槽命中。OHOS 已单 device（decode 共享主 device，`context.rs` BUG-2026-11-28-33/36 修复），**无第二创建事件可消除**；时机/线程/锁类缓解全部证伪。**规则**：不得再为此缺陷尝试时机类修复；厂商报告 + OTA 后按本条配方复测（18 冷启/轮）；GLES 后端降级（v200 族）仅作厂商不修且发布候选仍崩时的预案
 
   **规则**：
   - `get_or_init_gpu_context` 内不得 `thread::spawn` 任何会调用 `request_device` 或 `vkCreate*` 的闭包（OHOS cfg 排除）

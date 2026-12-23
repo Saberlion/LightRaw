@@ -135,7 +135,7 @@ function resolveDevEco(): DevEco {
         const sdk = fs.existsSync(path.join(alias, 'native', 'llvm', 'bin', 'clang.exe')) ? alias : real;
         if (sdk === real) {
           log(`   (no ohos-devstudio junction alias — using ${real})`);
-          log('    cc-rs may split HMS include paths with spaces; create the alias per docs/HARMONYOS_PORTING.md §6.1');
+          log('    cc-rs may split HMS include paths with spaces; create the alias per docs/porting/HARMONYOS_PORTING.md §6.1');
         }
         return { dev, sdk };
       }
@@ -147,7 +147,7 @@ function resolveDevEco(): DevEco {
     if (!fs.existsSync(path.join(dev, 'jbr', 'bin', 'java'))) fail(`DevEco Studio not found at ${dev}`);
     return { dev, sdk: path.join(dev, 'sdk', 'default', 'openharmony') };
   }
-  fail('DevEco Studio has no Linux build — use a Windows/macOS host (docs/HARMONYOS_PORTING.md §8)');
+  fail('DevEco Studio has no Linux build — use a Windows/macOS host (docs/porting/HARMONYOS_PORTING.md §8)');
 }
 
 // ---------- cc-rs wrappers (CC_<triple> family) ----------

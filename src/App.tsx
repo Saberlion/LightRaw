@@ -348,7 +348,7 @@ function App() {
   useEffect(() => {
     if (useUIStore.getState().layoutMode !== layoutMode) setUI({ layoutMode });
   }, [layoutMode, setUI]);
-  // Phone tab shell (docs/HARMONYOS_PHONE_LAYOUT.md §3): only the OHOS phone
+  // Phone tab shell (docs/porting/HARMONYOS_PHONE_LAYOUT.md §3): only the OHOS phone
   // in its compact (portrait) layout gets the bottom tab navigation. Android
   // keeps its existing phone layout for now; landscape crosses 600px into
   // wide mode and drops the shell for the larger canvas.
@@ -624,7 +624,7 @@ function App() {
 
   useEffect(() => {
     // OHOS: generative replace (ai-connector backend) is desktop-only
-    // (docs/HARMONYOS_PORTING.md §6.32) — no connector address can be
+    // (docs/porting/HARMONYOS_PORTING.md §6.32) — no connector address can be
     // configured, so skip the status polling and its event listener entirely.
     if (isOhos) return;
     const unlisten = listen('ai-connector-status-update', (event: any) => {

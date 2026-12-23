@@ -1,6 +1,6 @@
 # build-gphoto-ohos.ps1 - cross-compile the libgphoto2 tethering stack for OpenHarmony
 #
-# Builds, from the vendored pins (docs/OHOS_USB_TETHERING_PLAN.md §4.1):
+# Builds, from the vendored pins (docs/porting/OHOS_USB_TETHERING_PLAN.md §4.1):
 #   libusb 1.0.29          (static -> linked into libgphoto_port_usb1.so)
 #   libltdl (GNU libtool)  (static -> embedded in libgphoto2/libgphoto2_port)
 #   libgphoto2 2.5.34      (core + port + usb1 io driver + ptp2/canon/directory camlibs)
@@ -185,7 +185,7 @@ if (-not (Test-Path $inner)) { Fail "missing $inner" }
 $ndkMsys = ToMsys $ndk
 $jobs = if ($Jobs -gt 0) { "$Jobs" } else { '0' }   # 0 -> inner script uses nproc
 
-# ---------- ld shim (docs/HARMONYOS_PORTING.md §6.30) ----------
+# ---------- ld shim (docs/porting/HARMONYOS_PORTING.md §6.30) ----------
 # libtool asks the compiler for its linker via `clang -print-prog-name=ld`,
 # which is a PATH lookup for "ld" -> it would find MSYS2's PE ld.exe. On
 # x86_64 that ld answers the `-m elf_x86_64` probe well enough to be treated

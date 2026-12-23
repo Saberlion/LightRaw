@@ -43,7 +43,7 @@ use tokio::sync::Mutex as TokioMutex;
 #[cfg(target_env = "ohos")]
 const OM_PERF_MODE_CNN: i32 = 4;
 /// Static input side of the LaMa `.om` graph; the ORT path keeps variable
-/// 32-aligned sizes (docs/LAMA_CANN_NPU_ANALYSIS.md §3).
+/// 32-aligned sizes (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3).
 #[cfg(target_env = "ohos")]
 pub(crate) const LAMA_OM_SIDE: usize = 768;
 
@@ -983,7 +983,7 @@ fn denoise_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> 
 }
 
 /// The LaMa `.om` is converted from the same ONNX with its inputs pinned to a
-/// static 768x768 (docs/LAMA_CANN_NPU_ANALYSIS.md §3): fp32 NCHW I/O, two
+/// static 768x768 (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3): fp32 NCHW I/O, two
 /// inputs in omg topological first-use order (image 3ch, then mask 1ch).
 #[cfg(target_env = "ohos")]
 fn lama_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
@@ -1006,7 +1006,7 @@ fn lama_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> boo
 
 /// The RapidRes `.om` is converted from the same ONNX with its tile input
 /// pinned to the upscale tile size (544x544, overlap 16) and must upscale
-/// exactly 2x (docs/RAPIDRES_NPU_FEASIBILITY.md §1).
+/// exactly 2x (docs/npu/RAPIDRES_NPU_FEASIBILITY.md §1).
 #[cfg(target_env = "ohos")]
 fn upscale_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
     const TILE: usize = crate::ai::tiling::UPSCALE_TILE_SIZE;
@@ -1083,7 +1083,7 @@ pub async fn get_or_init_upscale_model(
     // OpenHarmony NPU path, mirroring the denoise selection: the shared NPU
     // backend setting gates it, a side-loaded SoC-specific `.om` provides the
     // graph (converted from the same ONNX with its tile input pinned to
-    // 544x544 — docs/RAPIDRES_NPU_FEASIBILITY.md §6). Any problem falls
+    // 544x544 — docs/npu/RAPIDRES_NPU_FEASIBILITY.md §6). Any problem falls
     // back to ORT.
     #[cfg(target_env = "ohos")]
     {
@@ -1228,7 +1228,7 @@ pub async fn get_or_init_lama_model(
 
     // OpenHarmony NPU path, mirroring the denoise selection: the shared NPU
     // backend setting gates it and a side-loaded SoC-specific `.om` provides
-    // the graph (fp32 weights, static 768x768 — docs/LAMA_CANN_NPU_ANALYSIS.md).
+    // the graph (fp32 weights, static 768x768 — docs/npu/LAMA_CANN_NPU_ANALYSIS.md).
     // Any problem falls back to the ORT model.
     #[cfg(target_env = "ohos")]
     {
@@ -1253,7 +1253,7 @@ pub async fn get_or_init_lama_model(
                 // FFC-dense graph: keep the vendor default perf mode — mode 4
                 // is the small-op-dense CNN optimum and is NOT validated for
                 // this model; the fp32w .om is device-proven with the default
-                // (docs/LAMA_CANN_NPU_ANALYSIS.md §3 chain C).
+                // (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3 chain C).
                 match crate::ohos_integration::om::OmModel::new(&om_path, -1) {
                     Ok(model) if lama_om_contract_matches(&model) => {
                         log::info!("NPU mode: using CANN .om LaMa inpainting model.");
@@ -1349,7 +1349,7 @@ pub struct Esam3Prompt {
 
 /// Denoise model backend. ORT is the default on every platform; on
 /// OpenHarmony the NPU backends are selected through the AI denoise
-/// backend setting (docs/AI_DENOISE_HW_ACCELERATION.md).
+/// backend setting (docs/npu/AI_DENOISE_HW_ACCELERATION.md).
 pub enum DenoiseSession {
     Ort(Mutex<Session>),
     /// MindSpore Lite NNRT (.ms model).
@@ -1363,7 +1363,7 @@ pub enum DenoiseSession {
 /// LaMa inpainting model backend — the same NPU selection story as
 /// `DenoiseSession` (the shared `ai_denoise_backend` setting gates the whole
 /// NPU stack). The `.om` variant is compiled with a static 768x768 input;
-/// the ORT path keeps variable 32-aligned sizes (docs/LAMA_CANN_NPU_ANALYSIS.md).
+/// the ORT path keeps variable 32-aligned sizes (docs/npu/LAMA_CANN_NPU_ANALYSIS.md).
 pub enum LamaSession {
     Ort(Mutex<Session>),
     /// CANN/HIAI (.om model, fp32 weights, 768x768 static I/O).

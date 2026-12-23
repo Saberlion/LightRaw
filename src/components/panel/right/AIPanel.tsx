@@ -463,7 +463,7 @@ export default function AIPanel() {
   const isAiFree = aiProvider === 'ai-free';
 
   // OHOS: prompt-based generative replace (ai-connector / cloud backends) is
-  // desktop-only (docs/HARMONYOS_PORTING.md §6.32). isGenerativeAvailable=false
+  // desktop-only (docs/porting/HARMONYOS_PORTING.md §6.32). isGenerativeAvailable=false
   // forces the local LaMa fast-inpaint path and hides the prompt input.
   const isGenerativeAvailable = !isOhos && aiProvider === 'ai-connector' && isAIConnectorConnected;
 

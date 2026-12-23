@@ -182,7 +182,7 @@ export default function TitleBar() {
               taps to the wrong window op, so the system decor bar provides
               the buttons natively and we don't render our own (the handlers
               above stay wired for a future re-enable). See
-              docs/HARMONYOS_PORTING.md §6.4. */}
+              docs/porting/HARMONYOS_PORTING.md §6.4. */}
           {isLinux && !isOhos && (
             <div className="flex items-center gap-2 pr-2 h-full">
               <button

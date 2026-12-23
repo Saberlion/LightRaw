@@ -154,7 +154,7 @@ export default class EntryAbility extends RustAbility {
     } catch (e) {
       console.error(`[RapidRAW] avoidAreaChange subscribe failed: ${JSON.stringify(e)}`);
     }
-    // Idle auto-download (docs/AI_MODEL_AUTO_DOWNLOAD.md): focus loss on a
+    // Idle auto-download (docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md): focus loss on a
     // 2in1 multi-window desktop is a system-provided idle signal. ACTIVE =
     // focused (idle clock reset), INACTIVE = unfocused (clock starts).
     try {
@@ -224,7 +224,7 @@ export default class EntryAbility extends RustAbility {
     // rects live in the system bar where they belong; the frontend hides its
     // own button cluster on OHOS (TitleBar.tsx) and window dragging goes
     // through the startMoving bridge. Machine-local post-init patch — see
-    // docs/HARMONYOS_PORTING.md 6.4.
+    // docs/porting/HARMONYOS_PORTING.md 6.4.
   }
 
   // On-demand user-grant permission request, one attempt per permission per
@@ -299,7 +299,7 @@ export default class EntryAbility extends RustAbility {
     return null;
   }
 
-  // Machine-local post-init patch — see docs/HARMONYOS_PORTING.md 6.4.
+  // Machine-local post-init patch — see docs/porting/HARMONYOS_PORTING.md 6.4.
   private async registerRapidrawWindowController(win: window.Window): Promise<void> {
     try {
       const libName: string = 'liblightraw.so';
@@ -421,7 +421,7 @@ export default class EntryAbility extends RustAbility {
     }
   }
 
-  // ---- Idle auto-download bridge (docs/AI_MODEL_AUTO_DOWNLOAD.md) ----
+  // ---- Idle auto-download bridge (docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md) ----
   //
   // Pushes the two condition groups the Rust scheduler needs: network
   // state (wifiManager: Wi-Fi up + connected + hotspot off) and idle
@@ -819,7 +819,7 @@ export default class EntryAbility extends RustAbility {
 
   // Ability lifecycle = the phone idle signal: backgrounded apps get
   // frozen unless they hold a continuous task, so the Rust scheduler
-  // holds one for the whole download session (docs/AI_MODEL_AUTO_DOWNLOAD.md).
+  // holds one for the whole download session (docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md).
   onForeground(): void {
     super.onForeground();
     this.pushIdleEvent('lifecycle', true);

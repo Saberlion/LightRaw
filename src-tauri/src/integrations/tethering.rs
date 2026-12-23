@@ -54,7 +54,7 @@ impl CameraSession {
     }
 }
 
-/// OpenHarmony USB open layer (docs/OHOS_USB_TETHERING_PLAN.md §3.1).
+/// OpenHarmony USB open layer (docs/porting/OHOS_USB_TETHERING_PLAN.md §3.1).
 ///
 /// OHOS does not give apps global USB enumeration; the only route to a USB
 /// camera is opening its authorized usbfs node and handing the fd to
@@ -193,7 +193,7 @@ mod ohos_usb {
     }
 }
 
-/// Bridge to the ArkTS side for `@ohos.usbManager` (docs/OHOS_USB_TETHERING_PLAN.md).
+/// Bridge to the ArkTS side for `@ohos.usbManager` (docs/porting/OHOS_USB_TETHERING_PLAN.md).
 ///
 /// HarmonyOS labels `/dev/bus/usb` as SELinux `dev_bus_usb_file` and denies app
 /// domains `read`/`getattr` on it, so scanning usbfs yields nothing however the
@@ -550,7 +550,7 @@ pub async fn tether_connect(app_handle: tauri::AppHandle) -> Result<String, Stri
             #[cfg(all(target_os = "linux", target_env = "ohos"))]
             let descriptor = {
                 // OHOS: wrap the first usbfs node that opens and reports a
-                // camera (docs/OHOS_USB_TETHERING_PLAN.md §3.1). The fd lives
+                // camera (docs/porting/OHOS_USB_TETHERING_PLAN.md §3.1). The fd lives
                 // in CameraSession for the whole session.
                 let mut found: Option<(gphoto2::camera::CameraDescriptor, usb_manager::GrantedDevice)> =
                     None;

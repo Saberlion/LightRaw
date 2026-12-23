@@ -1,5 +1,5 @@
 // Semantic gradient tracks for the phone inspector's single-parameter slider
-// (docs/HARMONYOS_PHONE_UI_P2.md §3.4). Phone-owned visual assets only: the
+// (docs/porting/HARMONYOS_PHONE_UI_P2.md §3.4). Phone-owned visual assets only: the
 // gradients mirror the bidirectional-parameter semantics of the shared
 // `trackClassName` usages in the desktop color panel, but nothing shared is
 // modified. Keys are tool ids from `../groups`.

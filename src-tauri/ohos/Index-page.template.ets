@@ -1,6 +1,6 @@
 ﻿import { DefaultXComponent } from '@ohos-rs/ability';
 
-// Custom @Entry page (machine-local patch — docs/HARMONYOS_PORTING.md §6.5):
+// Custom @Entry page (machine-local patch — docs/porting/HARMONYOS_PORTING.md §6.5):
 // the crate's own MainPage (0.4.0-beta.0) has no back-gesture handling, and
 // ability-level onBackPressed can only background or destroy the app — it
 // would fire even when the webview just wanted to close a modal. This page

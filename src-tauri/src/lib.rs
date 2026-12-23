@@ -297,7 +297,7 @@ pub fn run() {
 
             // Idle auto-download scheduler: pre-downloads the model set when
             // the device is idle on Wi-Fi with the hotspot off (OHOS only;
-            // the loop self-exits elsewhere). docs/AI_MODEL_AUTO_DOWNLOAD.md.
+            // the loop self-exits elsewhere). docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md.
             crate::ai::auto_download::spawn(app_handle.clone());
 
             // Start the file logger before the GPU backend decisions below: their

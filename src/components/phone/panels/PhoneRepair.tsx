@@ -279,7 +279,7 @@ export default function PhoneRepair() {
   };
 
   // OHOS: generative creation offers Quick Erase only (connector workflow is
-  // desktop-only, docs/HARMONYOS_PORTING.md §6.32); ai-free hides AI entirely.
+  // desktop-only, docs/porting/HARMONYOS_PORTING.md §6.32); ai-free hides AI entirely.
   const generativeTypes = useMemo(() => {
     const base = isOhos
       ? AI_GENERATIVE_CREATION_TYPES.filter((maskType) => maskType.type === Mask.QuickEraser)

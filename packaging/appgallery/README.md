@@ -88,7 +88,7 @@ hdc file recv /data/local/tmp/s.jpeg .
 - **隐私协议链接已更新为** `https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2068880948149116608`（2026-10-25 提供）：
   - `listing-copy.md` §7 与清单已同步；
   - `src/utils/ohosPrivacy.ts` 的兜底常量 `PRIVACY_STATEMENT_AGREEMENT_ID` 已改为 `2068880948149116608`（⚠️ 应用内生效需重新出包；平台下发链接时该常量本就只作兜底）；
-  - `docs/HARMONYOS_PORTING.md` §6.18 仍保留旧值 `2053968770484970432` 作为历史记录，尚未追加更新说明。
+  - `docs/porting/HARMONYOS_PORTING.md` §6.18 仍保留旧值 `2053968770484970432` 作为历史记录，尚未追加更新说明。
 - **设备状态**：截图期间把 app 主题临时改成 `dark` 以出片；**现已还原为 `system`** 并重启 app（`settings.json` 的 `theme` 字段）。
 - `tools/`（驱动/降采样/加工脚本）与 `screenshots/_alt-16x9-crop/`（备选裁切版）按约定保留，便于下个版本重拍。
 - **图库里是测试样片**：`rapidraw_test.png` / `fresh_cann_test.jpg` 文件名带测试色彩（截图里只体现为卡片文字）。若上架前想要更干净的画面，可换样片后按 §5 重拍。

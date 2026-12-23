@@ -1100,7 +1100,7 @@ export default function PhoneSettings({
     () => [
       { id: 'cpu', label: t('settings.processing.ai.providers.cpu'), icon: Cpu },
       // OHOS: no self-hosted AI connector — generative replace is desktop-only
-      // (docs/HARMONYOS_PORTING.md §6.32).
+      // (docs/porting/HARMONYOS_PORTING.md §6.32).
       ...(!isOhos
         ? [{ id: 'ai-connector', label: t('settings.processing.ai.providers.aiConnector'), icon: Server }]
         : []),

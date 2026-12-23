@@ -1,4 +1,4 @@
-//! Idle auto-download scheduler (docs/AI_MODEL_AUTO_DOWNLOAD.md).
+//! Idle auto-download scheduler (docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md).
 //!
 //! Pre-downloads every downloadable model once the device is idle on Wi-Fi
 //! with the hotspot off. OHOS-only by construction: the network and idle

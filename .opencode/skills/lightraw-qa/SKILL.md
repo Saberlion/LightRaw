@@ -1,13 +1,13 @@
 ---
 name: LightRaw QA
-description: LightRaw 全量质量保障技能:鸿蒙移植 TC-* 用例集(192 条/18 模块,docs/TEST_CASES.md)+ test-assets 语料回归 + 静态门禁 + 测试报告流转。触发场景:测试用例、测试执行、回归测试、测试报告、TC-BUILD/TC-PLAT/TC-PATH/TC-FILE/TC-EXPORT/TC-AI 等模块测试、静态门禁、test-assets 语料、D-TA-01 复测、鸿蒙真机/模拟器测试。测试执行子代理必须使用 volceapi/deepseek-v4.1-flash 模型。
+description: LightRaw 全量质量保障技能:鸿蒙移植 TC-* 用例集(192 条/18 模块,docs/testing/TEST_CASES.md)+ test-assets 语料回归 + 静态门禁 + 测试报告流转。触发场景:测试用例、测试执行、回归测试、测试报告、TC-BUILD/TC-PLAT/TC-PATH/TC-FILE/TC-EXPORT/TC-AI 等模块测试、静态门禁、test-assets 语料、D-TA-01 复测、鸿蒙真机/模拟器测试。测试执行子代理必须使用 volceapi/deepseek-v4.1-flash 模型。
 ---
 
 # LightRaw QA(TC 用例集 + test-assets 语料回归)
 
 本仓**无自动化测试套件**(见根 `AGENTS.md`)。测试体系分两层:
 
-1. **`docs/TEST_CASES.md` 用例集**(主):鸿蒙移植专项 + 核心功能回归,192 条用例、18 个模块(TC-* 编号),含优先级、环境矩阵、工具方法;
+1. **`docs/testing/TEST_CASES.md` 用例集**(主):鸿蒙移植专项 + 核心功能回归,192 条用例、18 个模块(TC-* 编号),含优先级、环境矩阵、工具方法;
 2. **`test-assets/` 语料回归**(辅):14 个 RAW/JPEG 资产的加载/解码/编辑管线回归 + 已知缺陷 D-TA-01 复测。
 
 本文件中的路径均相对仓库根目录。
@@ -27,10 +27,10 @@ volceapi/deepseek-v4.1-flash
 
 | 文档 | 角色 |
 |---|---|
-| `docs/TEST_CASES.md` | **用例集权威**:192 条、18 模块明细(§3.1–3.18)、优先级 P0–P2、环境矩阵(§1.4)、工具与取证方法(§1.5)、静态门禁(§1.6)、维护约定(§5)。用例的"依据"列溯源到 `docs/HARMONYOS_PORTING.md` §6.x |
-| `docs/TEST_REPORT.md` | 汇总状态报告(✅/🟡/⚫/⬜ 统计 + 逐条明细) |
-| `docs/TEST_REPORT_TEMPLATE.md` | 每轮执行的空白模板(基本信息/环境前置检查/门禁快照/执行记录/缺陷/性能/结论) |
-| `docs/reports/TEST_REPORT_<yyyy-mm-dd>.md` | 历轮归档(最新:2026-11-07 双机全量,192 条:✅142 / 🟡22 / 🔴3 / ➖1 / ⚪24) |
+| `docs/testing/TEST_CASES.md` | **用例集权威**:192 条、18 模块明细(§3.1–3.18)、优先级 P0–P2、环境矩阵(§1.4)、工具与取证方法(§1.5)、静态门禁(§1.6)、维护约定(§5)。用例的"依据"列溯源到 `docs/porting/HARMONYOS_PORTING.md` §6.x |
+| `docs/testing/TEST_REPORT.md` | 汇总状态报告(✅/🟡/⚫/⬜ 统计 + 逐条明细) |
+| `docs/testing/TEST_REPORT_TEMPLATE.md` | 每轮执行的空白模板(基本信息/环境前置检查/门禁快照/执行记录/缺陷/性能/结论) |
+| `docs/testing/reports/TEST_REPORT_<yyyy-mm-dd>.md` | 历轮归档(最新:2026-11-07 双机全量,192 条:✅142 / 🟡22 / 🔴3 / ➖1 / ⚪24) |
 | `test-assets/MANIFEST.md` | 语料清单、SHA-256、已知缺陷 D-TA-01 |
 | `references/test-suite-map.md` | 本 skill 附带:TC 用例集速查卡(模块地图/环境矩阵/工具表,内容摘自 TEST_CASES.md,冲突以 TEST_CASES.md 为准) |
 | `references/test-matrix.md` | 本 skill 附带:test-assets 逐资产测试矩阵 |
@@ -41,7 +41,7 @@ volceapi/deepseek-v4.1-flash
 
 ### 1. 确定执行范围
 
-问清(或从用户请求推断):**全量 / 单模块 / 缺陷回归**。然后读 `docs/TEST_CASES.md` §2 用例索引,定位对应模块明细(§3.x)逐条执行。模块速览见 `references/test-suite-map.md`。
+问清(或从用户请求推断):**全量 / 单模块 / 缺陷回归**。然后读 `docs/testing/TEST_CASES.md` §2 用例索引,定位对应模块明细(§3.x)逐条执行。模块速览见 `references/test-suite-map.md`。
 
 ### 2. 静态门禁先跑([HOST],CI 硬门禁,必须全绿)
 
@@ -57,8 +57,8 @@ cargo check --target aarch64-unknown-linux-ohos   # OHOS(需 HARMONYOS_PORTING.m
 
 ### 3. 设备端执行与取证
 
-- 环境矩阵(HOST / SIM / DEV-A 2in1 主验证机 / DEV-B 大纹理 / DEV-C 平板 / DESK/AND)与 hdc/CDP/日志工具命令,速查 `references/test-suite-map.md`;完整版以 `docs/TEST_CASES.md` §1.4–1.5 为准。
-- 出包一律 `scripts\build-ohos.ps1 [-Target x86_64] [-Release] [-SkipBuild]`(仓库根执行);机械前置检查清单见 `docs/TEST_REPORT_TEMPLATE.md` §2(逐项勾选后再动设备)。
+- 环境矩阵(HOST / SIM / DEV-A 2in1 主验证机 / DEV-B 大纹理 / DEV-C 平板 / DESK/AND)与 hdc/CDP/日志工具命令,速查 `references/test-suite-map.md`;完整版以 `docs/testing/TEST_CASES.md` §1.4–1.5 为准。
+- 出包一律 `scripts\build-ohos.ps1 [-Target x86_64] [-Release] [-SkipBuild]`(仓库根执行);机械前置检查清单见 `docs/testing/TEST_REPORT_TEMPLATE.md` §2(逐项勾选后再动设备)。
 
 ### 4. 语料回归(test-assets,与 TC 用例并行或独立执行)
 
@@ -74,9 +74,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-jpeg-test-asset
 
 ### 5. 结果记录与报告流转
 
-- 每轮执行:复制 `docs/TEST_REPORT_TEMPLATE.md` → `docs/reports/TEST_REPORT_<yyyy-mm-dd>.md`,逐条填 ✅/❌/🟡/⚫/⬜ + 证据。
+- 每轮执行:复制 `docs/testing/TEST_REPORT_TEMPLATE.md` → `docs/testing/reports/TEST_REPORT_<yyyy-mm-dd>.md`,逐条填 ✅/❌/🟡/⚫/⬜ + 证据。
 - **证据格式**(TEST_CASES.md §5 约定):命令原文 + 输出片段 + 截图字节数(判界面状态)+ app.log 摘录 + 导出字节数/SHA256 + PSS。
-- 执行完一轮后,把结论同步回 `docs/TEST_REPORT.md` §1 摘要(或保留为独立轮次归档)。
+- 执行完一轮后,把结论同步回 `docs/testing/TEST_REPORT.md` §1 摘要(或保留为独立轮次归档)。
 - 新缺陷按模板 §5 记 `BUG-<date>-<seq>`;语料类缺陷沿用 `test-assets/MANIFEST.md` 的 `D-TA-XX` 格式。
 
 ### 6. 用例维护约定(TEST_CASES.md §5,改动代码后必读)

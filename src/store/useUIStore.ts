@@ -330,7 +330,7 @@ export interface UIState {
   // form factor shows. Tab switching never remounts the underlying library
   // data flow — only the visible tab content changes.
   phoneTab: PhoneTab;
-  // Phone editor inspector selection (docs/HARMONYOS_PHONE_UI_P2.md §3.2):
+  // Phone editor inspector selection (docs/porting/HARMONYOS_PHONE_UI_P2.md §3.2):
   // active group + tool. Not persisted — cold starts open the light group.
   phoneInspector: PhoneInspectorState;
   // Phone editor bottom sheet (P2 §4): at most one sheet open; closed by the

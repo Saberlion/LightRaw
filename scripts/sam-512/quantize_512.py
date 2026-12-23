@@ -9,7 +9,7 @@ Two recipes:
           which the on-device ORT build does not ship).
 
 Peak RSS of the static path is ~11.5 GB on the 512 model (the 1024 model needs
-> 24 GB and kills the WSL VM, see docs/HARMONYOS_PORTING.md §6.29-4).
+> 24 GB and kills the WSL VM, see docs/porting/HARMONYOS_PORTING.md §6.29-4).
 
 Usage:
     python quantize_512.py static  <encoder_512_fp32.onnx> <out.onnx> <calib_512.bin> [MatMul,Conv]

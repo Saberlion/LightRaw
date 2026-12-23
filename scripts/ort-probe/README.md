@@ -54,4 +54,4 @@ hdc shell "cd /data/local/tmp/ort && LD_LIBRARY_PATH=/data/local/tmp/ort \
 | BiRefNet | 9761.2 ms | 10745.0 ms | 0.91×（CPU 更快） |
 
 结论与调优（perfmode、线程数、为什么不要反量化）见
-`docs/HARMONYOS_PORTING.md` §6.29 与 `docs/reports/TEST_REPORT_2026-11-07.md` §12.28–§12.30。
+`docs/porting/HARMONYOS_PORTING.md` §6.29 与 `docs/testing/reports/TEST_REPORT_2026-11-07.md` §12.28–§12.30。

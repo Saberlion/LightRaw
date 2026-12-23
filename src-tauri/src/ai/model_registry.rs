@@ -1,6 +1,6 @@
 //! AI model registry — the single source of truth for every model asset
 //! the app can load at inference time, plus the Settings model-management
-//! view built on top of it (docs/AI_MODEL_MANAGEMENT_DESIGN.md).
+//! view built on top of it (docs/ai-models/AI_MODEL_MANAGEMENT_DESIGN.md).
 //!
 //! Every download pin (URL + SHA256) lives here; `ai/models.rs` builds the
 //! runtime sessions from these assets. The registry is also the only
@@ -120,7 +120,7 @@ const DENOISE_SHA256: &str = "ee3586279d514df557ff3f7dec6df37fafc51ba5d3a3435b2c
 
 // NPU denoise models (OpenHarmony only). The .ms build comes from
 // scripts/convert-nind-ms.ps1 (ONNX -> Pad surgery -> converter_lite 2.7.0);
-// full recipe + pinned hashes: docs/AI_DENOISE_HW_ACCELERATION.md section 5.6.
+// full recipe + pinned hashes: docs/npu/AI_DENOISE_HW_ACCELERATION.md section 5.6.
 #[cfg(target_env = "ohos")]
 const DENOISE_MS_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/nind_denoise_utnet_684.ms?download=true";
 #[cfg(target_env = "ohos")]
@@ -137,14 +137,14 @@ pub const DENOISE_OM_FILENAME: &str = "nind_v2.om";
 
 /// CANN (.om) LaMa inpainting build, sideloaded per SoC: fp32 weights
 /// (the fp16-weight variant fails NPU runtime Init — partition overflow —
-/// docs/LAMA_CANN_NPU_ANALYSIS.md §4).
+/// docs/npu/LAMA_CANN_NPU_ANALYSIS.md §4).
 #[cfg(target_env = "ohos")]
 pub const LAMA_OM_FILENAME: &str = "lama_fp32w.om";
 
 /// CANN/HIAI RapidRes `.om` — same provisioning channel as `nind_v2.om`:
 /// bundled into release HAPs by build-ohos.ps1 ($releaseNpuModels) since
 /// 2026-11-27, always SoC-specific, built with `omg --platform=<soc>` per
-/// docs/RAPIDRES_NPU_FEASIBILITY.md. Per-SoC IO contract checks reject a
+/// docs/npu/RAPIDRES_NPU_FEASIBILITY.md. Per-SoC IO contract checks reject a
 /// wrong-SoC bundled copy and fall back to ORT.
 #[cfg(target_env = "ohos")]
 pub const UPSCALE_OM_FILENAME: &str = "2xBHI_small_span_rapidraw.om";

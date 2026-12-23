@@ -8,7 +8,7 @@
    by the system gphotofs (FUSE) at /mnt/data/external/mtp-<vid>-<pid> (DECIMAL ids,
    e.g. mtp-1356-3704 = Sony 054c:0e78). gphotofs claims interface 0 through its own
    usbfs fd, so libusb_claim_interface inside libgphoto2 fails with EBUSY and every
-   tether_connect attempt dies (docs/HARMONYOS_PORTING.md 6.30, commit ffc466fb).
+   tether_connect attempt dies (docs/porting/HARMONYOS_PORTING.md 6.30, commit ffc466fb).
 
    Root-unmounting the gphotofs mount frees the interface. This helper lists every
    mtp-* mount on the device and unmounts them (lazy when busy), then verifies.

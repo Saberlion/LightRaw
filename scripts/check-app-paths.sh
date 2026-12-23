@@ -5,7 +5,7 @@
 #    directly in port code - use crate::app_paths::*."
 #
 # On OHOS the tauri fork resolves these with desktop XDG semantics, i.e. onto
-# the FUSE user storage where writes fail with EPERM (see docs/HARMONYOS_PORTING.md
+# the FUSE user storage where writes fail with EPERM (see docs/porting/HARMONYOS_PORTING.md
 # 6.13). The upstream module split of 2026-11-15 reintroduced a direct call in
 # library/thumbnails.rs and silently stalled the whole thumbnail worker on
 # device (D-TA-03) - this gate exists so that class of regression cannot land

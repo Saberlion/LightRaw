@@ -233,7 +233,7 @@ fn main() {
             println!("cargo:rustc-env=ORT_STRATEGY=manual");
         } else {
             println!(
-                "cargo:warning=libonnxruntime.so for OpenHarmony not found at {:?}. AI features will be unavailable at runtime until it is provided. See docs/HARMONYOS_PORTING.md (Phase 1).",
+                "cargo:warning=libonnxruntime.so for OpenHarmony not found at {:?}. AI features will be unavailable at runtime until it is provided. See docs/porting/HARMONYOS_PORTING.md (Phase 1).",
                 ohos_lib
             );
         }

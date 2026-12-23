@@ -1,7 +1,7 @@
 # LightRaw — AppGallery（华为应用市场 / AGC）上架文案
 
 > 用途：AGC 控制台「应用信息 / 版本信息」各文本字段的填写稿。
-> 事实来源：`README.md`、`src/i18n/locales/{zh-CN,en}.json`、`docs/HARMONYOS_PORTING.md`（§6.15 / §6.17 / §6.18）、
+> 事实来源：`README.md`、`src/i18n/locales/{zh-CN,en}.json`、`docs/porting/HARMONYOS_PORTING.md`（§6.15 / §6.17 / §6.18）、
 > `src-tauri/gen/ohos/entry/src/main/module.json5` + `resources/base/element/string.json`、
 > `src-tauri/gen/ohos/AppScope/app.json5` + `AppScope/resources/base/element/string.json`、`src/utils/ohosPrivacy.ts`。
 > 品牌名以**包内 `app_name` / `EntryAbility_label`（均为 `LightRaw`）**为准。凡仓库中查不到的字段，本文件显式标注「仓库中未找到」，不作推测。
@@ -179,7 +179,7 @@ The interface ships in 15 languages, including English, Simplified Chinese, Trad
 **⚠️ 与仓库现存取值的差异（需同步，否则平台弹窗与包内回退不一致）**：
 
 - `src/utils/ohosPrivacy.ts` 仍写着旧值 `PRIVACY_STATEMENT_AGREEMENT_ID = '2053968770484970432'`（连同 `PRIVACY_STATEMENT_BASE`），属应用内**兜底**常量；要跟随本次上架取值为 `2068880948149116608` 需改该常量。
-- `docs/HARMONYOS_PORTING.md` §6.18（第 4 节配方与实测行）记录的也是旧 `agreementId=2053968770484970432`，属历史记录；若以新协议为准，应在其后追加一条更新说明。
+- `docs/porting/HARMONYOS_PORTING.md` §6.18（第 4 节配方与实测行）记录的也是旧 `agreementId=2053968770484970432`，属历史记录；若以新协议为准，应在其后追加一条更新说明。
 
 ---
 

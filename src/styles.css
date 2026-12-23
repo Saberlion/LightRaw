@@ -161,7 +161,7 @@
     background-color: theme('colors.hover-color');
   }
 
-  /* Phone shell (docs/HARMONYOS_PHONE_LAYOUT.md): thicker, more visible
+  /* Phone shell (docs/porting/HARMONYOS_PHONE_LAYOUT.md): thicker, more visible
      scrollbars — the 6px effective desktop thumb is too thin on a 366px
      viewport with a 3.5 dpr screen, and touch scrolling benefits from a
      grabbable thumb. */
@@ -517,7 +517,7 @@
  * are intentionally unlayered so they win over Tailwind's `@layer utilities`
  * regardless of selector specificity.
  *
- * Covered patterns (docs/HARMONYOS_PORTING.md 6.21):
+ * Covered patterns (docs/porting/HARMONYOS_PORTING.md 6.21):
  *   opacity-0 group-hover:opacity-100          -> always visible
  *   opacity-100 group-hover:opacity-0          -> never hidden
  *   pointer-events-none group-hover:pointer-events-auto

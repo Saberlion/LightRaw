@@ -545,7 +545,7 @@ function ToolContent({
 }
 
 /**
- * Phone editor inspector (docs/HARMONYOS_PHONE_UI_P2.md §3): the compact
+ * Phone editor inspector (docs/porting/HARMONYOS_PHONE_UI_P2.md §3): the compact
  * bottom sheet's five-band skeleton — parameter row + big slider (①②),
  * options row (③, group-specific), secondary tool rail (④) and the group bar
  * (⑤, always visible, also the collapsed-state strip). Fully self-contained:

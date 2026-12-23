@@ -4,7 +4,7 @@
 //! glue code. It is only compiled for `*-unknown-linux-ohos` targets, which
 //! report `target_os = "linux"` + `target_env = "ohos"`.
 //!
-//! Porting guide & progress tracker: `docs/HARMONYOS_PORTING.md`.
+//! Porting guide & progress tracker: `docs/porting/HARMONYOS_PORTING.md`.
 
 #[cfg(target_env = "ohos")]
 pub fn initialize_ohos(window: &tauri::WebviewWindow) {
@@ -21,7 +21,7 @@ pub fn initialize_ohos(window: &tauri::WebviewWindow) {
     // paths to the same launch pipeline the desktop uses (docs 6.22).
     system_bridge::flush_pending_open_files(window.app_handle());
 
-    // Phase 2 work items (see docs/HARMONYOS_PORTING.md):
+    // Phase 2 work items (see docs/porting/HARMONYOS_PORTING.md):
     // - File access via FileKit / photoAccessHelper: DONE (file_bridge +
     //   EntryAbility picker handlers, see 6.6/6.7).
     // - Gallery export (save_image_bytes_to_ohos_gallery): DONE (6.7).
@@ -41,7 +41,7 @@ pub fn initialize_ohos(window: &tauri::WebviewWindow) {
 // window APIs. The frontend instead invokes the `ohos_window_control` command
 // below, which forwards through a ThreadsafeFunction to a JS callback that
 // the generated EntryAbility (gen/ohos, machine-local patch — see
-// docs/HARMONYOS_PORTING.md §6.4) registers at startup. The callback runs on
+// docs/porting/HARMONYOS_PORTING.md §6.4) registers at startup. The callback runs on
 // the JS thread and executes the real `@ohos.window` APIs
 // (minimize / maximize / restore / startMoving).
 
@@ -327,7 +327,7 @@ mod system_bridge {
         APP_HANDLE.get().map(f)
     }
 
-    // ---- idle auto-download bridge (docs/AI_MODEL_AUTO_DOWNLOAD.md) ----
+    // ---- idle auto-download bridge (docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md) ----
     //
     // EntryAbility pushes the two condition groups the scheduler needs:
     //  - network state, collected from wifiManager (isWifiActive /
@@ -507,7 +507,7 @@ pub fn with_app_handle<R>(f: impl FnOnce(&tauri::AppHandle) -> R) -> Option<R> {
     system_bridge::with_handle(f)
 }
 
-// ---- idle auto-download accessors (docs/AI_MODEL_AUTO_DOWNLOAD.md) ----
+// ---- idle auto-download accessors (docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md) ----
 // cfg-gated thin wrappers so `ai::auto_download` compiles unchanged on every
 // platform; off OHOS the preconditions are never met and the scheduler exits.
 
@@ -1622,7 +1622,7 @@ pub fn set_ohos_keep_screen_on(enabled: bool) -> Result<(), String> {
 // reused across Predict calls and NEVER destroyed (destroying them
 // segfaults); teardown = ModelDestroy + ContextDestroy only — and we omit
 // even that (leak-until-exit; process exit reclaims). See POC comments and
-// `docs/HARMONYOS_PORTING.md`.
+// `docs/porting/HARMONYOS_PORTING.md`.
 
 #[cfg(target_env = "ohos")]
 pub mod ms_lite {
@@ -1869,7 +1869,7 @@ pub mod ms_lite {
 
 // ---------------------------------------------------------------------------
 // CANN (.om / HIAI_MR) NPU backend for the NIND denoise model
-// (mask models run on ORT; see docs/AI_MODELS_V1.6.7.md)
+// (mask models run on ORT; see docs/ai-models/AI_MODELS_V1.6.7.md)
 // ---------------------------------------------------------------------------
 //
 // Runs omg-built `.om` models through the HiAI Foundation Model Runtime
@@ -1887,7 +1887,7 @@ pub mod ms_lite {
 //
 // The full lifecycle is device-proven by the campaign harness (reference C
 // implementation: hiai_mr_test7.c; recipes and measurements:
-// docs/MINDSPORE_LITE_NPU_EVAL.md §8.4). Device-proven rules baked in:
+// docs/npu/MINDSPORE_LITE_NPU_EVAL.md §8.4). Device-proven rules baked in:
 // - Buffers MUST be created through the HCL facade's
 //   `HIAI_MR_NDTensorBuffer_CreateFromNDTensorDesc` — ION/DMA-backed, with
 //   every buffer's fd validated >= 0. Plain tensor.so host-memory buffers

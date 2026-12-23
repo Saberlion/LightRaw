@@ -12,7 +12,7 @@
 # `cargo tauri ohos build` (ohrs derives tools as <OHOS_NDK_HOME>/native/llvm).
 # If unset, falls back to the DevEco Studio default install location. Consumed
 # via the CMAKE_TOOLCHAIN_FILE env var (picked up by cmake-rs); see
-# docs/HARMONYOS_PORTING.md "Phase 0" for the full cross-compilation recipe.
+# docs/porting/HARMONYOS_PORTING.md "Phase 0" for the full cross-compilation recipe.
 set(OHOS_TOOLCHAIN "$ENV{OHOS_NDK_HOME}")
 if(NOT OHOS_TOOLCHAIN)
   set(OHOS_TOOLCHAIN "C:/Program Files/Huawei/DevEco Studio/sdk/default/openharmony/native")

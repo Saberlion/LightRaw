@@ -1,7 +1,7 @@
 # npu-models — OHOS NPU 模型专用目录
 
 > 本目录集中存放 **OHOS NPU(CANN `.om`)链路的模型资产**:源 ONNX、转换产物、图手术中间文件与精度评估数据。二进制文件**不入库**(见根 `.gitignore`),本 README 与评估脚本入库,保证可复现。
-> 建立日期:2026-10-30 · 适用分支:`v1.6.7` · 目标平台:`kirinx90`(X90 与 XE90 实测等价,见 `docs/KIRIN_XE90_SUPPORT.md` §3.1)
+> 建立日期:2026-10-30 · 适用分支:`v1.6.7` · 目标平台:`kirinx90`(X90 与 XE90 实测等价,见 `docs/npu/KIRIN_XE90_SUPPORT.md` §3.1)
 
 ## 目录结构
 
@@ -36,7 +36,7 @@ npu-models/
 | `face_landmarks.om` | face ONNX | onnxsim → omg,`--input_shape` 固定 batch=1 | ✅ 生产构建完成;双机真实输入验证通过(关键点误差 <1 px,亚像素) |
 | `selfie_multiclass.om` | selfie ONNX | **Resize 手术**(`tf_half_pixel_for_nn`→`half_pixel`、`floor`→`round_prefer_floor`)→ omg | ✅ 生产构建完成;双机真实输入验证通过(argmax 一致率 99.9%) |
 
-转换命令(WSL,CANN Kit DDK 6.1.1.0;loader 包装见 `docs/CANN_MODEL_MIGRATION.md` §6.3):
+转换命令(WSL,CANN Kit DDK 6.1.1.0;loader 包装见 `docs/npu/CANN_MODEL_MIGRATION.md` §6.3):
 
 ```bash
 omg --framework=5 --model=<onnx> --output=<out> --platform=kirinx90 \
@@ -47,7 +47,7 @@ omg --framework=5 --model=<onnx> --output=<out> --platform=kirinx90 \
 
 真实照片 → 按应用侧预处理契约生成输入(`face:/255`、`selfie:/127.5-1`,均 NHWC `[1,256,256,3]`;NIND NCHW `[1,3,504,504]`)→
 ① WSL onnxruntime 跑源 ONNX 得参考输出;② `.om` 在 X90/XE90 用 `hiai_probe`(HIAI_MR 直连)跑同输入;
-③ 对比 `max_abs / mean_abs`,selfie 另算 argmax 类别一致率,NIND 另算 PSNR。结果记录在 `docs/CANN_MODEL_MIGRATION.md` §6.5。
+③ 对比 `max_abs / mean_abs`,selfie 另算 argmax 类别一致率,NIND 另算 PSNR。结果记录在 `docs/npu/CANN_MODEL_MIGRATION.md` §6.5。
 
 首轮结果(2026-10-30,3840×2400 实拍照片,双机):face 关键点 max 0.61/0.93 px;selfie argmax 一致率 99.90%/99.88%;NIND PSNR 69.6/69.4 dB。脚本:`prepare_eval.py`(生成输入 + ORT 参考)、`compare_outputs.py`(对比设备输出)。
 
@@ -55,4 +55,4 @@ omg --framework=5 --model=<onnx> --output=<out> --platform=kirinx90 \
 
 - `.om` 按 SoC 编译,当前只有 `kirinx90`;X90/XE90 实测互通,其他 Kirin 必须单独验证。
 - `.om` 体积大,通过 `scripts/build-ohos.ps1` 的注入流程或 CE 侧载分发,**不打进 git**。
-- `om/poc/` 里的 `esam3_*.om`、`u2net.om` 是历史 POC 产物,不在生产路径上(结论见 `docs/CANN_MODEL_MIGRATION.md` §7)。
+- `om/poc/` 里的 `esam3_*.om`、`u2net.om` 是历史 POC 产物,不在生产路径上(结论见 `docs/npu/CANN_MODEL_MIGRATION.md` §7)。

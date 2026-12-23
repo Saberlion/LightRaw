@@ -426,7 +426,7 @@ const AiProviderSwitch = ({ selectedProvider, onProviderChange, isOhos = false }
     () => [
       { id: 'cpu', label: t('settings.processing.ai.providers.cpu'), icon: Cpu },
       // OHOS: no self-hosted AI connector — generative replace is desktop-only
-      // (docs/HARMONYOS_PORTING.md §6.32); the AI panel degrades to local Quick
+      // (docs/porting/HARMONYOS_PORTING.md §6.32); the AI panel degrades to local Quick
       // Erase (LaMa fast inpaint).
       ...(!isOhos
         ? [{ id: 'ai-connector', label: t('settings.processing.ai.providers.aiConnector'), icon: Server }]
@@ -2394,7 +2394,7 @@ export default function SettingsPanel({
                   </div>
 
                    {/* AI model management: registry status view
-                       (docs/AI_MODEL_MANAGEMENT_DESIGN.md). The OHOS
+                       (docs/ai-models/AI_MODEL_MANAGEMENT_DESIGN.md). The OHOS
                        NPU-model status block above is superseded by the
                        per-model nind .om/.ms rows here. */}
                    <div className="p-6 bg-surface rounded-xl shadow-md">

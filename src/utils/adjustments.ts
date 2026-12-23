@@ -1322,7 +1322,7 @@ export const getVisibleAdjustmentSections = (layout?: AdjustmentLayout): string[
 // Effects sub-section is hidden by default so the same tool does not show
 // twice. The Effects entry stays user-reenableable from the section submenu
 // (AdjustmentSectionsSubMenu) — both placements render the shared
-// LUTControl and evolve independently (docs/HARMONYOS_PORTING.md §6.44).
+// LUTControl and evolve independently (docs/porting/HARMONYOS_PORTING.md §6.44).
 export const DEFAULT_HIDDEN_ADJUSTMENT_TOOLS = ['chromaticAberration', 'colorCalibration', 'lut'];
 
 export const getHiddenAdjustmentTools = (layout?: AdjustmentLayout): string[] =>

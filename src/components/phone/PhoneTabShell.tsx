@@ -264,7 +264,7 @@ interface PhoneTabShellProps {
 
 /**
  * Bottom tab shell for the OHOS phone (compact) library layout —
- * docs/HARMONYOS_PHONE_LAYOUT.md §3. Four tabs in a floating pill bar
+ * docs/porting/HARMONYOS_PHONE_LAYOUT.md §3. Four tabs in a floating pill bar
  * (CamRAW pattern: icon + label, selected = accent color only, the bar never
  * grows a background block or indicator strip):
  *
@@ -310,7 +310,7 @@ export default function PhoneTabShell({
   // while the nav is hidden.
   const effectiveTab: PhoneTab = hideNav ? 'gallery' : phoneTab;
 
-  // Tethering tab (docs/OHOS_USB_TETHERING_PLAN.md §4.4): fifth tab, only when
+  // Tethering tab (docs/porting/OHOS_USB_TETHERING_PLAN.md §4.4): fifth tab, only when
   // the backend ships the feature; falls out cleanly on non-tethering builds.
   const tabs: Array<{ id: PhoneTab; label: string; Icon: React.ComponentType<{ size?: number; className?: string }> }> =
     [

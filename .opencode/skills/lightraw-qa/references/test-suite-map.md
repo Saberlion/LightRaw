@@ -1,7 +1,7 @@
 # TC 用例集速查卡
 
-> 本文件是 `.opencode/skills/lightraw-qa/SKILL.md` 的附件,内容摘自 `docs/TEST_CASES.md`(2026-10-25 版,192 条用例)。
-> 仅作速查:执行时以 `docs/TEST_CASES.md` 原文为准;两边冲突时以 TEST_CASES.md 为准并回改本文件。
+> 本文件是 `.opencode/skills/lightraw-qa/SKILL.md` 的附件,内容摘自 `docs/testing/TEST_CASES.md`(2026-10-25 版,192 条用例)。
+> 仅作速查:执行时以 `docs/testing/TEST_CASES.md` 原文为准;两边冲突时以 TEST_CASES.md 为准并回改本文件。
 
 ## 用例编号与优先级
 
@@ -31,7 +31,7 @@
 | 平板形态 | TC-PAD | 12 | 抽屉交互、悬浮窗宽窄、重启重授权 | §3.17 |
 | 相册导入 | TC-ALBUM | 5 | 相册 FAB、多选导入、暂存清理 | §3.18 |
 
-> 注:TEST_CASES.md §2 索引合计 175 条(未含后来补充的 TC-PAD 12 条与 TC-ALBUM 5 条);最新一轮全量实跑 192 条(见 `docs/reports/TEST_REPORT_2026-11-07.md`)。
+> 注:TEST_CASES.md §2 索引合计 175 条(未含后来补充的 TC-PAD 12 条与 TC-ALBUM 5 条);最新一轮全量实跑 192 条(见 `docs/testing/reports/TEST_REPORT_2026-11-07.md`)。
 
 ## 执行环境矩阵(§1.4)
 
@@ -73,7 +73,7 @@ cargo check --target aarch64-unknown-linux-ohos
 
 ## 当前状态基线(2026-11-07 双机全量,192 条)
 
-✅142 · 🟡22 · 🔴3 · ➖1(N/A)· ⚪24。主要待办(源自 `docs/TEST_REPORT.md` §1):
+✅142 · 🟡22 · 🔴3 · ➖1(N/A)· ⚪24。主要待办(源自 `docs/testing/TEST_REPORT.md` §1):
 
 - 真机 ≥60MP 基线与 AI 分级测试(TC-PERF-04 / TC-AI-05)
 - AGC 权限/隐私一致性审核走查(TC-SIGN-04/05)

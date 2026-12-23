@@ -440,7 +440,7 @@ fn run_tiled_upscale_om(
     let mut weight_sum = vec![0.0f32; out_w * out_h];
 
     // Benchmarking hook: CPU-vs-NPU comparisons read these lines from app.log
-    // (docs/MOBILE_SR_MODELS_SURVEY.md P0, RAPIDRES_NPU_FEASIBILITY §7).
+    // (docs/ai-models/MOBILE_SR_MODELS_SURVEY.md P0, RAPIDRES_NPU_FEASIBILITY §7).
     let total_start = std::time::Instant::now();
 
     for &y0 in &ys {

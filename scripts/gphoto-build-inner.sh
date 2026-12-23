@@ -18,7 +18,7 @@ set -e
 
 if [ -z "$JOBS" ] || [ "$JOBS" -le 0 ] 2>/dev/null; then JOBS=$(nproc); fi
 
-# libtool linker shadowing (docs/HARMONYOS_PORTING.md §6.30): re-prepend the
+# libtool linker shadowing (docs/porting/HARMONYOS_PORTING.md §6.30): re-prepend the
 # ld shim AFTER the login shell profile has prepended /usr/bin, so
 # `clang -print-prog-name=ld` resolves to the NDK lld instead of MSYS2's
 # PE ld.exe. Also force lt_cv_prog_gnu_ld=yes: lld's -v banner says

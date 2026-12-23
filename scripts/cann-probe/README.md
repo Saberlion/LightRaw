@@ -1,7 +1,7 @@
 # cann-probe — device-side CANN `.om` runner for golden evals
 
 Replaces the lost `%TEMP%\opencode\cannkit\hiai_mr_test7.c` harness
-(`docs/MINDSPORE_LITE_NPU_EVAL.md` §8.4). **Source is tracked on purpose** —
+(`docs/npu/MINDSPORE_LITE_NPU_EVAL.md` §8.4). **Source is tracked on purpose** —
 the TEMP copy vanished and blocked the kirin 9000s golden run (TC-AI-27 §5).
 
 ## What it is

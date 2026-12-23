@@ -34,7 +34,7 @@ import type { DataConfirmRequest } from './DataManagementSettings';
  * rides the existing `ai-model-download-*` job events) and delete (confirm
  * variant depends on bundled/side-load semantics; AI sessions are dropped
  * backend-side so the next use re-initializes cleanly).
- * docs/AI_MODEL_MANAGEMENT_DESIGN.md
+ * docs/ai-models/AI_MODEL_MANAGEMENT_DESIGN.md
  */
 
 type AiModelStatus = 'notInstalled' | 'ready' | 'corrupt' | 'bundled';

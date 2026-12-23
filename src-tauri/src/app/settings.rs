@@ -576,7 +576,7 @@ pub fn default_ai_gpu_acceleration() -> bool {
 }
 
 /// Settings → AI models: pre-download every downloadable model when the
-/// device is idle on Wi-Fi (OHOS only; docs/AI_MODEL_AUTO_DOWNLOAD.md).
+/// device is idle on Wi-Fi (OHOS only; docs/ai-models/AI_MODEL_AUTO_DOWNLOAD.md).
 pub fn default_auto_download_models() -> bool {
     true
 }

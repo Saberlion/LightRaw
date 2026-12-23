@@ -99,7 +99,7 @@ scripts\build-ohos.ps1
 scripts\build-ohos.ps1 -Release
 ```
 
-See `docs/HARMONYOS_PORTING.md` for the full porting guide, environment setup, and verification recipes.
+See `docs/porting/HARMONYOS_PORTING.md` for the full porting guide, environment setup, and verification recipes.
 
 ## Acknowledgments
 

@@ -5,7 +5,7 @@
  * settings sidecar), but this guard keeps future code and third-party
  * libraries from crashing on OHOS. When a storage is missing or throws on
  * access, an in-memory replacement is installed; values are NOT persisted
- * across restarts. See docs/HARMONYOS_PORTING.md 6.13.
+ * across restarts. See docs/porting/HARMONYOS_PORTING.md 6.13.
  */
 
 function createMemoryStorage(): Storage {

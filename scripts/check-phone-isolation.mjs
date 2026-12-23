@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Phone-space isolation gate (docs/HARMONYOS_PHONE_UI_P2.md §12.1).
+// Phone-space isolation gate (docs/porting/HARMONYOS_PHONE_UI_P2.md §12.1).
 //
 // Shared files must not import the phone component space
 // (src/components/phone/**) — the phone layout mounts through an explicit
@@ -147,7 +147,7 @@ if (violations.length > 0 || staleMounts.length > 0) {
   for (const entry of violations) console.error(`  ${entry}`);
   console.error(
     `\nPhone layout code belongs in src/components/phone/**; shared files reach it\n` +
-      `only through the ${MOUNT_POINTS.size} mount points (docs/HARMONYOS_PHONE_UI_P2.md §12.1).`,
+      `only through the ${MOUNT_POINTS.size} mount points (docs/porting/HARMONYOS_PHONE_UI_P2.md §12.1).`,
   );
   if (!reportOnly) process.exit(1);
 } else {
