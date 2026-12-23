@@ -1,4 +1,4 @@
-# AGC 权限一致性整改 · 「只在隐私政策中的权限」驳回
+﻿# AGC 权限一致性整改 · 「只在隐私政策中的权限」驳回
 
 > 驳回原文：检测到当前软件包 user_grant 类型的权限与隐私政策中声明的权限不一致，请修改后提交。
 > 只在隐私政策中的权限：[WRITE_IMAGEVIDEO, READ_WRITE_DESKTOP_DIRECTORY, READ_WRITE_DOCUMENTS_DIRECTORY, READ_WRITE_DOWNLOAD_DIRECTORY]
@@ -69,7 +69,7 @@
   - SHA256 `7B2CD07AAE7A548087C0A5BC413AED8712A7ADB65AF04B9B61610A4047334F5F`
   - 内层 HAP SHA256 `333FDA6C16C1BFF6CB2925EE7ADBBBCFE3706E06F0EDC53BCDB5FF833F892FA3`（release 签名，字节保真）+ .app 级签名块，双层验签通过
 - 复核（`tools/verify_package.py`）：48 个 .so 零调试段/零 symtab、无 ets/sourceMaps.map、权限集合断言通过。
-- 构建侧坑与修复见 §4；移植文档留档 `docs/HARMONYOS_PORTING.md` §6.31。
+- 构建侧坑与修复见 §4；移植文档留档 `docs/porting/HARMONYOS_PORTING.md` §6.31。
 - **待您操作**：托管隐私声明清空 5 项 user_grant（§3 文案）→ 声明过审 → 上传本 .app → 重提。
 - 残留提示：NPU 降噪模型 `nind_denoise_utnet_684.ms` 未内置（运行时下载/侧载），不阻塞提审。
 
