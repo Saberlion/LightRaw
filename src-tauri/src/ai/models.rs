@@ -16,7 +16,7 @@ use crate::ai::model_registry::{
 use crate::ai::model_registry::{
     DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
     DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
-    LAMA_OM_FILENAME, UPSCALE_OM_FILENAME,
+    LAMA_OM_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -281,7 +281,7 @@ pub struct AiModels {
     esam3_face_prompt: Mutex<Option<Arc<Esam3Prompt>>>,
     clip_tokenizer: Mutex<Option<Arc<Tokenizer>>>,
     face_landmarks: Mutex<Option<Shared<Session>>>,
-    face_segmenter: Mutex<Option<Shared<Session>>>,
+    face_segmenter: Mutex<Option<Shared<ModelSession>>>,
     depth_anything: Mutex<Option<Shared<ModelSession>>>,
     /// OHOS: the shared NPU backend setting captured at construction — the
     /// same `ai_denoise_backend == "npu"` switch that gates denoise/LaMa/
@@ -452,7 +452,7 @@ impl AiModels {
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if depth_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om DepthAnything V2 model.");
-                Some(ModelSession::depth_cann(model))
+                Some(ModelSession::cann(model))
             }
             Ok(_) => {
                 log::warn!(
@@ -554,7 +554,7 @@ impl AiModels {
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if esam3_text_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om ESAM3 text encoder.");
-                Some(ModelSession::esam3_text_cann(model))
+                Some(ModelSession::cann(model))
             }
             Ok(_) => {
                 log::warn!(
@@ -573,12 +573,54 @@ impl AiModels {
         }
     }
 
+    /// OHOS: try the CANN selfie-multiclass graphs. Order matters: on X90 the
+    /// `.omc` build is 15.8ms while the `.om` build is 90.7ms (≈ CPU 88.6ms);
+    /// on XE90 the form-16 `.omc` is rejected (restore fails) and the `.om`
+    /// build runs at 13.9ms. So try `.omc` first, then `.om`, then ORT.
+    #[cfg(target_env = "ohos")]
+    fn selfie_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_backend {
+            return None;
+        }
+        for filename in [SELFIE_OMC_FILENAME, SELFIE_OM_FILENAME] {
+            let om_path = self.models_dir.join(filename);
+            if !om_path.exists() {
+                log::warn!(
+                    "NPU mode: no {} in the models dir, trying the next selfie backend.",
+                    filename
+                );
+                continue;
+            }
+            match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                Ok(model) if selfie_om_contract_matches(&model) => {
+                    log::info!("NPU mode: using CANN selfie-multiclass model {filename}.");
+                    return Some(ModelSession::cann(model));
+                }
+                Ok(_) => log::warn!(
+                    "NPU mode: {} IO contract mismatch, trying the next selfie backend.",
+                    filename
+                ),
+                Err(e) => log::warn!(
+                    "NPU mode: {} init failed ({e}), trying the next selfie backend.",
+                    filename
+                ),
+            }
+        }
+        None
+    }
+
     pub fn face_landmarks(&self) -> Result<Shared<Session>> {
         self.cpu_session(&self.face_landmarks, FACE_LANDMARKS_FILENAME)
     }
 
-    pub fn face_segmenter(&self) -> Result<Shared<Session>> {
-        self.cpu_session(&self.face_segmenter, FACE_SEGMENTER_FILENAME)
+    pub fn face_segmenter(&self) -> Result<Shared<ModelSession>> {
+        load_once(&self.face_segmenter, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.selfie_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(FACE_SEGMENTER_FILENAME, false)
+        })
     }
 
     pub fn esam3_sky_prompt(&self) -> Result<Arc<Esam3Prompt>> {
@@ -664,7 +706,7 @@ impl AiModels {
         let session = self.esam3_text_encoder()?;
         let mut session = session.lock().unwrap();
         #[cfg(target_env = "ohos")]
-        if let Some(model) = session.esam3_text_om() {
+        if let Some(model) = session.cann_om() {
             let tokens_i32: Vec<i32> = tokens.iter().map(|&v| v as i32).collect();
             model.write_input_i32(0, &tokens_i32)?;
             model.run()?;
@@ -722,21 +764,23 @@ pub struct Esam3Om {
     pub pos2: ndarray::ArrayD<f32>,
 }
 
+/// OHOS: the CANN `.om` graph a `ModelSession` carries when the NPU backend is
+/// on. `Plain` is a bare `OmModel` (LaMa, DepthAnything V2, ESAM3 text
+/// encoder, selfie, ...); `Esam3Encoder` also carries the constant `pos_2`
+/// tensor that the `.om` drops.
+#[cfg(target_env = "ohos")]
+pub enum CannModel {
+    Plain(crate::ohos_integration::om::OmModel),
+    Esam3Encoder(Esam3Om),
+}
+
 pub struct ModelSession {
     session: Option<Session>,
     cpu_fallback: Option<CpuFallback>,
     generation: u64,
+    /// OHOS: CANN `.om` graph (when the NPU backend is on).
     #[cfg(target_env = "ohos")]
-    lama_om: Option<crate::ohos_integration::om::OmModel>,
-    /// OHOS: DepthAnything V2 CANN `.om` graph (when the NPU backend is on).
-    #[cfg(target_env = "ohos")]
-    depth_om: Option<crate::ohos_integration::om::OmModel>,
-    /// OHOS: ESAM3 image-encoder CANN `.om` + constant pos_2 (NPU on).
-    #[cfg(target_env = "ohos")]
-    esam3_om: Option<Esam3Om>,
-    /// OHOS: ESAM3 text-encoder CANN `.om` (int32 tokens in, NPU on).
-    #[cfg(target_env = "ohos")]
-    esam3_text_om: Option<crate::ohos_integration::om::OmModel>,
+    cann: Option<CannModel>,
 }
 
 pub const INVALID_OUTPUT: &str = "The AI model returned invalid values";
@@ -750,11 +794,7 @@ fn gpu_failed(model_path: &Path) -> bool {
 impl ModelSession {
     pub fn run<T>(&mut self, infer: impl Fn(&mut Session) -> Result<T>) -> Result<T> {
         #[cfg(target_env = "ohos")]
-        if self.lama_om.is_some()
-            || self.depth_om.is_some()
-            || self.esam3_om.is_some()
-            || self.esam3_text_om.is_some()
-        {
+        if self.cann.is_some() {
             return Err(anyhow::anyhow!(
                 "CANN .om model cannot run through the ONNX Runtime session path"
             ));
@@ -788,49 +828,37 @@ impl ModelSession {
     }
 
     #[cfg(target_env = "ohos")]
-    pub fn has_lama_om(&self) -> bool {
-        self.lama_om.is_some()
+    pub fn has_cann_om(&self) -> bool {
+        self.cann.is_some()
     }
 
+    /// OHOS: the bare `OmModel` of a `Plain` CANN session (LaMa, DepthAnything
+    /// V2, ESAM3 text encoder, selfie, ...).
     #[cfg(target_env = "ohos")]
-    pub fn lama_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
-        self.lama_om.as_mut()
+    pub fn cann_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
+        match self.cann.as_mut()? {
+            CannModel::Plain(model) => Some(model),
+            CannModel::Esam3Encoder(_) => None,
+        }
     }
 
+    /// OHOS: the ESAM3 image-encoder session (`.om` + constant pos_2).
     #[cfg(target_env = "ohos")]
-    fn lama_cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
-        ModelSession {
-            session: None,
-            cpu_fallback: None,
-            generation: SESSION_GENERATION.load(Ordering::Relaxed),
-            lama_om: Some(model),
-            depth_om: None,
-            esam3_om: None,
-            esam3_text_om: None,
+    pub fn cann_esam3(&mut self) -> Option<&mut Esam3Om> {
+        match self.cann.as_mut()? {
+            CannModel::Esam3Encoder(esam3) => Some(esam3),
+            CannModel::Plain(_) => None,
         }
     }
 
     #[cfg(target_env = "ohos")]
-    pub fn depth_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
-        self.depth_om.as_mut()
-    }
-
-    #[cfg(target_env = "ohos")]
-    fn depth_cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
+    fn cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
         ModelSession {
             session: None,
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
-            lama_om: None,
-            depth_om: Some(model),
-            esam3_om: None,
-            esam3_text_om: None,
+            cann: Some(CannModel::Plain(model)),
         }
-    }
-
-    #[cfg(target_env = "ohos")]
-    pub fn esam3_om(&mut self) -> Option<&mut Esam3Om> {
-        self.esam3_om.as_mut()
     }
 
     #[cfg(target_env = "ohos")]
@@ -842,28 +870,7 @@ impl ModelSession {
             session: None,
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
-            lama_om: None,
-            depth_om: None,
-            esam3_om: Some(Esam3Om { model, pos2 }),
-            esam3_text_om: None,
-        }
-    }
-
-    #[cfg(target_env = "ohos")]
-    pub fn esam3_text_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
-        self.esam3_text_om.as_mut()
-    }
-
-    #[cfg(target_env = "ohos")]
-    fn esam3_text_cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
-        ModelSession {
-            session: None,
-            cpu_fallback: None,
-            generation: SESSION_GENERATION.load(Ordering::Relaxed),
-            lama_om: None,
-            depth_om: None,
-            esam3_om: None,
-            esam3_text_om: Some(model),
+            cann: Some(CannModel::Esam3Encoder(Esam3Om { model, pos2 })),
         }
     }
 }
@@ -1214,13 +1221,7 @@ fn build_session_with_dims(
                     }),
                     generation: SESSION_GENERATION.load(Ordering::Relaxed),
                     #[cfg(target_env = "ohos")]
-                    lama_om: None,
-                    #[cfg(target_env = "ohos")]
-                    depth_om: None,
-                    #[cfg(target_env = "ohos")]
-                    esam3_om: None,
-                    #[cfg(target_env = "ohos")]
-                    esam3_text_om: None,
+                    cann: None,
                 });
             }
             Err(e) => log::warn!(
@@ -1235,13 +1236,7 @@ fn build_session_with_dims(
         cpu_fallback: None,
         generation: SESSION_GENERATION.load(Ordering::Relaxed),
         #[cfg(target_env = "ohos")]
-        lama_om: None,
-        #[cfg(target_env = "ohos")]
-        depth_om: None,
-        #[cfg(target_env = "ohos")]
-        esam3_om: None,
-        #[cfg(target_env = "ohos")]
-        esam3_text_om: None,
+        cann: None,
     })
 }
 pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
@@ -2096,6 +2091,23 @@ fn esam3_text_om_contract_matches(model: &crate::ohos_integration::om::OmModel) 
             .is_some_and(|o| o.dims == [1, 16, 1, 512] && o.byte_size == 16 * 512 * f32sz)
 }
 
+/// Validate the CANN selfie-multiclass graph's IO contract (both the `.omc`
+/// and the `.om` build have the same one): NHWC f32 `[1,256,256,3]` in,
+/// `[1,256,256,6]` logits out.
+#[cfg(target_env = "ohos")]
+fn selfie_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let in_bytes = 256 * 256 * 3 * std::mem::size_of::<f32>();
+    let out_bytes = 256 * 256 * 6 * std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 256, 256, 3] && i.byte_size == in_bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 256, 256, 6] && o.byte_size == out_bytes)
+}
+
 /// The RapidRes `.om` is converted from the same ONNX with its tile input
 /// pinned to the upscale tile size (544x544, overlap 16) and must upscale
 /// exactly 2x (docs/npu/RAPIDRES_NPU_FEASIBILITY.md §1).
@@ -2375,7 +2387,7 @@ async fn lama_session(
                     Ok(model) if lama_om_contract_matches(&model) => {
                         log::info!("NPU mode: using CANN .om LaMa inpainting model.");
                         crate::register_exit_handler();
-                        return Ok(ModelSession::lama_cann(model));
+                        return Ok(ModelSession::cann(model));
                     }
                     Ok(_) => log::warn!(
                         "NPU mode: {} IO contract mismatch, falling back to ORT LaMa.",

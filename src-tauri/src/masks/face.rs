@@ -9,6 +9,7 @@ use ort::value::Tensor;
 use rayon::prelude::*;
 
 use crate::ai::guided_filter::fast_color_guided_filter;
+use crate::ai::models::ModelSession;
 
 const LANDMARK_INPUT_SIZE: usize = 256;
 const LANDMARK_COUNT: usize = 478;
@@ -277,7 +278,7 @@ fn fit_landmarks(
 }
 
 fn run_segmenter(
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     image: &RgbImage,
     frame: &FaceFrame,
 ) -> Result<[Vec<f32>; 3]> {
@@ -285,11 +286,32 @@ fn run_segmenter(
         v / 127.5 - 1.0
     });
     let mut session = session.lock().unwrap();
-    let outputs = session.run(ort::inputs![Tensor::from_array(tensor)?])?;
-    let logits = outputs[0].try_extract_array::<f32>()?;
-    let logits = logits
-        .as_slice()
-        .ok_or_else(|| anyhow::anyhow!("Unexpected face segmentation output layout"))?;
+    #[cfg(target_env = "ohos")]
+    if let Some(model) = session.cann_om() {
+        let input = tensor
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("selfie input tensor is not contiguous"))?;
+        model.write_input_f32(0, input)?;
+        model.run()?;
+        let logits = model.read_output_f32(0)?;
+        anyhow::ensure!(
+            logits.iter().all(|v| v.is_finite()),
+            "selfie NPU output contains NaN/Inf"
+        );
+        return Ok(segmenter_probabilities(&logits));
+    }
+    let input = Tensor::from_array(tensor)?;
+    session.run(|session| {
+        let outputs = session.run(ort::inputs![&input])?;
+        let logits = outputs[0].try_extract_array::<f32>()?;
+        let logits = logits
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("Unexpected face segmentation output layout"))?;
+        Ok(segmenter_probabilities(logits))
+    })
+}
+
+fn segmenter_probabilities(logits: &[f32]) -> [Vec<f32>; 3] {
     let mut probabilities: [Vec<f32>; 3] = Default::default();
     for classes in logits.as_chunks::<SEGMENTER_CLASSES>().0 {
         let max = classes.iter().fold(f32::MIN, |m, &v| m.max(v));
@@ -298,7 +320,7 @@ fn run_segmenter(
             out.push((classes[class] - max).exp() / sum);
         }
     }
-    Ok(probabilities)
+    probabilities
 }
 
 fn box_overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
@@ -406,7 +428,7 @@ pub fn analyze_faces(
     image: &DynamicImage,
     detections: &[(f32, [f32; 4])],
     landmark_session: &Mutex<Session>,
-    segmenter_session: &Mutex<Session>,
+    segmenter_session: &Mutex<ModelSession>,
     base_angle: f32,
     path_hash: String,
 ) -> Result<FaceAnalysis> {

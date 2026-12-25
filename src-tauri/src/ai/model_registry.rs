@@ -115,6 +115,17 @@ const FACE_SEGMENTER_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Mode
 
 pub(crate) const FACE_SEGMENTER_FILENAME: &str = "mediapipe_selfie_multiclass.onnx";
 
+/// CANN (.omc) MediaPipe selfie-multiclass build — the fast one on X90
+/// (15.8ms vs 90.7ms for the `.om` build, docs/npu/KIRIN_XE90_SUPPORT.md
+/// 晚续 30). XE90 rejects form-16 `.omc`, so it falls through to the `.om`.
+#[cfg(target_env = "ohos")]
+pub const SELFIE_OMC_FILENAME: &str = "mediapipe_selfie_multiclass.omc";
+
+/// CANN (.om) MediaPipe selfie-multiclass build — the fast one on XE90
+/// (13.9ms; X90 `.om` is 90.7ms ≈ CPU, hence the `.omc` first).
+#[cfg(target_env = "ohos")]
+pub const SELFIE_OM_FILENAME: &str = "mediapipe_selfie_multiclass.om";
+
 const FACE_SEGMENTER_SHA256: &str =
     "a198470a4edec350a33b8182c149e417effc5e61c0506b947f226e7a81b9a08e";
 
@@ -616,6 +627,28 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[AiMaskModel::Face],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "selfie_omc",
+            name: "Face Segmentation Model (.omc)",
+            asset: None,
+            filename: SELFIE_OMC_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "selfie_om",
+            name: "Face Segmentation Model (.om)",
+            asset: None,
+            filename: SELFIE_OM_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         RegistryEntry {
             id: "clip_tokenizer",

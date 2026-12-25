@@ -410,7 +410,7 @@ pub fn run_esam3_image_encoder(
     #[cfg(target_env = "ohos")]
     {
         let mut guard = encoder_session.lock().unwrap();
-        if let Some(esam3) = guard.esam3_om() {
+        if let Some(esam3) = guard.cann_esam3() {
             let input_slice = input_tensor
                 .as_slice()
                 .ok_or_else(|| anyhow::anyhow!("ESAM3 input tensor is not contiguous"))?;
@@ -856,7 +856,7 @@ pub fn run_depth_anything_raw(
 
     // OHOS NPU path: the static-518 CANN `.om` graph (docs/npu/DEPTH_ANYTHING_CANN92.md).
     #[cfg(target_env = "ohos")]
-    let cann_output: Option<ndarray::ArrayD<f32>> = if let Some(model) = session.depth_om() {
+    let cann_output: Option<ndarray::ArrayD<f32>> = if let Some(model) = session.cann_om() {
         model.write_input_f32(
             0,
             input_tensor

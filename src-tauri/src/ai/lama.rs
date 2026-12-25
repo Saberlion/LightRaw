@@ -275,7 +275,7 @@ pub fn run_lama_inpainting(
     // there (rare; slightly lower resolution, still correct, and PatchMatch
     // detail re-transfer engages via needs_nnf).
     #[cfg(target_env = "ohos")]
-    let cann = lama_session.has_lama_om();
+    let cann = lama_session.has_cann_om();
     #[cfg(not(target_env = "ohos"))]
     let cann = false;
     let (tensor_w, tensor_h, inf_img, inf_mask, fw, fh, needs_nnf) = if cann {
@@ -333,7 +333,7 @@ pub fn run_lama_inpainting(
     }
 
     #[cfg(target_env = "ohos")]
-    let cann_output = if let Some(model) = lama_session.lama_om() {
+    let cann_output = if let Some(model) = lama_session.cann_om() {
         model.write_input_f32(
             0,
             img_tensor

@@ -591,7 +591,9 @@ try {
     '2xBHI_small_span_rapidraw.om',  # CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
     'depth_anything_v2_vits.om',     #  50.9 MB  CANN/HIAI DepthAnything V2 ViT-S (518x518, docs/npu/DEPTH_ANYTHING_CANN92.md)
     'efficientsam3_ev_m_image_encoder.om', #  42.8 MB  CANN/HIAI ESAM3 image encoder (1008x1008 → fpn_0/1/2, docs/npu/ESAM3_IMAGE_TEXT_CANN92.md)
-    'efficientsam3_ev_m_text_encoder.om' # 160.7 MB  CANN/HIAI ESAM3 text encoder (int32 tokens [1,16], docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §2)
+    'efficientsam3_ev_m_text_encoder.om', # 160.7 MB  CANN/HIAI ESAM3 text encoder (int32 tokens [1,16], docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §2)
+    'mediapipe_selfie_multiclass.omc',   #  11.2 MB  CANN/HIAI selfie multiclass — X90 fast (15.8ms); XE90 rejects form-16 → next entry
+    'mediapipe_selfie_multiclass.om'     #  16.5 MB  CANN/HIAI selfie multiclass — XE90 fast (13.9ms)
   )
   $modelsDir = if ($ModelsDir) { $ModelsDir } else { "$repo\src-tauri\libs\ohos\models" }
   if ($Release) {
