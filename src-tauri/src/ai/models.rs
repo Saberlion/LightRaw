@@ -16,7 +16,8 @@ use crate::ai::model_registry::{
 use crate::ai::model_registry::{
     DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
     DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
-    LAMA_OM_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
+    FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, SELFIE_OM_FILENAME,
+    SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -280,7 +281,7 @@ pub struct AiModels {
     esam3_sky_prompt: Mutex<Option<Arc<Esam3Prompt>>>,
     esam3_face_prompt: Mutex<Option<Arc<Esam3Prompt>>>,
     clip_tokenizer: Mutex<Option<Arc<Tokenizer>>>,
-    face_landmarks: Mutex<Option<Shared<Session>>>,
+    face_landmarks: Mutex<Option<Shared<ModelSession>>>,
     face_segmenter: Mutex<Option<Shared<ModelSession>>>,
     depth_anything: Mutex<Option<Shared<ModelSession>>>,
     /// OHOS: the shared NPU backend setting captured at construction — the
@@ -609,8 +610,49 @@ impl AiModels {
         None
     }
 
-    pub fn face_landmarks(&self) -> Result<Shared<Session>> {
-        self.cpu_session(&self.face_landmarks, FACE_LANDMARKS_FILENAME)
+    /// OHOS: try the CANN face-landmarks graphs — `.omc` first (X90: 4.5ms vs
+    /// 5.7ms `.om`, 8.14ms CPU), then `.om` (XE90: 5.2ms; `.omc` is rejected
+    /// there as form-16), then ORT.
+    #[cfg(target_env = "ohos")]
+    fn face_landmarks_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_backend {
+            return None;
+        }
+        for filename in [FACE_LANDMARKS_OMC_FILENAME, FACE_LANDMARKS_OM_FILENAME] {
+            let om_path = self.models_dir.join(filename);
+            if !om_path.exists() {
+                log::warn!(
+                    "NPU mode: no {} in the models dir, trying the next face-landmarks backend.",
+                    filename
+                );
+                continue;
+            }
+            match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                Ok(model) if face_landmarks_om_contract_matches(&model) => {
+                    log::info!("NPU mode: using CANN face-landmarks model {filename}.");
+                    return Some(ModelSession::cann(model));
+                }
+                Ok(_) => log::warn!(
+                    "NPU mode: {} IO contract mismatch, trying the next face-landmarks backend.",
+                    filename
+                ),
+                Err(e) => log::warn!(
+                    "NPU mode: {} init failed ({e}), trying the next face-landmarks backend.",
+                    filename
+                ),
+            }
+        }
+        None
+    }
+
+    pub fn face_landmarks(&self) -> Result<Shared<ModelSession>> {
+        load_once(&self.face_landmarks, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.face_landmarks_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(FACE_LANDMARKS_FILENAME, false)
+        })
     }
 
     pub fn face_segmenter(&self) -> Result<Shared<ModelSession>> {
@@ -2106,6 +2148,29 @@ fn selfie_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> b
         && model
             .output_info(0)
             .is_some_and(|o| o.dims == [1, 256, 256, 6] && o.byte_size == out_bytes)
+}
+
+/// Validate the CANN face-landmarks graph's IO contract (both builds): NHWC
+/// f32 `[1,256,256,3]` in; outputs `[1,1,1,1434]` (478 landmarks × 3),
+/// `[1,1,1,1]` score and `[1,1,1,1]` (the ORT `[1,1]` third output).
+#[cfg(target_env = "ohos")]
+fn face_landmarks_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    let in_bytes = 256 * 256 * 3 * f32sz;
+    model.input_count() == 1
+        && model.output_count() == 3
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 256, 256, 3] && i.byte_size == in_bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 1, 1, 1434] && o.byte_size == 1434 * f32sz)
+        && model
+            .output_info(1)
+            .is_some_and(|o| o.dims == [1, 1, 1, 1] && o.byte_size == f32sz)
+        && model
+            .output_info(2)
+            .is_some_and(|o| o.dims == [1, 1, 1, 1] && o.byte_size == f32sz)
 }
 
 /// The RapidRes `.om` is converted from the same ONNX with its tile input

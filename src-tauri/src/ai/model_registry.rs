@@ -108,6 +108,17 @@ const FACE_LANDMARKS_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Mode
 
 pub(crate) const FACE_LANDMARKS_FILENAME: &str = "mediapipe_face_landmarks.onnx";
 
+/// CANN (.omc) MediaPipe face-landmarks build — the fast one on X90 (4.5ms vs
+/// 5.7ms for the `.om` build, 8.14ms CPU). XE90 rejects form-16 `.omc`, so it
+/// falls through to the `.om`.
+#[cfg(target_env = "ohos")]
+pub const FACE_LANDMARKS_OMC_FILENAME: &str = "mediapipe_face_landmarks.omc";
+
+/// CANN (.om) MediaPipe face-landmarks build — the one XE90 can load (5.2ms
+/// vs 6.52ms CPU).
+#[cfg(target_env = "ohos")]
+pub const FACE_LANDMARKS_OM_FILENAME: &str = "mediapipe_face_landmarks.om";
+
 const FACE_LANDMARKS_SHA256: &str =
     "6524d596b4d9151b0d8d590844566261f21de5186ac38125bdcd1de6974b0bb4";
 
@@ -617,6 +628,28 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[AiMaskModel::Face],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "face_landmarks_omc",
+            name: "Face Landmarks Model (.omc)",
+            asset: None,
+            filename: FACE_LANDMARKS_OMC_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "face_landmarks_om",
+            name: "Face Landmarks Model (.om)",
+            asset: None,
+            filename: FACE_LANDMARKS_OM_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         RegistryEntry {
             id: "face_segmenter",

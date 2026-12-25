@@ -4,7 +4,6 @@ use std::sync::Mutex;
 use anyhow::Result;
 use image::{DynamicImage, GenericImageView, GrayImage, ImageBuffer, Luma, RgbImage, imageops};
 use ndarray::Array4;
-use ort::session::Session;
 use ort::value::Tensor;
 use rayon::prelude::*;
 
@@ -196,25 +195,50 @@ fn frame_tensor(
 }
 
 fn run_landmarks(
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     image: &RgbImage,
     frame: &FaceFrame,
 ) -> Result<(Vec<[f32; 2]>, f32)> {
     let tensor = frame_tensor(image, frame, LANDMARK_INPUT_SIZE, false, |v| v / 255.0);
     let mut session = session.lock().unwrap();
-    let outputs = session.run(ort::inputs![Tensor::from_array(tensor)?])?;
-    let points = outputs[0].try_extract_array::<f32>()?;
-    let score = outputs[1]
-        .try_extract_array::<f32>()?
-        .iter()
-        .next()
-        .copied()
-        .unwrap_or(f32::MIN);
-    let points: Vec<f32> = points.iter().copied().collect();
-    let landmarks = (0..LANDMARK_COUNT)
-        .map(|i| frame.to_image(LANDMARK_INPUT_SIZE, points[i * 3], points[i * 3 + 1]))
-        .collect();
-    Ok((landmarks, score))
+    #[cfg(target_env = "ohos")]
+    if let Some(model) = session.cann_om() {
+        let input = tensor
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("landmark input tensor is not contiguous"))?;
+        model.write_input_f32(0, input)?;
+        model.run()?;
+        let points = model.read_output_f32(0)?;
+        let score = model
+            .read_output_f32(1)?
+            .first()
+            .copied()
+            .unwrap_or(f32::MIN);
+        anyhow::ensure!(
+            points.iter().all(|v| v.is_finite()),
+            "face landmark NPU output contains NaN/Inf"
+        );
+        let landmarks = (0..LANDMARK_COUNT)
+            .map(|i| frame.to_image(LANDMARK_INPUT_SIZE, points[i * 3], points[i * 3 + 1]))
+            .collect();
+        return Ok((landmarks, score));
+    }
+    let input = Tensor::from_array(tensor)?;
+    session.run(|session| {
+        let outputs = session.run(ort::inputs![&input])?;
+        let points = outputs[0].try_extract_array::<f32>()?;
+        let score = outputs[1]
+            .try_extract_array::<f32>()?
+            .iter()
+            .next()
+            .copied()
+            .unwrap_or(f32::MIN);
+        let points: Vec<f32> = points.iter().copied().collect();
+        let landmarks = (0..LANDMARK_COUNT)
+            .map(|i| frame.to_image(LANDMARK_INPUT_SIZE, points[i * 3], points[i * 3 + 1]))
+            .collect();
+        Ok((landmarks, score))
+    })
 }
 
 fn upright_extent(landmarks: &[[f32; 2]], angle: f32) -> ([f32; 2], f32) {
@@ -240,7 +264,7 @@ fn bounds(points: &[[f32; 2]]) -> ([f32; 2], [f32; 2]) {
 }
 
 fn fit_landmarks(
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     image: &RgbImage,
     face_box: [f32; 4],
     angle: f32,
@@ -372,7 +396,7 @@ impl FittedFace {
 pub fn fit_faces(
     rgb: &RgbImage,
     detections: &[(f32, [f32; 4])],
-    landmark_session: &Mutex<Session>,
+    landmark_session: &Mutex<ModelSession>,
     base_angle: f32,
 ) -> Result<Vec<FittedFace>> {
     let (width, height) = rgb.dimensions();
@@ -427,7 +451,7 @@ pub fn fit_faces(
 pub fn analyze_faces(
     image: &DynamicImage,
     detections: &[(f32, [f32; 4])],
-    landmark_session: &Mutex<Session>,
+    landmark_session: &Mutex<ModelSession>,
     segmenter_session: &Mutex<ModelSession>,
     base_angle: f32,
     path_hash: String,
