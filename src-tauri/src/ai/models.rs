@@ -597,21 +597,17 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        let transformer = if self.omc_supported() {
-            ESAM3_DECODER_TF_OMC_FILENAME
+        // X90 prefers the `.omc` and falls back to the `.om`; XE90 firmware
+        // (form 10) can only load the `.om`.
+        let candidates: Vec<&str> = if self.omc_supported() {
+            vec![ESAM3_DECODER_TF_OMC_FILENAME, ESAM3_DECODER_TF_OM_FILENAME]
         } else {
-            ESAM3_DECODER_TF_OM_FILENAME
+            vec![ESAM3_DECODER_TF_OM_FILENAME]
         };
         let Some(geo_path) = self.cann_model_path(ESAM3_DECODER_GEO_FILENAME) else {
             log::warn!(
                 "NPU mode: no {} in the models dir or the HAP bundle, using the ORT ESAM3 decoder.",
                 ESAM3_DECODER_GEO_FILENAME
-            );
-            return None;
-        };
-        let Some(om_path) = self.cann_model_path(transformer) else {
-            log::warn!(
-                "NPU mode: no {transformer} in the models dir or the HAP bundle, using the ORT ESAM3 decoder."
             );
             return None;
         };
@@ -625,28 +621,32 @@ impl AiModels {
                 return None;
             }
         };
-        match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
-            Ok(model) if esam3_decoder_tf_om_contract_matches(&model) => {
-                log::info!("NPU mode: using the two-stage CANN ESAM3 decoder ({transformer}).");
-                Some(ModelSession::esam3_decoder_cann(
-                    model,
-                    geometry,
-                    self.ort_fallback(ESAM3_DECODER_FILENAME),
-                ))
-            }
-            Ok(_) => {
+        for transformer in candidates {
+            let Some(om_path) = self.cann_model_path(transformer) else {
                 log::warn!(
-                    "NPU mode: {transformer} IO contract mismatch, using the ORT ESAM3 decoder."
+                    "NPU mode: no {transformer} in the models dir or the HAP bundle, trying the next decoder backend."
                 );
-                None
-            }
-            Err(e) => {
-                log::warn!(
-                    "NPU mode: {transformer} init failed ({e}), using the ORT ESAM3 decoder."
-                );
-                None
+                continue;
+            };
+            match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                Ok(model) if esam3_decoder_tf_om_contract_matches(&model) => {
+                    log::info!("NPU mode: using the two-stage CANN ESAM3 decoder ({transformer}).");
+                    return Some(ModelSession::esam3_decoder_cann(
+                        model,
+                        geometry,
+                        self.ort_fallback(ESAM3_DECODER_FILENAME),
+                    ));
+                }
+                Ok(_) => log::warn!(
+                    "NPU mode: {transformer} IO contract mismatch, trying the next decoder backend."
+                ),
+                Err(e) => log::warn!(
+                    "NPU mode: {transformer} init failed ({e}), trying the next decoder backend."
+                ),
             }
         }
+        log::warn!("NPU mode: no usable CANN ESAM3 decoder, using the ORT decoder.");
+        None
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {
