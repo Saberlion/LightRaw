@@ -412,6 +412,16 @@ impl AiModels {
         })
     }
 
+    /// OHOS: the ORT model a CANN session built by this `AiModels` switches
+    /// to after a run-time NPU failure.
+    #[cfg(target_env = "ohos")]
+    fn ort_fallback(&self, filename: &'static str) -> OrtFallback {
+        OrtFallback {
+            models_dir: self.models_dir.clone(),
+            filename,
+        }
+    }
+
     /// OHOS: SAM ViT-b encoder NPU route. X90 runs the single-graph `.omc`
     /// (2320ms); XE90 rejects `.omc` (form-10) and runs the 29-segment `.om`
     /// chain (docs/npu/KIRIN_XE90_SUPPORT.md 晚续 41–43).
@@ -424,7 +434,10 @@ impl AiModels {
             match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                 Ok(model) if sam_encoder_om_contract_matches(&model) => {
                     log::info!("NPU mode: using CANN SAM ViT-b encoder (.omc single graph).");
-                    return Some(ModelSession::cann(model));
+                    return Some(ModelSession::cann(
+                        model,
+                        self.ort_fallback(ENCODER_FILENAME),
+                    ));
                 }
                 Ok(_) => log::warn!(
                     "NPU mode: {} IO contract mismatch, trying the 29-segment chain.",
@@ -457,9 +470,10 @@ impl AiModels {
             });
         }
         log::info!("NPU mode: using CANN SAM ViT-b encoder 29-segment chain.");
-        Some(ModelSession::sam_chain(crate::ai::sam_chain::SamChain {
-            steps,
-        }))
+        Some(ModelSession::sam_chain(
+            crate::ai::sam_chain::SamChain { steps },
+            self.ort_fallback(ENCODER_FILENAME),
+        ))
     }
 
     pub fn sam_decoder(&self) -> Result<Shared<Session>> {
@@ -537,7 +551,7 @@ impl AiModels {
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if depth_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om DepthAnything V2 model.");
-                Some(ModelSession::cann(model))
+                Some(ModelSession::cann(model, self.ort_fallback(DEPTH_FILENAME)))
             }
             Ok(_) => {
                 log::warn!(
@@ -576,7 +590,11 @@ impl AiModels {
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if esam3_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om ESAM3 image encoder.");
-                Some(ModelSession::esam3_cann(model, pos2))
+                Some(ModelSession::esam3_cann(
+                    model,
+                    pos2,
+                    self.ort_fallback(ESAM3_IMAGE_ENCODER_FILENAME),
+                ))
             }
             Ok(_) => {
                 log::warn!(
@@ -637,7 +655,10 @@ impl AiModels {
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if esam3_text_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om ESAM3 text encoder.");
-                Some(ModelSession::cann(model))
+                Some(ModelSession::cann(
+                    model,
+                    self.ort_fallback(ESAM3_TEXT_ENCODER_FILENAME),
+                ))
             }
             Ok(_) => {
                 log::warn!(
@@ -676,7 +697,10 @@ impl AiModels {
             match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                 Ok(model) if selfie_om_contract_matches(&model) => {
                     log::info!("NPU mode: using CANN selfie-multiclass model {filename}.");
-                    return Some(ModelSession::cann(model));
+                    return Some(ModelSession::cann(
+                        model,
+                        self.ort_fallback(FACE_SEGMENTER_FILENAME),
+                    ));
                 }
                 Ok(_) => log::warn!(
                     "NPU mode: {} IO contract mismatch, trying the next selfie backend.",
@@ -710,7 +734,10 @@ impl AiModels {
             match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                 Ok(model) if face_landmarks_om_contract_matches(&model) => {
                     log::info!("NPU mode: using CANN face-landmarks model {filename}.");
-                    return Some(ModelSession::cann(model));
+                    return Some(ModelSession::cann(
+                        model,
+                        self.ort_fallback(FACE_LANDMARKS_FILENAME),
+                    ));
                 }
                 Ok(_) => log::warn!(
                     "NPU mode: {} IO contract mismatch, trying the next face-landmarks backend.",
@@ -828,7 +855,10 @@ impl AiModels {
         let session = self.esam3_text_encoder()?;
         let mut session = session.lock().unwrap();
         #[cfg(target_env = "ohos")]
-        if let Some(model) = session.cann_om() {
+        if let Some(prompt) = session.cann_run("ESAM3 text encoder", |cann| {
+            let CannModel::Plain(model) = cann else {
+                anyhow::bail!("unexpected CANN graph for the ESAM3 text encoder")
+            };
             let tokens_i32: Vec<i32> = tokens.iter().map(|&v| v as i32).collect();
             model.write_input_i32(0, &tokens_i32)?;
             model.run()?;
@@ -846,7 +876,9 @@ impl AiModels {
                 features.iter().all(|v| v.is_finite()) && padding.iter().all(|v| v.is_finite()),
                 "ESAM3 text NPU output contains NaN/Inf"
             );
-            return Ok(Esam3Prompt { features, padding });
+            Ok(Esam3Prompt { features, padding })
+        })? {
+            return Ok(prompt);
         }
         let t_tokens = Tensor::from_array(tokens)?;
         session.run(|session| {
@@ -898,6 +930,14 @@ pub enum CannModel {
     SamChain(crate::ai::sam_chain::SamChain),
 }
 
+/// OHOS: how a CANN session rebuilds itself as an ORT session when the NPU
+/// graph fails at run time (`ModelSession::cann_run`).
+#[cfg(target_env = "ohos")]
+struct OrtFallback {
+    models_dir: PathBuf,
+    filename: &'static str,
+}
+
 pub struct ModelSession {
     session: Option<Session>,
     cpu_fallback: Option<CpuFallback>,
@@ -905,6 +945,10 @@ pub struct ModelSession {
     /// OHOS: CANN `.om` graph (when the NPU backend is on).
     #[cfg(target_env = "ohos")]
     cann: Option<CannModel>,
+    /// OHOS: the ORT model this session switches to after a run-time NPU
+    /// failure.
+    #[cfg(target_env = "ohos")]
+    ort_fallback: Option<OrtFallback>,
 }
 
 pub const INVALID_OUTPUT: &str = "The AI model returned invalid values";
@@ -956,51 +1000,74 @@ impl ModelSession {
         self.cann.is_some()
     }
 
-    /// OHOS: the bare `OmModel` of a `Plain` CANN session (LaMa, DepthAnything
-    /// V2, ESAM3 text encoder, selfie, ...).
     #[cfg(target_env = "ohos")]
-    pub fn cann_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
-        match self.cann.as_mut()? {
-            CannModel::Plain(model) => Some(model),
-            CannModel::Esam3Encoder(_) | CannModel::SamChain(_) => None,
+    /// OHOS: run `attempt` on this session's CANN graph. `Ok(None)` means
+    /// "no CANN graph here, or it just failed at run time" — in both cases the
+    /// caller takes its ORT path. After a run-time failure the session has
+    /// been switched to ORT, so that same call then runs on the CPU.
+    pub fn cann_run<T>(
+        &mut self,
+        what: &str,
+        attempt: impl FnOnce(&mut CannModel) -> Result<T>,
+    ) -> Result<Option<T>> {
+        let Some(cann) = self.cann.as_mut() else {
+            return Ok(None);
+        };
+        match attempt(cann) {
+            Ok(value) => Ok(Some(value)),
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {what} failed at run time ({e}); switching this session to ORT."
+                );
+                self.demote_cann_to_ort().map_err(|build| {
+                    anyhow::anyhow!(
+                        "{what}: the NPU run failed ({e}) and the ORT fallback could not be built ({build})"
+                    )
+                })?;
+                Ok(None)
+            }
         }
     }
 
-    /// OHOS: the XE90 29-segment SAM ViT-b encoder chain.
+    /// OHOS: replace the CANN graph with a CPU ORT session for the same model.
     #[cfg(target_env = "ohos")]
-    pub fn cann_sam_chain(&mut self) -> Option<&mut crate::ai::sam_chain::SamChain> {
-        match self.cann.as_mut()? {
-            CannModel::SamChain(chain) => Some(chain),
-            _ => None,
-        }
+    fn demote_cann_to_ort(&mut self) -> Result<()> {
+        let fallback = self
+            .ort_fallback
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no ORT fallback is recorded for this CANN session"))?;
+        let source = ModelSource::resolve(fallback.filename, &fallback.models_dir);
+        let ort = match &source {
+            ModelSource::File(path) => prepared_session(path, false),
+            ModelSource::Bundled { .. } => {
+                build_session(&source, SessionKind::OneShot, false, None)
+            }
+        }?;
+        // Build the replacement first; only then free the NPU graph.
+        self.cann = None;
+        self.session = ort.session;
+        Ok(())
     }
 
-    /// OHOS: the ESAM3 image-encoder session (`.om` + constant pos_2).
     #[cfg(target_env = "ohos")]
-    pub fn cann_esam3(&mut self) -> Option<&mut Esam3Om> {
-        match self.cann.as_mut()? {
-            CannModel::Esam3Encoder(esam3) => Some(esam3),
-            CannModel::Plain(_) | CannModel::SamChain(_) => None,
-        }
-    }
-
-    #[cfg(target_env = "ohos")]
-    fn sam_chain(chain: crate::ai::sam_chain::SamChain) -> ModelSession {
+    fn sam_chain(chain: crate::ai::sam_chain::SamChain, fallback: OrtFallback) -> ModelSession {
         ModelSession {
             session: None,
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             cann: Some(CannModel::SamChain(chain)),
+            ort_fallback: Some(fallback),
         }
     }
 
     #[cfg(target_env = "ohos")]
-    fn cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
+    fn cann(model: crate::ohos_integration::om::OmModel, fallback: OrtFallback) -> ModelSession {
         ModelSession {
             session: None,
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             cann: Some(CannModel::Plain(model)),
+            ort_fallback: Some(fallback),
         }
     }
 
@@ -1008,12 +1075,14 @@ impl ModelSession {
     fn esam3_cann(
         model: crate::ohos_integration::om::OmModel,
         pos2: ndarray::ArrayD<f32>,
+        fallback: OrtFallback,
     ) -> ModelSession {
         ModelSession {
             session: None,
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             cann: Some(CannModel::Esam3Encoder(Esam3Om { model, pos2 })),
+            ort_fallback: Some(fallback),
         }
     }
 }
@@ -1365,6 +1434,8 @@ fn build_session_with_dims(
                     generation: SESSION_GENERATION.load(Ordering::Relaxed),
                     #[cfg(target_env = "ohos")]
                     cann: None,
+                    #[cfg(target_env = "ohos")]
+                    ort_fallback: None,
                 });
             }
             Err(e) => log::warn!(
@@ -1380,6 +1451,8 @@ fn build_session_with_dims(
         generation: SESSION_GENERATION.load(Ordering::Relaxed),
         #[cfg(target_env = "ohos")]
         cann: None,
+        #[cfg(target_env = "ohos")]
+        ort_fallback: None,
     })
 }
 pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
@@ -2399,8 +2472,8 @@ pub async fn get_or_init_upscale_model(
     let models_dir = get_models_dir(app_handle)?;
 
     // OpenHarmony NPU path, mirroring the denoise selection: the shared NPU
-    // backend setting gates it, a side-loaded SoC-specific `.om` provides the
-    // graph (converted from the same ONNX with its tile input pinned to
+    // backend setting gates it, a side-loaded or HAP-bundled SoC-specific
+    // `.om` provides the graph (converted from the same ONNX with its tile input pinned to
     // 544x544 — docs/npu/RAPIDRES_NPU_FEASIBILITY.md §6). Any problem falls
     // back to ORT.
     #[cfg(target_env = "ohos")]
@@ -2411,7 +2484,19 @@ pub async fn get_or_init_upscale_model(
             .as_deref()
             .is_some_and(|backend| backend == "npu");
         if npu_selected {
-            let om_path = models_dir.join(UPSCALE_OM_FILENAME);
+            // Same lookup as every other CANN model: a copy in the models dir
+            // (download / side-load) wins, otherwise materialise the copy that
+            // `build-ohos.ps1 -Release` bundles into the HAP.
+            let om_path = match provision_bundled_model(app_handle, UPSCALE_OM_FILENAME) {
+                Ok(Some(path)) => path,
+                Ok(None) => models_dir.join(UPSCALE_OM_FILENAME),
+                Err(e) => {
+                    log::warn!(
+                        "NPU mode: bundled {UPSCALE_OM_FILENAME} extraction failed ({e}), trying the models-dir copy."
+                    );
+                    models_dir.join(UPSCALE_OM_FILENAME)
+                }
+            };
             if om_path.exists() {
                 match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                     Ok(model) if upscale_om_contract_matches(&model) => {
@@ -2437,7 +2522,7 @@ pub async fn get_or_init_upscale_model(
                 }
             } else {
                 log::warn!(
-                    "NPU mode: no {} in the models dir, using the ORT upscale model.",
+                    "NPU mode: no {} in the models dir or the HAP bundle, using the ORT upscale model.",
                     UPSCALE_OM_FILENAME
                 );
             }
@@ -2698,7 +2783,13 @@ async fn lama_session(
                     Ok(model) if lama_om_contract_matches(&model) => {
                         log::info!("NPU mode: using CANN .om LaMa inpainting model.");
                         crate::register_exit_handler();
-                        return Ok(ModelSession::cann(model));
+                        return Ok(ModelSession::cann(
+                            model,
+                            OrtFallback {
+                                models_dir: models_dir.clone(),
+                                filename: LAMA_ASSET.filename,
+                            },
+                        ));
                     }
                     Ok(_) => log::warn!(
                         "NPU mode: {} IO contract mismatch, falling back to ORT LaMa.",
@@ -2762,7 +2853,13 @@ async fn normal_model_stream(
                     Ok(model) if normal_om_contract_matches(&model) => {
                         log::info!("NPU mode: using CANN .om DepthAnything3 normal model.");
                         crate::register_exit_handler();
-                        return Ok(ModelSession::cann(model));
+                        return Ok(ModelSession::cann(
+                            model,
+                            OrtFallback {
+                                models_dir: models_dir.clone(),
+                                filename: NORMAL_FILENAME,
+                            },
+                        ));
                     }
                     Ok(_) => log::warn!(
                         "NPU mode: {} IO contract mismatch, falling back to the ORT normal model.",

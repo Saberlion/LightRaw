@@ -104,35 +104,10 @@ pub fn generate_image_embeddings(
         let input_bytes = input_tensor
             .as_slice()
             .ok_or_else(|| anyhow::anyhow!("SAM encoder input is not contiguous"))?;
-        if let Some(model) = session.cann_om() {
-            model.write_input_u8(0, input_bytes)?;
-            model.run()?;
-            let out = model.read_output_f32(0)?;
-            anyhow::ensure!(
-                out.len() == 256 * 64 * 64 && out.iter().all(|v| v.is_finite()),
-                "SAM encoder NPU output is invalid"
-            );
-            let embeddings = ndarray::Array::from_shape_vec((1, 256, 64, 64), out)
-                .map_err(|e| anyhow::anyhow!("SAM encoder NPU reshape failed: {e}"))?;
-            return Ok(ImageEmbeddings {
-                path_hash: String::new(),
-                embeddings: embeddings.into_dyn(),
-                original_size: (orig_width, orig_height),
-            });
-        }
-        if let Some(chain) = session.cann_sam_chain() {
-            let out = chain.run(input_bytes)?;
-            anyhow::ensure!(
-                out.len() == 256 * 64 * 64,
-                "SAM encoder chain output is invalid"
-            );
-            let embeddings = ndarray::Array::from_shape_vec((1, 256, 64, 64), out)
-                .map_err(|e| anyhow::anyhow!("SAM encoder chain reshape failed: {e}"))?;
-            return Ok(ImageEmbeddings {
-                path_hash: String::new(),
-                embeddings: embeddings.into_dyn(),
-                original_size: (orig_width, orig_height),
-            });
+        if let Some(embeddings) = session.cann_run("SAM ViT-b encoder", |cann| {
+            sam_encoder_npu(cann, input_bytes, (orig_width, orig_height))
+        })? {
+            return Ok(embeddings);
         }
     }
 
@@ -148,6 +123,46 @@ pub fn generate_image_embeddings(
         path_hash: "".to_string(),
         embeddings: embeddings.into_dyn(),
         original_size: (orig_width, orig_height),
+    })
+}
+
+/// OHOS: the SAM ViT-b encoder on the CANN graph — the X90 single-graph
+/// `.omc` (`Plain`) or the XE90 29-segment chain (`SamChain`).
+#[cfg(target_env = "ohos")]
+fn sam_encoder_npu(
+    cann: &mut crate::ai::models::CannModel,
+    input_bytes: &[u8],
+    original_size: (u32, u32),
+) -> Result<ImageEmbeddings> {
+    let out = match cann {
+        crate::ai::models::CannModel::Plain(model) => {
+            model.write_input_u8(0, input_bytes)?;
+            model.run()?;
+            let out = model.read_output_f32(0)?;
+            anyhow::ensure!(
+                out.len() == 256 * 64 * 64 && out.iter().all(|v| v.is_finite()),
+                "SAM encoder NPU output is invalid"
+            );
+            out
+        }
+        crate::ai::models::CannModel::SamChain(chain) => {
+            let out = chain.run(input_bytes)?;
+            anyhow::ensure!(
+                out.len() == 256 * 64 * 64,
+                "SAM encoder chain output is invalid"
+            );
+            out
+        }
+        crate::ai::models::CannModel::Esam3Encoder(_) => {
+            anyhow::bail!("unexpected CANN graph for the SAM ViT-b encoder")
+        }
+    };
+    let embeddings = ndarray::Array::from_shape_vec((1, 256, 64, 64), out)
+        .map_err(|e| anyhow::anyhow!("SAM encoder NPU reshape failed: {e}"))?;
+    Ok(ImageEmbeddings {
+        path_hash: String::new(),
+        embeddings: embeddings.into_dyn(),
+        original_size,
     })
 }
 
@@ -417,6 +432,39 @@ fn sigmoid(value: f32) -> f32 {
     1.0 / (1.0 + (-value).exp())
 }
 
+/// OHOS: the ESAM3 image encoder on the CANN graph (`.om` + constant pos_2).
+#[cfg(target_env = "ohos")]
+fn esam3_image_npu(
+    cann: &mut crate::ai::models::CannModel,
+    input: &[f32],
+) -> Result<Esam3Features> {
+    let crate::ai::models::CannModel::Esam3Encoder(esam3) = cann else {
+        anyhow::bail!("unexpected CANN graph for the ESAM3 image encoder")
+    };
+    esam3.model.write_input_f32(0, input)?;
+    esam3.model.run()?;
+    let fpn = [
+        ndarray::Array::from_shape_vec((1, 256, 288, 288), esam3.model.read_output_f32(0)?)
+            .map_err(|e| anyhow::anyhow!("ESAM3 fpn_0 NPU output reshape failed: {e}"))?
+            .into_dyn(),
+        ndarray::Array::from_shape_vec((1, 256, 144, 144), esam3.model.read_output_f32(1)?)
+            .map_err(|e| anyhow::anyhow!("ESAM3 fpn_1 NPU output reshape failed: {e}"))?
+            .into_dyn(),
+        ndarray::Array::from_shape_vec((1, 256, 72, 72), esam3.model.read_output_f32(2)?)
+            .map_err(|e| anyhow::anyhow!("ESAM3 fpn_2 NPU output reshape failed: {e}"))?
+            .into_dyn(),
+    ];
+    anyhow::ensure!(
+        fpn.iter().all(|f| f.iter().all(|v| v.is_finite())),
+        "ESAM3 NPU output contains NaN/Inf"
+    );
+    Ok(Esam3Features {
+        path_hash: String::new(),
+        fpn,
+        pos: esam3.pos2.clone(),
+    })
+}
+
 pub fn run_esam3_image_encoder(
     image: &DynamicImage,
     encoder_session: &Mutex<ModelSession>,
@@ -449,32 +497,13 @@ pub fn run_esam3_image_encoder(
     #[cfg(target_env = "ohos")]
     {
         let mut guard = encoder_session.lock().unwrap();
-        if let Some(esam3) = guard.cann_esam3() {
-            let input_slice = input_tensor
-                .as_slice()
-                .ok_or_else(|| anyhow::anyhow!("ESAM3 input tensor is not contiguous"))?;
-            esam3.model.write_input_f32(0, input_slice)?;
-            esam3.model.run()?;
-            let fpn = [
-                ndarray::Array::from_shape_vec((1, 256, 288, 288), esam3.model.read_output_f32(0)?)
-                    .map_err(|e| anyhow::anyhow!("ESAM3 fpn_0 NPU output reshape failed: {e}"))?
-                    .into_dyn(),
-                ndarray::Array::from_shape_vec((1, 256, 144, 144), esam3.model.read_output_f32(1)?)
-                    .map_err(|e| anyhow::anyhow!("ESAM3 fpn_1 NPU output reshape failed: {e}"))?
-                    .into_dyn(),
-                ndarray::Array::from_shape_vec((1, 256, 72, 72), esam3.model.read_output_f32(2)?)
-                    .map_err(|e| anyhow::anyhow!("ESAM3 fpn_2 NPU output reshape failed: {e}"))?
-                    .into_dyn(),
-            ];
-            anyhow::ensure!(
-                fpn.iter().all(|f| f.iter().all(|v| v.is_finite())),
-                "ESAM3 NPU output contains NaN/Inf"
-            );
-            return Ok(Esam3Features {
-                path_hash: String::new(),
-                fpn,
-                pos: esam3.pos2.clone(),
-            });
+        let input_slice = input_tensor
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("ESAM3 input tensor is not contiguous"))?;
+        if let Some(features) = guard.cann_run("ESAM3 image encoder", |cann| {
+            esam3_image_npu(cann, input_slice)
+        })? {
+            return Ok(features);
         }
     }
 
@@ -895,26 +924,28 @@ pub fn run_depth_anything_raw(
 
     // OHOS NPU path: the static-518 CANN `.om` graph (docs/npu/DEPTH_ANYTHING_CANN92.md).
     #[cfg(target_env = "ohos")]
-    let cann_output: Option<ndarray::ArrayD<f32>> = if let Some(model) = session.cann_om() {
-        model.write_input_f32(
-            0,
-            input_tensor
-                .as_slice()
-                .ok_or_else(|| anyhow::anyhow!("Depth input tensor is not contiguous"))?,
-        )?;
-        model.run()?;
-        let out = model.read_output_f32(0)?;
-        let out = ndarray::Array::from_shape_vec((1, 1, usize_size, usize_size), out)
-            .map_err(|e| anyhow::anyhow!("Depth NPU output reshape failed: {e}"))?
-            .into_dyn();
-        anyhow::ensure!(
-            out.iter().all(|v| v.is_finite()),
-            "Depth NPU output contains NaN/Inf"
-        );
-        Some(out)
-    } else {
-        None
-    };
+    let cann_output: Option<ndarray::ArrayD<f32>> =
+        session.cann_run("DepthAnything V2", |cann| {
+            let crate::ai::models::CannModel::Plain(model) = cann else {
+                anyhow::bail!("unexpected CANN graph for the depth model")
+            };
+            model.write_input_f32(
+                0,
+                input_tensor
+                    .as_slice()
+                    .ok_or_else(|| anyhow::anyhow!("Depth input tensor is not contiguous"))?,
+            )?;
+            model.run()?;
+            let out = model.read_output_f32(0)?;
+            let out = ndarray::Array::from_shape_vec((1, 1, usize_size, usize_size), out)
+                .map_err(|e| anyhow::anyhow!("Depth NPU output reshape failed: {e}"))?
+                .into_dyn();
+            anyhow::ensure!(
+                out.iter().all(|v| v.is_finite()),
+                "Depth NPU output contains NaN/Inf"
+            );
+            Ok(out)
+        })?;
     #[cfg(not(target_env = "ohos"))]
     let cann_output: Option<ndarray::ArrayD<f32>> = None;
 
@@ -948,6 +979,51 @@ struct Geometry {
     guide: GrayImage,
 }
 
+/// OHOS: DepthAnything3 on the static-518 CANN `.om` (depth + sky), resampled
+/// back to (w, h) for the normal-map math.
+#[cfg(target_env = "ohos")]
+fn geometry_npu(
+    cann: &mut crate::ai::models::CannModel,
+    image: &DynamicImage,
+    size: (usize, usize),
+    guide: &GrayImage,
+) -> Result<Geometry> {
+    let crate::ai::models::CannModel::Plain(model) = cann else {
+        anyhow::bail!("unexpected CANN graph for the DepthAnything3 model")
+    };
+    const SIDE: usize = 518;
+    let small = image
+        .resize_exact(SIDE as u32, SIDE as u32, FilterType::Triangle)
+        .into_rgb8();
+    let mut input = vec![0f32; 3 * SIDE * SIDE];
+    for (x, y, p) in small.enumerate_pixels() {
+        for c in 0..3 {
+            input[c * SIDE * SIDE + y as usize * SIDE + x as usize] =
+                (p[c] as f32 / 255.0 - GEOMETRY_MEAN[c]) / GEOMETRY_STD[c];
+        }
+    }
+    model.write_input_f32(0, &input)?;
+    model.run()?;
+    let depth = model.read_output_f32(0)?;
+    let sky = model.read_output_f32(1)?;
+    anyhow::ensure!(
+        depth.iter().all(|v| v.is_finite()) && sky.iter().all(|v| v.is_finite()),
+        "geometry NPU output contains NaN/Inf"
+    );
+    let (w, h) = size;
+    let up = |src: Vec<f32>| -> Vec<f32> {
+        let plane = ImageBuffer::<Luma<f32>, Vec<f32>>::from_raw(SIDE as u32, SIDE as u32, src)
+            .expect("518x518 depth/sky plane");
+        imageops::resize(&plane, w as u32, h as u32, FilterType::Triangle).into_raw()
+    };
+    Ok(Geometry {
+        size,
+        depth: up(depth),
+        sky: up(sky),
+        guide: guide.clone(),
+    })
+}
+
 fn run_geometry(
     image: &DynamicImage,
     session: &Mutex<ModelSession>,
@@ -970,39 +1046,14 @@ fn run_geometry(
     // and resamples depth/sky back to (w,h) for the normal-map math.
     #[cfg(target_env = "ohos")]
     {
-        let mut guard = session.lock().unwrap();
-        if let Some(model) = guard.cann_om() {
-            const SIDE: usize = 518;
-            let small = image
-                .resize_exact(SIDE as u32, SIDE as u32, FilterType::Triangle)
-                .into_rgb8();
-            let mut input = vec![0f32; 3 * SIDE * SIDE];
-            for (x, y, p) in small.enumerate_pixels() {
-                for c in 0..3 {
-                    input[c * SIDE * SIDE + y as usize * SIDE + x as usize] =
-                        (p[c] as f32 / 255.0 - GEOMETRY_MEAN[c]) / GEOMETRY_STD[c];
-                }
-            }
-            model.write_input_f32(0, &input)?;
-            model.run()?;
-            let depth = model.read_output_f32(0)?;
-            let sky = model.read_output_f32(1)?;
-            anyhow::ensure!(
-                depth.iter().all(|v| v.is_finite()) && sky.iter().all(|v| v.is_finite()),
-                "geometry NPU output contains NaN/Inf"
-            );
-            let up = |src: Vec<f32>| -> Vec<f32> {
-                let plane =
-                    ImageBuffer::<Luma<f32>, Vec<f32>>::from_raw(SIDE as u32, SIDE as u32, src)
-                        .expect("518x518 depth/sky plane");
-                imageops::resize(&plane, w as u32, h as u32, FilterType::Triangle).into_raw()
-            };
-            return Ok(Geometry {
-                size: (w, h),
-                depth: up(depth),
-                sky: up(sky),
-                guide,
-            });
+        let geometry = session
+            .lock()
+            .unwrap()
+            .cann_run("DepthAnything3 geometry", |cann| {
+                geometry_npu(cann, image, (w, h), &guide)
+            })?;
+        if let Some(geometry) = geometry {
+            return Ok(geometry);
         }
     }
 

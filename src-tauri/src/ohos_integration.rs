@@ -1888,16 +1888,22 @@ pub mod ms_lite {
 //   the applied mode is verified through the Get accessor instead. Mode 4
 //   is the measured optimum for small-op-dense CNN graphs (NIND 1.8×,
 //   vs default; transformers/FFC graphs keep the default 2).
-// - Destroy entry points take the ADDRESS of the handle pointer.
-// - Teardown order: buffers → ModelManager_Deinit → ModelManager_Destroy
-//   → ModelInitOptions_Destroy → BuiltModel_Destroy.
+// - Every `*_Destroy` entry point takes the ADDRESS of the handle pointer
+//   (`void **`). Passing the handle value instead frees nothing: on both X90
+//   and XE90 it leaks the whole model on every drop (RSS grows by the model
+//   size per construct/drop cycle, `teardown_probe` 2026-12-25). The vendor
+//   core library disassembles to `ldr x0,[x0]` → `free` → store NULL, and
+//   ModelCapsule's qwen35 `graph.rs` declares the same `Free = fn(*mut H)`.
+// - Teardown order (ModelCapsule qwen35 `graph.rs`; flat RSS over 30
+//   construct/drop cycles on X90 and XE90): ModelManager_Deinit → buffers
+//   → ModelManager_Destroy → ModelInitOptions_Destroy → BuiltModel_Destroy.
 // - omg input order = topological first-use order; callers validate
 //   dims/byte sizes instead of trusting tensor names.
 #[cfg(target_env = "ohos")]
 pub mod om {
     use std::ffi::{CStr, CString, c_char, c_int, c_void};
     use std::path::Path;
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
 
     use anyhow::Result;
 
@@ -1913,8 +1919,9 @@ pub mod om {
     }
     const RTLD_NOW: c_int = 0x2;
     const RTLD_LOCAL: c_int = 0x0;
-    /// Harness parity: refuse absurd tensor counts.
-    const MAX_TENSORS: usize = 16;
+    /// Sanity limit on tensor counts. 64 leaves room for the many-input
+    /// graphs (ESAM3 decoder: 37 inputs + 4 outputs).
+    const MAX_TENSORS: usize = 64;
 
     // OHOS libc (musl-based, like bionic: dlopen/dlsym live in libc itself).
     unsafe extern "C" {
@@ -1929,7 +1936,7 @@ pub mod om {
     struct OmApi {
         // libai_fmk_model_runtime_core.so
         restore_from_file: unsafe extern "C" fn(*const c_char) -> *mut c_void,
-        built_model_destroy: unsafe extern "C" fn(*mut c_void),
+        built_model_destroy: unsafe extern "C" fn(*mut *mut c_void),
         get_input_tensor_num: unsafe extern "C" fn(*mut c_void) -> c_int,
         get_input_tensor_desc: unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void,
         get_input_tensor_name:
@@ -1941,7 +1948,7 @@ pub mod om {
         options_create: unsafe extern "C" fn() -> *mut c_void,
         options_destroy: unsafe extern "C" fn(*mut *mut c_void),
         manager_create: unsafe extern "C" fn() -> *mut c_void,
-        manager_destroy: unsafe extern "C" fn(*mut c_void),
+        manager_destroy: unsafe extern "C" fn(*mut *mut c_void),
         manager_init:
             unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *const c_void) -> c_int,
         manager_run: unsafe extern "C" fn(
@@ -1966,14 +1973,22 @@ pub mod om {
     }
 
     static API: OnceLock<OmApi> = OnceLock::new();
+    /// Serialises the first `load_api()`: `AiModels::warm` loads several
+    /// models on separate threads, so the `OnceLock` alone does not make the
+    /// dlopen/dlsym pass single-flight.
+    static API_INIT: Mutex<()> = Mutex::new(());
 
     fn api() -> Result<&'static OmApi> {
         if let Some(loaded) = API.get() {
             return Ok(loaded);
         }
-        // Single-threaded by construction: only reached through this
-        // `OnceLock` gate, so at most one caller performs the dlopen/dlsym
-        // dance.
+        let _guard = API_INIT.lock().unwrap_or_else(|e| e.into_inner());
+        // Single-flight by construction: `API_INIT` serialises the callers
+        // that raced past the fast path, and the re-check below lets the
+        // losers reuse the winner's table.
+        if let Some(loaded) = API.get() {
+            return Ok(loaded);
+        }
         let loaded = load_api()?;
         let _ = API.set(loaded);
         Ok(API.get().expect("OmApi was just installed"))
@@ -2105,6 +2120,8 @@ pub mod om {
         model: *mut c_void,
         mgr: *mut c_void,
         opts: *mut c_void,
+        /// `ModelManager_Init` succeeded — only then is `Deinit` due.
+        inited: bool,
         input_slots: Vec<IoSlot>,
         output_slots: Vec<IoSlot>,
     }
@@ -2142,6 +2159,7 @@ pub mod om {
                 model,
                 mgr: std::ptr::null_mut(),
                 opts: std::ptr::null_mut(),
+                inited: false,
                 input_slots: Vec::new(),
                 output_slots: Vec::new(),
             };
@@ -2197,6 +2215,7 @@ pub mod om {
             if rc != 0 {
                 anyhow::bail!("ModelManager_Init rc={rc}");
             }
+            self.inited = true;
             Ok(())
         }
 
@@ -2492,41 +2511,45 @@ pub mod om {
 
     impl Drop for OmModel {
         fn drop(&mut self) {
-            // Harness-proven teardown order, guarded so a
-            // partially-initialized model also drops cleanly: buffers →
-            // ModelManager_Deinit/Destroy → ModelInitOptions_Destroy →
-            // BuiltModel_Destroy.
-            for slot in self.input_slots.drain(..) {
-                // SAFETY: slot.buf is a live facade buffer created by
-                // make_slot; destroy takes the address of the handle.
-                let mut b = slot.buf;
-                unsafe { (self.api.mr_buffer_destroy)(&mut b) };
+            // Device-verified order (see the module docs): Deinit → buffers
+            // → ModelManager_Destroy → ModelInitOptions_Destroy →
+            // BuiltModel_Destroy. Every step is guarded so a
+            // partially-initialized model also drops cleanly, and every
+            // *_Destroy call receives the ADDRESS of its handle.
+            if self.inited {
+                // SAFETY: `inited` means ModelManager_Init succeeded on mgr.
+                unsafe {
+                    let _ = (self.api.manager_deinit)(self.mgr);
+                }
             }
-            for slot in self.output_slots.drain(..) {
-                // SAFETY: see above.
+            for slot in self
+                .input_slots
+                .drain(..)
+                .chain(self.output_slots.drain(..))
+            {
+                // SAFETY: slot.buf is a live facade buffer created by
+                // make_slot; Destroy takes the address of the handle.
                 let mut b = slot.buf;
                 unsafe { (self.api.mr_buffer_destroy)(&mut b) };
             }
             if !self.mgr.is_null() {
-                // SAFETY: mgr was Init'ed (or at least created); the
-                // harness-proven sequence is Deinit before Destroy.
+                // SAFETY: mgr was created in init_manager; Destroy takes the
+                // address of the handle and clears it.
                 unsafe {
-                    let _ = (self.api.manager_deinit)(self.mgr);
-                    (self.api.manager_destroy)(self.mgr);
+                    (self.api.manager_destroy)(&mut self.mgr);
                 }
-                self.mgr = std::ptr::null_mut();
             }
             if !self.opts.is_null() {
-                // SAFETY: opts was created in init_options; destroy takes
-                // the address of the handle.
-                let mut o = self.opts;
-                unsafe { (self.api.options_destroy)(&mut o) };
-                self.opts = std::ptr::null_mut();
+                // SAFETY: opts was created in init_options.
+                unsafe {
+                    (self.api.options_destroy)(&mut self.opts);
+                }
             }
             if !self.model.is_null() {
                 // SAFETY: model is a restored BuiltModel.
-                unsafe { (self.api.built_model_destroy)(self.model) };
-                self.model = std::ptr::null_mut();
+                unsafe {
+                    (self.api.built_model_destroy)(&mut self.model);
+                }
             }
         }
     }

@@ -332,8 +332,14 @@ pub fn run_lama_inpainting(
         }
     }
 
+    // A run-time NPU failure switches the session to ORT. The same 768x768
+    // tensors are valid ORT inputs (768 is 32-aligned), so the fallback below
+    // simply re-runs them on the CPU.
     #[cfg(target_env = "ohos")]
-    let cann_output = if let Some(model) = lama_session.cann_om() {
+    let cann_output: Option<ndarray::ArrayD<f32>> = lama_session.cann_run("LaMa", |cann| {
+        let crate::ai::models::CannModel::Plain(model) = cann else {
+            anyhow::bail!("unexpected CANN graph for the LaMa model")
+        };
         model.write_input_f32(
             0,
             img_tensor
@@ -352,10 +358,8 @@ pub fn run_lama_inpainting(
             .map_err(|e| anyhow::anyhow!("LaMa NPU output reshape failed: {e}"))?
             .into_dyn();
         ensure!(out.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
-        Some(out)
-    } else {
-        None
-    };
+        Ok(out)
+    })?;
     #[cfg(not(target_env = "ohos"))]
     let cann_output: Option<ndarray::ArrayD<f32>> = None;
     let output_tensor = match cann_output {

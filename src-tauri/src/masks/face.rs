@@ -202,7 +202,10 @@ fn run_landmarks(
     let tensor = frame_tensor(image, frame, LANDMARK_INPUT_SIZE, false, |v| v / 255.0);
     let mut session = session.lock().unwrap();
     #[cfg(target_env = "ohos")]
-    if let Some(model) = session.cann_om() {
+    if let Some(result) = session.cann_run("face landmarks", |cann| {
+        let crate::ai::models::CannModel::Plain(model) = cann else {
+            anyhow::bail!("unexpected CANN graph for the face landmark model")
+        };
         let input = tensor
             .as_slice()
             .ok_or_else(|| anyhow::anyhow!("landmark input tensor is not contiguous"))?;
@@ -221,7 +224,9 @@ fn run_landmarks(
         let landmarks = (0..LANDMARK_COUNT)
             .map(|i| frame.to_image(LANDMARK_INPUT_SIZE, points[i * 3], points[i * 3 + 1]))
             .collect();
-        return Ok((landmarks, score));
+        Ok((landmarks, score))
+    })? {
+        return Ok(result);
     }
     let input = Tensor::from_array(tensor)?;
     session.run(|session| {
@@ -311,7 +316,10 @@ fn run_segmenter(
     });
     let mut session = session.lock().unwrap();
     #[cfg(target_env = "ohos")]
-    if let Some(model) = session.cann_om() {
+    if let Some(result) = session.cann_run("selfie segmenter", |cann| {
+        let crate::ai::models::CannModel::Plain(model) = cann else {
+            anyhow::bail!("unexpected CANN graph for the selfie segmenter")
+        };
         let input = tensor
             .as_slice()
             .ok_or_else(|| anyhow::anyhow!("selfie input tensor is not contiguous"))?;
@@ -322,7 +330,9 @@ fn run_segmenter(
             logits.iter().all(|v| v.is_finite()),
             "selfie NPU output contains NaN/Inf"
         );
-        return Ok(segmenter_probabilities(&logits));
+        Ok(segmenter_probabilities(&logits))
+    })? {
+        return Ok(result);
     }
     let input = Tensor::from_array(tensor)?;
     session.run(|session| {

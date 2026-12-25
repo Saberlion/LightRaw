@@ -1541,8 +1541,12 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
     if previous_gpu_acceleration != Some(settings.ai_gpu_acceleration) {
         crate::ai::models::reset_ai_sessions(&state.ai_state);
     }
-    if denoise_backend_changed && let Some(ai) = state.ai_state.lock().unwrap().as_mut() {
-        ai.denoise_model = None;
+    if denoise_backend_changed {
+        // The backend gates every CANN session (denoise, LaMa, upscale, masks,
+        // CLIP) and `AiModels` captures it at construction, so a switch has to
+        // release all of them — not only the denoise session — before the
+        // next use rebuilds them for the new backend.
+        crate::ai::models::reset_ai_sessions(&state.ai_state);
     }
 
     crate::adjustments::develop_defaults::refresh(&app_handle);
