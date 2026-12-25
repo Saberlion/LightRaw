@@ -1,11 +1,12 @@
 /// Ported from Libraw
 use crate::{
   decoders::*,
+  decompressors::decompress_chunked_fn,
   pumps::{BitPump, BitPumpLSB},
 };
 
 /// This works for 12 and 14 bit depth images
-pub(crate) fn decode_panasonic_v5(buf: &[u8], width: usize, height: usize, bps: u32, dummy: bool) -> PixU16 {
+pub(crate) fn decode_panasonic_v5(buf: &[u8], width: usize, height: usize, bps: u32, dummy: bool) -> std::result::Result<PixU16, String> {
   // Raw data is divided into blocks of same size
   const V5_BLOCK_SIZE: usize = 0x4000;
   // Each block is splitted and swapped, we need to swap back
@@ -18,16 +19,22 @@ pub(crate) fn decode_panasonic_v5(buf: &[u8], width: usize, height: usize, bps: 
   let pixels_per_packet = match bps {
     12 => 10,
     14 => 9,
-    _ => unreachable!(),
+    _ => return Err(format!("RW2 v5: unsupported bit depth {}", bps)),
   };
   // Pixel count per full block
   let pixels_per_block = V5_PACKETS_PER_BLOCK * pixels_per_packet;
 
   log::debug!("RW2 V5 decoder: pixels per block: {}, bps: {}", pixels_per_block, bps);
 
+  // Each chunk of pixels_per_block pixels reads a full block
+  let need = (width * height).div_ceil(pixels_per_block) * V5_BLOCK_SIZE;
+  if buf.len() < need {
+    return Err(format!("RW2 v5: buffer too short ({} < {})", buf.len(), need));
+  }
+
   // We decode chunked at pixels_per_block boundary
   // Each block delivers the same amount of pixels.
-  decode_threaded_chunked(
+  decompress_chunked_fn(
     width,
     height,
     pixels_per_block,
@@ -40,11 +47,14 @@ pub(crate) fn decode_panasonic_v5(buf: &[u8], width: usize, height: usize, bps: 
       swapped.extend_from_slice(&src[V5_SECTION_SPLIT_OFFSET..]);
       swapped.extend_from_slice(&src[..V5_SECTION_SPLIT_OFFSET]);
       // Transform the packets into final pixels
-      for (out, bytes) in chunk.chunks_exact_mut(pixels_per_packet).zip(swapped.chunks_exact(V5_BYTES_PER_PACKET)) {
+      for (out, bytes) in chunk.chunks_exact_mut(pixels_per_packet).zip(swapped.as_chunks::<V5_BYTES_PER_PACKET>().0) {
         // The packet is a bitstream in LSB order.
         let mut pump = BitPumpLSB::new(bytes);
-        out.iter_mut().for_each(|p| *p = pump.get_bits(bps) as u16);
+        for p in out.iter_mut() {
+          *p = pump.get_bits(bps)? as u16;
+        }
       }
+      Ok(())
     }),
   )
 }

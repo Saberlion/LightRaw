@@ -208,20 +208,12 @@ mod system_bridge {
     // stream entries and forwards them as absolute paths. onCreate runs before
     // the webview (and therefore before APP_HANDLE exists), so those paths are
     // queued here and drained by initialize_ohos; a delivery while the app is
-    // already running goes straight out as the desktop `open-with-file` event.
+    // already running goes through the shared desktop `open-with-files` launch path.
     static PENDING_OPEN_FILES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     fn park_or_emit(handle: &tauri::AppHandle, path: String) {
-        use tauri::Manager;
-
-        let state = handle.state::<crate::app::state::AppState>();
-        if state.window_setup_complete.load(Ordering::Relaxed) {
-            log::info!("OHOS open-with request (warm): {path}");
-            emit("open-with-file", serde_json::json!(path));
-        } else {
-            log::info!("OHOS open-with request (cold start, parked): {path}");
-            *state.initial_file_path.lock().unwrap() = Some(path);
-        }
+        log::info!("OHOS open-with request: {path}");
+        crate::app::launch_request::open_paths(handle, vec![path]);
     }
 
     pub(super) fn deliver_open_file(path: String) {

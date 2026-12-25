@@ -38,12 +38,12 @@ const ENCODER_SHA256: &str = "16ab73d9c824886f0de2938c19df22fb9ec3deebfd0de58e65
 
 const DECODER_SHA256: &str = "85d0d672cf5b7fe763edcde429e5533e62f674af4b15c7d688b7673b0ef00bf7";
 
-const BIREFNET_FP16_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/birefnet_general_lite_fp16.onnx?download=true";
+const BIREFNET_FP16_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/birefnet_general_lite_rapidraw_fp16.onnx?download=true";
 
-pub(crate) const BIREFNET_FP16_FILENAME: &str = "birefnet_general_lite_fp16.onnx";
+pub(crate) const BIREFNET_FP16_FILENAME: &str = "birefnet_general_lite_rapidraw_fp16.onnx";
 
 const BIREFNET_FP16_SHA256: &str =
-    "3b72cb3c2138605ced0a4b271e8d13d3b3ca2483cf1665b098b6851767420fa1";
+    "99fe118092e9f17f47f52dcd5bd3581fc444e826bf85b6e2facdbbc032ad0bd6";
 
 const BIREFNET_FP32_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/birefnet_general_lite.onnx?download=true";
 
@@ -149,11 +149,25 @@ pub const LAMA_OM_FILENAME: &str = "lama_fp32w.om";
 #[cfg(target_env = "ohos")]
 pub const UPSCALE_OM_FILENAME: &str = "2xBHI_small_span_rapidraw.om";
 
-const UPSCALE_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/2xBHI_small_span_rapidraw.onnx?download=true";
+const UPSCALE_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/2xBHI_small_span_rapidraw_v4.onnx?download=true";
 
-pub(crate) const UPSCALE_FILENAME: &str = "2xBHI_small_span_rapidraw.onnx";
+pub(crate) const UPSCALE_FILENAME: &str = "2xBHI_small_span_rapidraw_v4.onnx";
 
-const UPSCALE_SHA256: &str = "9d3a51deab2518cde257048180070b078840f2aa32326b8bf0e86f15f2a689a0";
+const UPSCALE_SHA256: &str = "9a635d77f101558d696da18cfa2b1821cf6d8f4c547e0ba699e6008eb3945c70";
+
+const SHAKE_REDUCTION_FP16_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16_v2.onnx?download=true";
+
+pub(crate) const SHAKE_REDUCTION_FP16_FILENAME: &str = "fftformer_realblur_j_rapidraw_fp16_v2.onnx";
+
+const SHAKE_REDUCTION_FP16_SHA256: &str =
+    "97ffc339b187a3483a07d2a1ce79717df84f5ca5ae82bbbbd841c5f59ade22d3";
+
+const SHAKE_REDUCTION_FP32_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw.onnx?download=true";
+
+pub(crate) const SHAKE_REDUCTION_FP32_FILENAME: &str = "fftformer_realblur_j_rapidraw.onnx";
+
+const SHAKE_REDUCTION_FP32_SHA256: &str =
+    "b005c2e595ffa4f59f4c99a2570a6d30dff5d236d57ab9a54022717d6196d5c6";
 
 const LAMA_URL: &str =
     "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/lama_fp16.onnx?download=true";
@@ -162,17 +176,23 @@ pub(crate) const LAMA_FILENAME: &str = "lama_fp16.onnx";
 
 const LAMA_SHA256: &str = "2d6be6277c400d6f1b91819737f7c3da935e5c63d1b521d393be1196a2bfa82c";
 
+const LAMA_FP32_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/lama_rapidraw.onnx?download=true";
+
+pub(crate) const LAMA_FP32_FILENAME: &str = "lama_rapidraw.onnx";
+
+const LAMA_FP32_SHA256: &str = "ee7cc3398ee03a6548990ef7f7cb99cfcb0a570451b1bb950c51d58c4216293d";
+
 const DEPTH_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/depth_anything_v2_vits.onnx?download=true";
 
 pub(crate) const DEPTH_FILENAME: &str = "depth_anything_v2_vits.onnx";
 
 const DEPTH_SHA256: &str = "d2b11a11c1d4a12b47608fa65a17ee9a4c605b55ee1730c8e3b526304f2562be";
 
-const NORMAL_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/moge-2-vits-normal-onnx.onnx?download=true";
+const NORMAL_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/depth_anything_3_mono_large_q8.onnx?download=true";
 
-pub(crate) const NORMAL_FILENAME: &str = "moge-2-vits-normal-onnx.onnx";
+pub(crate) const NORMAL_FILENAME: &str = "depth_anything_3_mono_large_q8.onnx";
 
-const NORMAL_SHA256: &str = "24eacb5dc7a2c54c7bc98f7de085ffbed79ad006ea5b664c2c2cdc02ff3a52f0";
+const NORMAL_SHA256: &str = "d4988433cfffb7ee2f5a4c75a7ffc59ad61035c0c1e06c380d3b22efa398689e";
 
 pub(crate) struct ModelAsset {
     pub(crate) filename: &'static str,
@@ -301,10 +321,31 @@ pub(crate) const UPSCALE_ASSET: ModelAsset = ModelAsset {
     name: "Super Resolution Model",
 };
 
+pub(crate) const SHAKE_REDUCTION_FP16_ASSET: ModelAsset = ModelAsset {
+    filename: SHAKE_REDUCTION_FP16_FILENAME,
+    url: SHAKE_REDUCTION_FP16_URL,
+    sha256: Some(SHAKE_REDUCTION_FP16_SHA256),
+    name: "Shake Reduction Model",
+};
+
+pub(crate) const SHAKE_REDUCTION_FP32_ASSET: ModelAsset = ModelAsset {
+    filename: SHAKE_REDUCTION_FP32_FILENAME,
+    url: SHAKE_REDUCTION_FP32_URL,
+    sha256: Some(SHAKE_REDUCTION_FP32_SHA256),
+    name: "Shake Reduction Model",
+};
+
 pub(crate) const LAMA_ASSET: ModelAsset = ModelAsset {
     filename: LAMA_FILENAME,
     url: LAMA_URL,
     sha256: Some(LAMA_SHA256),
+    name: "Inpainting Model",
+};
+
+pub(crate) const LAMA_FP32_ASSET: ModelAsset = ModelAsset {
+    filename: LAMA_FP32_FILENAME,
+    url: LAMA_FP32_URL,
+    sha256: Some(LAMA_FP32_SHA256),
     name: "Inpainting Model",
 };
 
@@ -552,6 +593,26 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             gpu_variant: None,
             disk_required: false,
         },
+        RegistryEntry {
+            id: "shake_reduction_fp16",
+            name: "Shake Reduction Model (fp16)",
+            asset: Some(&SHAKE_REDUCTION_FP16_ASSET),
+            filename: SHAKE_REDUCTION_FP16_FILENAME,
+            feature: AiFeature::Denoise,
+            mask_models: &[],
+            gpu_variant: Some(GpuVariant::Fp16),
+            disk_required: false,
+        },
+        RegistryEntry {
+            id: "shake_reduction_fp32",
+            name: "Shake Reduction Model (fp32)",
+            asset: Some(&SHAKE_REDUCTION_FP32_ASSET),
+            filename: SHAKE_REDUCTION_FP32_FILENAME,
+            feature: AiFeature::Denoise,
+            mask_models: &[],
+            gpu_variant: Some(GpuVariant::Fp32),
+            disk_required: false,
+        },
         // nind_denoise_ms (.ms) removed from the registry (2026-11-27): the
         // pinned URL 404s upstream, release HAPs do not bundle it
         // (libs/ohos/models lacks the file, the build script warns), and its
@@ -597,6 +658,16 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             name: "Inpainting Model",
             asset: Some(&LAMA_ASSET),
             filename: LAMA_FILENAME,
+            feature: AiFeature::Inpaint,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: false,
+        },
+        RegistryEntry {
+            id: "lama_fp32",
+            name: "Inpainting Model (fp32)",
+            asset: Some(&LAMA_FP32_ASSET),
+            filename: LAMA_FP32_FILENAME,
             feature: AiFeature::Inpaint,
             mask_models: &[],
             gpu_variant: None,

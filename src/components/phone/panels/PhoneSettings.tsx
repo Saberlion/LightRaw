@@ -748,7 +748,7 @@ export default function PhoneSettings({
     thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
     imageCacheSize: appSettings?.imageCacheSize ?? 5,
     rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-    rawPreprocessingSharpening: appSettings?.rawPreprocessingSharpening ?? 0.35,
+    captureSharpening: appSettings?.captureSharpening ?? 100,
     applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
     useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
     aiDenoiseBackend: appSettings?.aiDenoiseBackend ?? 'cpu',
@@ -851,16 +851,6 @@ export default function PhoneSettings({
     [t],
   );
 
-  const linearRawOptions = useMemo<OptionItem<string>[]>(
-    () => [
-      { value: 'auto', label: t('settings.processing.preprocessing.linearOptions.auto') },
-      { value: 'gamma', label: t('settings.processing.preprocessing.linearOptions.gamma') },
-      { value: 'skip_calib', label: t('settings.processing.preprocessing.linearOptions.skip_calib') },
-      { value: 'gamma_skip_calib', label: t('settings.processing.preprocessing.linearOptions.gamma_skip_calib') },
-    ],
-    [t],
-  );
-
   const tonemapperOptions = useMemo<OptionItem<string>[]>(
     () => [
       { value: 'agx', label: t('settings.processing.preprocessing.tonemapperOptions.agx') },
@@ -927,7 +917,7 @@ export default function PhoneSettings({
       thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
       imageCacheSize: appSettings?.imageCacheSize ?? 5,
       rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-      rawPreprocessingSharpening: appSettings?.rawPreprocessingSharpening ?? 0.35,
+      captureSharpening: appSettings?.captureSharpening ?? 100,
       applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
       useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
       aiDenoiseBackend: appSettings?.aiDenoiseBackend ?? 'cpu',
@@ -955,7 +945,7 @@ export default function PhoneSettings({
       if (
         key === 'rawHighlightCompression' ||
         key === 'rawPreprocessingColorNr' ||
-        key === 'rawPreprocessingSharpening' ||
+        key === 'captureSharpening' ||
         key === 'applyPreprocessingToNonRaws' ||
         key === 'useAppleRaw9' ||
         key === 'removeHotPixels'
@@ -1707,17 +1697,6 @@ export default function PhoneSettings({
           />
           {(appSettings?.enableAiTagging ?? false) && (
             <>
-              <BlockRow label={t('settings.tagging.maxAiTags')} description={t('settings.tagging.maxAiTagsDesc')}>
-                <Slider
-                  label={t('settings.tagging.amount')}
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={appSettings?.aiTagCount ?? 10}
-                  defaultValue={10}
-                  onChange={(e: any) => onSettingsChange({ ...appSettings, aiTagCount: parseInt(e.target.value) })}
-                />
-              </BlockRow>
               <BlockRow label={t('settings.tagging.customList')} description={t('settings.tagging.customListDesc')}>
                 <div className="flex flex-wrap gap-2 p-2 bg-bg-primary rounded-md min-h-10 border border-border-color mb-2 items-center">
                   <AnimatePresence>
@@ -2286,19 +2265,17 @@ export default function PhoneSettings({
             />
           </BlockRow>
           <BlockRow
-            label={t('settings.processing.preprocessing.sharpening')}
-            description={t('settings.processing.preprocessing.sharpeningDesc')}
+            label={t('settings.processing.preprocessing.captureSharpening')}
+            description={t('settings.processing.preprocessing.captureSharpeningDesc')}
           >
             <Slider
               label={t('settings.tagging.amount')}
               min={0}
-              max={1.0}
-              step={0.05}
-              value={processingSettings.rawPreprocessingSharpening}
-              defaultValue={0.35}
-              onChange={(e: any) =>
-                handleProcessingSettingChange('rawPreprocessingSharpening', parseFloat(e.target.value))
-              }
+              max={100}
+              step={1}
+              value={processingSettings.captureSharpening}
+              defaultValue={100}
+              onChange={(e: any) => handleProcessingSettingChange('captureSharpening', Number(e.target.value))}
               fillOrigin="min"
             />
           </BlockRow>
@@ -2312,17 +2289,6 @@ export default function PhoneSettings({
         </RowCard>
 
         <RowCard>
-          <BlockRow
-            label={t('settings.processing.preprocessing.linearRaw')}
-            description={t('settings.processing.preprocessing.linearRawDesc')}
-          >
-            <Dropdown
-              onChange={(value: any) => onSettingsChange({ ...appSettings, linearRawMode: value })}
-              options={linearRawOptions}
-              value={appSettings?.linearRawMode || 'auto'}
-              triggerClassName="bg-bg-primary"
-            />
-          </BlockRow>
           <ToggleRow
             checked={appSettings?.enableBaselineExposure ?? true}
             description={t('settings.processing.preprocessing.baselineExposureDesc')}

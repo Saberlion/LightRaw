@@ -26,13 +26,17 @@
       "capabilities": ["default", "viewer"],
       "assetProtocol": {
         "enable": true,
-        "scope": [
-          "$APPCACHE/thumbnails/*",
-          "/data/storage/el2/base/cache/thumbnails/*"
-        ]
+        "scope": ["$APPCACHE/thumbnails/*", "/data/storage/el2/base/cache/thumbnails/*"]
       }
     },
     "macOSPrivateApi": true
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["rapidraw"]
+      }
+    }
   },
   "bundle": {
     "active": true,
@@ -213,6 +217,7 @@
           "mef",
           "ptx",
           "x3f",
+          "gpr",
           "jpg",
           "jpeg",
           "png",
@@ -234,5 +239,5 @@
       }
     }
   },
-  "version": "1.7.1"
+  "version": "1.7.4"
 }

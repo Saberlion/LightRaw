@@ -3,10 +3,17 @@ import { invoke } from '@tauri-apps/api/core';
 import debounce from 'lodash.debounce';
 import throttle from 'lodash.throttle';
 import { useEditorStore } from '../store/useEditorStore';
-import { useUIStore } from '../store/useUIStore';
+import { usableActivePanel, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
+import {
+  editorFramePending,
+  isProgramView,
+  isVideoPlaying,
+  routeProgramRender,
+  saveVideoLook,
+} from '../store/videoIntegration';
+import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, DetailsAdjustment } from '../utils/adjustments';
 import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
 import {
@@ -15,12 +22,20 @@ import {
   debouncedThumbnailRefresh,
   getOriginalAdjustments,
 } from './useEditorActions';
-import { globalImageCache } from '../utils/ImageLRUCache';
+import { globalImageCache, releasePreviewUrl } from '../utils/ImageLRUCache';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
 import { getDevicePixelRatio } from '../utils/displayScale';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
+
+const AI_BASE_KEYS = [
+  DetailsAdjustment.AiDenoiseEnabled,
+  DetailsAdjustment.AiDenoiseMethod,
+  DetailsAdjustment.AiUpscaleEnabled,
+  DetailsAdjustment.ShakeReductionEnabled,
+  'activeTools',
+] as const;
 
 const isSameIgnoringCrop = (a: Adjustments, b: Adjustments) => {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)] as Array<keyof Adjustments>);
@@ -28,16 +43,6 @@ const isSameIgnoringCrop = (a: Adjustments, b: Adjustments) => {
     if (key !== 'crop' && a[key] !== b[key]) return false;
   }
   return true;
-};
-
-const releasePreviewUrl = (url: string | null | undefined) => {
-  if (url && url.startsWith('blob:') && !globalImageCache.isProtected(url)) {
-    setTimeout(() => {
-      if (!globalImageCache.isProtected(url)) {
-        URL.revokeObjectURL(url);
-      }
-    }, 250);
-  }
 };
 
 // Settle-render delays for non-dragging adjustment changes.
@@ -99,14 +104,19 @@ export function useImageProcessing(
   const setEditor = useEditorStore((state) => state.setEditor);
 
   const activeView = useUIStore((state) => state.activeView);
-  const activePanel = useUIStore((state) => state.activePanel);
+  const activePanel = useUIStore(usableActivePanel);
   const isViewerOpen = useUIStore((state) => state.isViewerOpen);
   const appSettings = useSettingsStore((state) => state.appSettings);
   const multiSelectedPaths = useLibraryStore((state) => state.multiSelectedPaths);
 
   const uncroppedJobIdRef = useRef(0);
   const latestUncroppedJobIdRef = useRef(0);
-  const lastUncroppedRequestRef = useRef<{ path: string; adjustments: Adjustments; res: number } | null>(null);
+  const lastUncroppedRequestRef = useRef<{
+    path: string;
+    adjustments: Adjustments;
+    res: number;
+    revision: number;
+  } | null>(null);
 
   const originalRequestKeyRef = useRef<string | null>(null);
   const inFlightCountRef = useRef(0);
@@ -159,7 +169,14 @@ export function useImageProcessing(
     async (targetRes?: number) => {
       const { selectedImage: image, adjustments: currentAdjustments, compareView: view } = useEditorStore.getState();
       const ui = useUIStore.getState();
-      if (view === 'off' || !image?.isReady || ui.activeView !== 'editor' || ui.activePanel === Panel.Crop) return;
+      if (
+        view === 'off' ||
+        !image?.isReady ||
+        ui.activeView !== 'editor' ||
+        ui.activePanel === Panel.Crop ||
+        isProgramView()
+      )
+        return;
 
       const originalAdjustments = getOriginalAdjustments(currentAdjustments);
       const { useWgpuRenderer, hdrDisplay, gainMapMode, displayColorMode, displayIccProfile, wideGamutPreview } =
@@ -347,7 +364,7 @@ export function useImageProcessing(
 
   const applyAdjustments = useCallback(
     (currentAdjustments: Adjustments, dragging: boolean = false, targetRes?: number) => {
-      if (!selectedImage?.isReady) return;
+      if (!selectedImage?.isReady || routeProgramRender() || editorFramePending()) return;
 
       if (dragging) {
         pendingApplyRef.current = { adjustments: currentAdjustments, targetRes };
@@ -365,7 +382,7 @@ export function useImageProcessing(
       throttle(
         (adj: Adjustments, targetResolution: number) => {
           const requestedImage = useEditorStore.getState().selectedImage;
-          if (!requestedImage?.isReady) return;
+          if (!requestedImage?.isReady || editorFramePending()) return;
           const jobId = ++uncroppedJobIdRef.current;
           const { payload, markSent } = prepareAdjustmentsPayload(adj);
           invoke<ArrayBuffer>(Invokes.GenerateUncroppedPreview, { jsAdjustments: payload, targetResolution })
@@ -507,10 +524,17 @@ export function useImageProcessing(
       lastUncroppedRequestRef.current = null;
       return;
     }
+    if (editorFramePending()) return;
     const last = lastUncroppedRequestRef.current?.path === path ? lastUncroppedRequestRef.current : null;
     const res = Math.max(uncroppedTargetRes, last?.res ?? 0);
-    if (last && last.res === res && isSameIgnoringCrop(last.adjustments, adjustments)) return;
-    lastUncroppedRequestRef.current = { path, adjustments, res };
+    if (
+      last &&
+      last.res === res &&
+      last.revision === displayRevision &&
+      isSameIgnoringCrop(last.adjustments, adjustments)
+    )
+      return;
+    lastUncroppedRequestRef.current = { path, adjustments, res, revision: displayRevision };
     throttledUncroppedPreview(adjustments, res);
   }, [
     activeView,
@@ -520,12 +544,13 @@ export function useImageProcessing(
     selectedImage?.isReady,
     uncroppedTargetRes,
     throttledUncroppedPreview,
+    displayRevision,
   ]);
 
   const requestHiFiZoom = useMemo(
     () =>
       debounce((targetRes: number) => {
-        if (targetRes > currentResRef.current) {
+        if (targetRes > currentResRef.current && !isVideoPlaying()) {
           currentResRef.current = targetRes;
           const { adjustments, previewOverride } = useEditorStore.getState();
           const renderAdjustments = previewOverride ?? adjustments;
@@ -610,11 +635,22 @@ export function useImageProcessing(
       if (isSliderDragging) return;
     }
 
+    const isPlaying = isVideoPlaying();
+    const last = prevAdjustmentsRef.current;
+    const onlyClipSettingsChanged =
+      !!last &&
+      last.path === selectedImage.path &&
+      last.adjustments !== adjustments &&
+      last.adjustments.video !== adjustments.video &&
+      (Object.keys(adjustments) as Array<keyof Adjustments>).every(
+        (key) => key === 'video' || last.adjustments[key] === adjustments[key],
+      );
+
     if (isSliderDragging) {
       // A new drag started: drop any pending thumbnail refresh so its ~800ms
       // GPU render cannot land mid-drag (re-scheduled after the next settle).
       cancelPendingThumbnailRefresh();
-      if (appSettings?.enableLivePreviews !== false) {
+      if (appSettings?.enableLivePreviews !== false && !isPlaying) {
         applyAdjustments(renderAdjustments, true, targetRes);
       }
     } else {
@@ -644,10 +680,12 @@ export function useImageProcessing(
       // ~0.7s after pointer-up cause zero raster bursts >30ms because no
       // animation is running to contend with.
       const settleDelay = wasDragging ? DRAG_RELEASE_RENDER_DELAY_MS : DISCRETE_RENDER_DELAY_MS;
-      dragIdleTimer.current = setTimeout(() => {
+      const render = () => {
         currentResRef.current = targetRes;
-
-        applyAdjustments(renderAdjustments, false, targetRes);
+        if (!isPlaying && !onlyClipSettingsChanged) applyAdjustments(renderAdjustments, false, targetRes);
+      };
+      dragIdleTimer.current = setTimeout(() => {
+        render();
 
         const prev = prevAdjustmentsRef.current;
 
@@ -658,12 +696,18 @@ export function useImageProcessing(
 
         const hasAdjustmentsChanged = prev.adjustments !== adjustments;
 
+        if (hasAdjustmentsChanged && saveVideoLook(selectedImage.path, adjustments)) {
+          prevAdjustmentsRef.current = { path: selectedImage.path, adjustments };
+          return;
+        }
+
         if (hasAdjustmentsChanged) {
           // Sidecar persist only - the thumbnail refresh is scheduled
           // separately (debouncedThumbnailRefresh) once the preview render
           // has settled, so its GPU render does not contend with the
           // preview pipeline (see save_metadata_and_update_thumbnail).
           debouncedSave(selectedImage.path, adjustments, false);
+          if (AI_BASE_KEYS.some((key) => prev.adjustments[key] !== adjustments[key])) debouncedSave.flush();
 
           const otherPaths = multiSelectedPaths.filter((p) => p !== selectedImage.path);
           if (appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {

@@ -2,13 +2,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
-#[cfg(not(target_env = "ohos"))]
-use tauri::Manager;
-
 use crate::library::file_ops::write_file_atomic;
 use crate::render::gpu::context::app_handle;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 const ATTEMPT_FILE: &str = "gpu_backend_attempt.json";
 const BACKEND_FILE: &str = "gpu_backend_failure.json";
@@ -35,10 +32,7 @@ fn data_file(name: &str) -> Option<PathBuf> {
     let handle = app_handle()?;
     // The tauri fork resolves app_data_dir with desktop XDG semantics on OHOS
     // (FUSE, EPERM), so go through app_paths there (AGENTS.md port rule).
-    #[cfg(target_env = "ohos")]
     let dir = crate::app_paths::app_data_dir(handle).ok()?;
-    #[cfg(not(target_env = "ohos"))]
-    let dir = handle.path().app_data_dir().ok()?;
     Some(dir.join(name))
 }
 
@@ -164,9 +158,8 @@ pub fn choose_backend(setting: Option<&str>) -> Option<String> {
         );
     }
     let (failed, using) = fallback_for(&record, crashed.as_deref(), BACKEND_ORDER)?;
-    log::warn!(
-        "Using the {} backend because {} crashed on this GPU",
-        using,
+    log::info!(
+        "Leaving out the {} backend because it crashed on this GPU",
         failed
     );
     *ACTIVE_BACKEND_FALLBACK
@@ -206,6 +199,29 @@ pub fn begin_attempt(backend: &str) {
             backend: backend.to_string(),
         }),
     );
+}
+
+pub fn adapter_chosen(adapter: &wgpu::AdapterInfo) {
+    let using = backend_name(adapter.backend);
+    begin_attempt(using);
+    let mut fallback = ACTIVE_BACKEND_FALLBACK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let failed = match fallback.as_ref() {
+        Some(active) if !active.retry_pending => active.failed.clone(),
+        _ => return,
+    };
+    if adapter.backend == wgpu::Backend::Vulkan
+        && adapter.device_type == wgpu::DeviceType::DiscreteGpu
+    {
+        *fallback = None;
+    } else {
+        log::warn!(
+            "Using the {} backend because {} crashed on this GPU",
+            using,
+            failed
+        );
+    }
 }
 
 pub fn abandon_attempt() {

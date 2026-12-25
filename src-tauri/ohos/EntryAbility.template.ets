@@ -108,7 +108,7 @@ export default class EntryAbility extends RustAbility {
 
   // Launch type is singleton, so a second "open with" / share while the app
   // is already running arrives as a new want instead of a new ability. The
-  // Rust side re-emits it as the desktop `open-with-file` event, which the
+  // Rust side re-emits it as the desktop `open-with-files` launch payload, which the
   // frontend's existing launch pipeline consumes (docs 6.22).
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     console.info('[RapidRAW] onNewWant: forwarding open-with request');

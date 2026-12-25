@@ -1,8 +1,8 @@
-use crate::ai::models::{DenoiseSession, gpu_inference};
-use anyhow::Result;
+use crate::ai::models::{DENOISE_OUTPUT, DenoiseSession, INVALID_OUTPUT, ModelSession};
+use anyhow::{Result, ensure};
 use image::{DynamicImage, Rgb32FImage};
 use ndarray::Array4;
-use ort::session::Session;
+use ort::session::{OutputSelector, RunOptions};
 use ort::value::Tensor;
 use rayon::prelude::*;
 use std::sync::Mutex;
@@ -12,12 +12,14 @@ struct TileParams {
     cs: usize,
     margin: usize,
     overlap: usize,
+    output: &'static str,
 }
 
 const DENOISE_TILE: TileParams = TileParams {
     cs: 504,
     margin: 40,
     overlap: 56,
+    output: DENOISE_OUTPUT,
 };
 
 pub const UPSCALE_TILE_SIZE: usize = 544;
@@ -26,6 +28,14 @@ const UPSCALE_TILE: TileParams = TileParams {
     cs: UPSCALE_TILE_SIZE,
     margin: 16,
     overlap: 16,
+    output: "output",
+};
+
+const SHAKE_REDUCTION_TILE: TileParams = TileParams {
+    cs: 384,
+    margin: 16,
+    overlap: 32,
+    output: "output",
 };
 
 #[inline]
@@ -91,10 +101,10 @@ fn tile_blend_weights(params: TileParams) -> Vec<f32> {
 
 fn run_tiled(
     img: &Rgb32FImage,
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     params: TileParams,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     let s = scale as usize;
     let (width, height) = (img.width() as usize, img.height() as usize);
@@ -104,6 +114,7 @@ fn run_tiled(
         cs: params.cs * s,
         margin: params.margin * s,
         overlap: params.overlap * s,
+        ..params
     });
     let xs = tile_origins(width, params);
     let ys = tile_origins(height, params);
@@ -121,18 +132,26 @@ fn run_tiled(
         let (sender, receiver) = std::sync::mpsc::sync_channel::<Result<Array4<f32>>>(1);
         let origins_ref = &origins;
         scope.spawn(move || {
-            for &(y0, x0) in origins_ref {
+            for (i, &(y0, x0)) in origins_ref.iter().enumerate() {
                 let tile = (|| -> Result<Array4<f32>> {
+                    if !on_progress(i as f32 / total as f32) {
+                        return Err(anyhow::anyhow!("Generation was cancelled"));
+                    }
                     let crop = extract_tile_mirror(img, x0, y0, params.cs);
                     let t_input = Tensor::from_array(crop)?;
-                    let mut sess = session.lock().unwrap();
-                    let outputs = gpu_inference(sess.run(ort::inputs![t_input]))?;
-                    outputs[0]
-                        .try_extract_array::<f32>()?
-                        .as_standard_layout()
-                        .into_owned()
-                        .into_dimensionality::<ndarray::Ix4>()
-                        .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+                    let run_options = RunOptions::new()?
+                        .with_outputs(OutputSelector::no_default().with(params.output));
+                    session.lock().unwrap().run(|session| {
+                        let outputs =
+                            session.run_with_options(ort::inputs![&t_input], &run_options)?;
+                        let output = outputs[0].try_extract_array::<f32>()?;
+                        ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+                        output
+                            .as_standard_layout()
+                            .into_owned()
+                            .into_dimensionality::<ndarray::Ix4>()
+                            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+                    })
                 })();
                 let failed = tile.is_err();
                 if sender.send(tile).is_err() || failed {
@@ -142,7 +161,6 @@ fn run_tiled(
         });
 
         for (i, (&(y0, x0), tile)) in origins.iter().zip(receiver).enumerate() {
-            on_progress(i as f32 / total as f32);
             let tile = tile?;
             // CPU baseline for the OM/NPU comparison: pipelined total is what
             // matters, logged once at the end (see run_tiled_upscale_om).
@@ -261,7 +279,7 @@ fn blend_upscale_tile(
 fn run_tiled_denoise(
     img: &Rgb32FImage,
     params: TileParams,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
     infer: &mut dyn FnMut(i32, i32, &Array4<f32>) -> Result<Array4<f32>>,
 ) -> Result<Rgb32FImage> {
     let (width, height) = (img.width() as usize, img.height() as usize);
@@ -279,7 +297,9 @@ fn run_tiled_denoise(
         .flat_map(|y| xs.iter().map(move |x| (y, x)))
         .enumerate()
     {
-        on_progress(i as f32 / total as f32);
+        if !on_progress(i as f32 / total as f32) {
+            return Err(anyhow::anyhow!("Generation was cancelled"));
+        }
 
         let crop = extract_tile_mirror(img, x0, y0, params.cs);
         let tile_start = std::time::Instant::now();
@@ -334,19 +354,25 @@ fn run_tiled_denoise(
 
 fn run_native_denoise(
     img: &Rgb32FImage,
-    session: &Mutex<Session>,
+    session: &Mutex<ModelSession>,
     params: TileParams,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     run_tiled_denoise(img, params, on_progress, &mut |_x0, _y0, crop| {
         let t_input = Tensor::from_array(crop.as_standard_layout().to_owned())?;
+        let run_options =
+            RunOptions::new()?.with_outputs(OutputSelector::no_default().with(params.output));
         let mut sess = session.lock().unwrap();
-        let outputs = gpu_inference(sess.run(ort::inputs![t_input]))?;
-        outputs[0]
-            .try_extract_array::<f32>()?
-            .to_owned()
-            .into_dimensionality::<ndarray::Ix4>()
-            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        sess.run(|session| {
+            let outputs = session.run_with_options(ort::inputs![&t_input], &run_options)?;
+            let output = outputs[0].try_extract_array::<f32>()?;
+            ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+            output
+                .as_standard_layout()
+                .into_owned()
+                .into_dimensionality::<ndarray::Ix4>()
+                .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+        })
     })
 }
 
@@ -375,7 +401,7 @@ fn run_native_denoise_ms(
     img: &Rgb32FImage,
     session: &Mutex<crate::ohos_integration::ms_lite::MsModel>,
     params: TileParams,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     let cs = params.cs;
     run_tiled_denoise(img, params, on_progress, &mut |x0, y0, _crop| {
@@ -393,7 +419,7 @@ fn run_native_denoise_om(
     img: &Rgb32FImage,
     session: &Mutex<crate::ohos_integration::om::OmModel>,
     params: TileParams,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     run_tiled_denoise(img, params, on_progress, &mut |_x0, _y0, crop| {
         let input_slice = crop
@@ -420,7 +446,7 @@ fn run_tiled_upscale_om(
     session: &Mutex<crate::ohos_integration::om::OmModel>,
     params: TileParams,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     let s = scale as usize;
     let (width, height) = (img.width() as usize, img.height() as usize);
@@ -430,6 +456,7 @@ fn run_tiled_upscale_om(
         cs: params.cs * s,
         margin: params.margin * s,
         overlap: params.overlap * s,
+        output: params.output,
     });
     let xs = tile_origins(width, params);
     let ys = tile_origins(height, params);
@@ -485,7 +512,9 @@ fn run_tiled_upscale_om(
                 &mut weight_sum,
             )?;
             done += 1;
-            on_progress(done as f32 / total as f32);
+            if !on_progress(done as f32 / total as f32) {
+                return Err(anyhow::anyhow!("Generation was cancelled"));
+            }
         }
     }
     let elapsed = total_start.elapsed();
@@ -513,7 +542,7 @@ fn run_tiled_upscale_om(
 pub fn run_ai_denoise(
     rgb_img: &Rgb32FImage,
     session: &DenoiseSession,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<DynamicImage> {
     let out = match session {
         DenoiseSession::Ort(model) => run_native_denoise(rgb_img, model, DENOISE_TILE, on_progress),
@@ -533,7 +562,7 @@ pub fn run_ai_upscale(
     rgb_img: &Rgb32FImage,
     session: &crate::ai::models::UpscaleSession,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
 ) -> Result<Rgb32FImage> {
     match session {
         crate::ai::models::UpscaleSession::Ort(model) => {
@@ -544,4 +573,12 @@ pub fn run_ai_upscale(
             run_tiled_upscale_om(rgb_img, model, UPSCALE_TILE, scale, on_progress)
         }
     }
+}
+
+pub fn run_ai_shake_reduction(
+    rgb_img: &Rgb32FImage,
+    session: &Mutex<ModelSession>,
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<Rgb32FImage> {
+    run_tiled(rgb_img, session, SHAKE_REDUCTION_TILE, 1, on_progress)
 }

@@ -271,6 +271,7 @@ fn open_device(
         experimental_features: wgpu::ExperimentalFeatures::default(),
         memory_hints,
         trace: wgpu::Trace::Off,
+        default_queue: wgpu::QueueDescriptor::default(),
     }))
     .map_err(|e| e.to_string())?;
     device.on_uncaptured_error(Arc::new(move |err: wgpu::Error| {
@@ -340,10 +341,7 @@ pub fn get_or_init_gpu_context(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner()) = None;
         }
-        *lock_or_reset(&state.gpu_processor, "GPU processor") = None;
-        for target in PreviewTarget::ALL {
-            *lock_or_reset(state.gpu_image_cache_for(target), "GPU image cache") = None;
-        }
+        reset_render_state(state);
         GPU_DEVICE_LOST.store(false, Ordering::Release);
     }
     if let Some(context) = &*context_lock {
@@ -507,9 +505,7 @@ pub fn get_or_init_gpu_context(
     // sites now serialize through GPU_OBJECT_CREATION and the blocklist is
     // LIFTED. If this build still crashes, restore the Err return from git
     // history (2a15998b) and keep the CPU degradation.
-    crate::render::gpu::fallback::begin_attempt(crate::render::gpu::fallback::backend_name(
-        adapter_info.backend,
-    ));
+    crate::render::gpu::fallback::adapter_chosen(&adapter_info);
 
     let mut required_features = wgpu::Features::empty();
     if adapter
@@ -517,6 +513,13 @@ pub fn get_or_init_gpu_context(
         .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
     {
         required_features |= wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+    }
+    if adapter_info.device_type == wgpu::DeviceType::IntegratedGpu
+        && adapter
+            .features()
+            .contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS)
+    {
+        required_features |= wgpu::Features::MAPPABLE_PRIMARY_BUFFERS;
     }
 
     let limits = adapter.limits();
@@ -560,6 +563,7 @@ pub fn get_or_init_gpu_context(
         viewer_display: Arc::new(std::sync::Mutex::new(None)),
         pipelines: Arc::new(std::sync::OnceLock::new()),
         compute: Arc::new(std::sync::OnceLock::new()),
+        motion_blur: Arc::new(std::sync::OnceLock::new()),
     };
     // BUG-2026-11-28-33 (v200/Mate 80): the background decode-warming thread
     // creates a SECOND wgpu device on the same adapter (decode_gpu_for →
@@ -610,6 +614,7 @@ pub struct GpuContext {
     pub viewer_display: Arc<std::sync::Mutex<Option<WgpuDisplay>>>,
     pub pipelines: Arc<OnceLock<Arc<GpuPipelines>>>,
     pub compute: Arc<OnceLock<crate::render::gpu::compute::ComputePipelines>>,
+    pub motion_blur: Arc<OnceLock<crate::effects::motion_blur::MotionBlurPipelines>>,
 }
 
 impl GpuContext {
@@ -639,4 +644,27 @@ pub fn lock_or_reset<'a, T>(
         *guard = None;
         guard
     })
+}
+
+pub fn reset_render_state(state: &AppState) {
+    *lock_or_reset(&state.gpu_processor, "GPU processor") = None;
+    for target in PreviewTarget::ALL {
+        *lock_or_reset(state.gpu_image_cache_for(target), "GPU image cache") = None;
+    }
+}
+
+pub fn capture_errors<T>(
+    device: &wgpu::Device,
+    run: impl FnOnce() -> T,
+) -> (T, Option<wgpu::Error>) {
+    let out_of_memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let invalid = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let output = run();
+    let internal = pollster::block_on(internal.pop());
+    let invalid = pollster::block_on(invalid.pop());
+    let error = pollster::block_on(out_of_memory.pop())
+        .or(invalid)
+        .or(internal);
+    (output, error)
 }

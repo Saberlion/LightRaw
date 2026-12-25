@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-2.1
+// SPDX-License-Identifier: LGPL-2.1-only
 // Copyright 2021 Daniel Vogelbacher <daniel@chaospixel.com>
 
 use std::fmt::Display;
@@ -242,10 +242,7 @@ impl LensResolver {
           .is_none_or(|focal| *focal >= entry.focal_range[0] && *focal <= entry.focal_range[1])
       })
       .filter(|entry| {
-        self
-          .aperture
-          .as_ref()
-          .is_none_or(|ap| *ap >= entry.aperture_range[0] || *ap <= entry.aperture_range[1])
+        self.aperture.as_ref().is_none_or(|ap| *ap >= entry.aperture_range[0]) // equal or greater then lowest possible aperture
       })
       .collect();
     match matches.len() {
@@ -280,7 +277,7 @@ impl Display for LensResolver {
       s.push(format!("Keyname: '{}'", name));
     }
     if let Some(name) = &self.lens_make {
-      s.push(format!("Make: '{}", name));
+      s.push(format!("Make: '{}'", name));
     }
     if let Some(name) = &self.lens_model {
       s.push(format!("Model: '{}'", name));
@@ -407,5 +404,17 @@ mod tests {
     assert_eq!(lens.expect("No lens").lens_model, "RF 15-35mm F2.8L IS USM");
     assert_eq!(lens.expect("No lens").lens_name, "Canon RF 15-35mm F2.8L IS USM");
     Ok(())
+  }
+
+  #[test]
+  fn resolve_lens_by_exif_keyname() {
+    for (key, model) in [
+      ("EF-M18-55mm f/3.5-5.6 IS STM", "EF-M 18-55mm f/3.5-5.6 IS STM"),
+      ("EF70-200mm f/2.8L IS II USM +2x III", "EF 70-200mm f/2.8L IS II USM + 2x"),
+      ("TAMRON 100-400mm F/4.5-6.3 Di VC USD A035", "100-400mm f/4.5-6.3 Di VC USD (A035)"),
+    ] {
+      let lens = LensResolver::new().with_lens_keyname(Some(key)).resolve();
+      assert_eq!(lens.map(|l| l.lens_model.as_str()), Some(model), "keyname {key:?}");
+    }
   }
 }

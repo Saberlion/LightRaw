@@ -25,6 +25,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+//! Lossless JPEG (LJPEG) compressor
+
 use byteorder::{BigEndian, WriteBytesExt};
 use multiversion::multiversion;
 use std::{
@@ -164,14 +166,20 @@ struct HuffCode {
 /// Huffman table builder
 ///
 /// Builds an optimal Huffman table for encoding for a given
-/// list of frequencies and total resolution.
+/// list of symbol frequencies.
 #[derive(Default, Debug)]
 struct HuffTableBuilder {
-  /// Frequency of occurrence of symbol V
-  /// Used while building the table. Initialized with the
-  /// frequencies for each ssss (0-16).
-  /// Reserving one code point guarantees that no code word can ever be all “1” bits.
-  freq: [f32; Self::CLASSES + 1],
+  /// Frequency of occurrence of symbol V.
+  ///
+  /// Used while building the table. Initialized with the raw histogram
+  /// counts for each ssss (0..=16). The last slot (index 17) is the
+  /// reserved code point — per T.81 K.1 it is seeded with frequency 1 so
+  /// it is strictly smaller than any real non-zero bin. The K.1 pair-merge
+  /// loop therefore always picks it first, guaranteeing that no real code
+  /// word can ever be all "1" bits.
+  ///
+  /// Frequencies are kept as integers.
+  freq: [u64; Self::CLASSES + 1],
 
   /// Code size of symbol V
   /// Size (in bits) for each ssss.
@@ -206,37 +214,40 @@ impl HuffTableBuilder {
   /// we only have 17 classes for ssss (0-16).
   const CLASSES: usize = 17; // Sample classes for Lossless JPEG
 
-  /// Construct new Huffman table for given histogram
-  /// and image resolution
-  fn new(histogram: [usize; Self::CLASSES], resolution: f32) -> Self {
+  /// Construct new Huffman table for given histogram.
+  ///
+  /// The histogram bins are used verbatim as integer frequencies
+  /// and the reserved code point is seeded with 1 so it is
+  /// strictly smaller than any real non-zero bin (T.81 K.1).
+  fn new(histogram: [usize; Self::CLASSES]) -> Self {
     let mut ins = Self::default();
     ins.bits.resize(33, 0);
-    for (i, freq) in histogram.iter().map(|f| *f as f32 / resolution).enumerate() {
-      ins.freq[i] = freq;
+    for (i, f) in histogram.iter().enumerate() {
+      ins.freq[i] = *f as u64;
     }
-    //  Last freq must be 1
-    ins.freq[Self::CLASSES] = 1.0;
+    ins.freq[Self::CLASSES] = 1;
     ins
   }
 
   /// Figure K.1 - Procedure to find Huffman code sizes
   fn gen_codesizes(&mut self) {
     loop {
-      // smallest frequencies found in loop
-      let mut v1freq: f32 = 3.0; // just a value larger then 1.0
-      let mut v2freq: f32 = 3.0;
-      // Indices into frequency table
+      // Indices and frequencies of the two smallest non-zero bins.
+      // Sentinel = u64::MAX so any real value compares smaller.
+      let mut v1freq: u64 = u64::MAX;
+      let mut v2freq: u64 = u64::MAX;
       let mut v1: Option<usize> = None;
       let mut v2: Option<usize> = None;
-      // Search v1
-      for (i, f) in self.freq.iter().enumerate().filter(|(_i, f)| **f > 0.0) {
+      // Search v1. Forward iteration with `<=` keeps the highest index on
+      // ties, matching T.81 K.1's tie-breaking rule.
+      for (i, f) in self.freq.iter().enumerate().filter(|(_i, f)| **f > 0) {
         if *f <= v1freq {
           v1freq = *f;
           v1 = Some(i);
         }
       }
       // Search v2
-      for (i, f) in self.freq.iter().enumerate().filter(|(i, f)| **f > 0.0 && Some(*i) != v1) {
+      for (i, f) in self.freq.iter().enumerate().filter(|(i, f)| **f > 0 && Some(*i) != v1) {
         if *f <= v2freq {
           v2freq = *f;
           v2 = Some(i);
@@ -249,7 +260,7 @@ impl HuffTableBuilder {
         (Some(v1), Some(v2)) => {
           // Combine frequency values
           self.freq[*v1] += self.freq[*v2];
-          self.freq[*v2] = 0.0;
+          self.freq[*v2] = 0;
 
           // Increment code sizes for all codewords in this tree branch
           loop {
@@ -453,7 +464,7 @@ impl HuffTableBuilder {
   /// Useful for testing only.
   fn _generic_table(histogram: [usize; Self::CLASSES], _resolution: f32) -> [BitArray16; HuffTableBuilder::CLASSES] {
     let mut dist: Vec<(usize, usize)> = histogram.iter().enumerate().map(|(a, b)| (a, *b)).collect();
-    dist.sort_by(|a, b| b.1.cmp(&a.1));
+    dist.sort_by_key(|a| std::cmp::Reverse(a.1));
     #[cfg(feature = "inspector")]
     for (i, f) in &dist {
       inspector!("Freq: {}: {}, {}", i, f, *f as f32 / _resolution);
@@ -540,6 +551,10 @@ impl<'a> BitstreamJPEG<'a> {
 
   pub fn flush(&mut self) -> std::io::Result<()> {
     if self.used > 0 {
+      // T.81 B.1.1.5 requires Huffman entropy segments to be padded with
+      // 1-bits to complete the final byte.
+      let pad_bits = 8 - self.used;
+      self.next |= ((1_u16 << pad_bits) - 1) as u8;
       self.internal_flush()?;
     }
     Ok(())
@@ -691,7 +706,7 @@ impl<'a> LjpegCompressor<'a> {
         inspector!("unsorted freq: {}: {}, {}", i, f, *f as f32 / (self.resolution() as f32));
       }
     }
-    let huffgen = HuffTableBuilder::new(self.comp_state[comp].histogram, self.resolution() as f32);
+    let huffgen = HuffTableBuilder::new(self.comp_state[comp].histogram);
     let table = huffgen.build();
     //let table = HuffTableBuilder::_generic_table(self.comp_state[comp].histogram.clone(), self.resolution() as f32);
     #[cfg(feature = "inspector")]
@@ -745,7 +760,7 @@ impl<'a> LjpegCompressor<'a> {
           .filter(|(_, code)| code.len() == bit_len)
           .map(|(ssss, code)| (ssss as u16, *code))
           .collect();
-        codes.sort_by(|a, b| a.1.cmp(&b.1));
+        codes.sort_by_key(|a| a.1);
         for (ssss, _) in codes.iter() {
           encoded.write_u8(*ssss as u8)?;
           inspector!("VAL: {}", ssss);
@@ -808,8 +823,7 @@ impl<'a> LjpegCompressor<'a> {
 /// value. This function is optimized for one and two component input
 /// as this the case for most image data.
 /// `linesize` is the count of values including padding data at the end
-#[multiversion(targets("x86_64+avx+avx2+fma+bmi1+bmi2", "x86_64+avx+avx2", "x86+sse", "aarch64+neon"))]
-//#[clone(target = "[x86|x86_64]+avx+avx2+fma+bmi1+bmi2+avx512f+avx512bw")]
+#[multiversion(targets("x86_64+avx+avx2", "x86+sse", "aarch64+neon"))]
 fn ljpeg92_diff<const NCOMP: usize, const PX: u8>(
   row_prev: &[u16],    // Previous row (for index 0 it's the same reference as row_curr)
   row_curr: &[u16],    // Current row
@@ -903,7 +917,7 @@ fn ljpeg92_diff<const NCOMP: usize, const PX: u8>(
 /// | a | x |
 #[inline(always)]
 fn pred_x<const NCOMP: usize>(_prev: &[u16], curr: &[u16], idx: usize, point_transform: u8) -> i32 {
-  unsafe { (curr.get_unchecked(idx) >> point_transform) as i32 }
+  (curr[idx] >> point_transform) as i32
 }
 
 /// Get Ra predictor by current line
@@ -912,7 +926,7 @@ fn pred_x<const NCOMP: usize>(_prev: &[u16], curr: &[u16], idx: usize, point_tra
 /// | a | x |
 #[inline(always)]
 fn pred_a<const NCOMP: usize>(_prev: &[u16], curr: &[u16], idx: usize, point_transform: u8) -> i32 {
-  unsafe { (curr.get_unchecked(idx - NCOMP) >> point_transform) as i32 }
+  (curr[idx - NCOMP] >> point_transform) as i32
 }
 
 /// Get Rb predictor by previous line
@@ -921,7 +935,7 @@ fn pred_a<const NCOMP: usize>(_prev: &[u16], curr: &[u16], idx: usize, point_tra
 /// | a | x |
 #[inline(always)]
 fn pred_b<const NCOMP: usize>(prev: &[u16], _curr: &[u16], idx: usize, point_transform: u8) -> i32 {
-  unsafe { (prev.get_unchecked(idx) >> point_transform) as i32 }
+  (prev[idx] >> point_transform) as i32
 }
 
 /// Get Rc predictor by previous line
@@ -930,7 +944,7 @@ fn pred_b<const NCOMP: usize>(prev: &[u16], _curr: &[u16], idx: usize, point_tra
 /// | a | x |
 #[inline(always)]
 fn pred_c<const NCOMP: usize>(prev: &[u16], _curr: &[u16], idx: usize, point_transform: u8) -> i32 {
-  unsafe { (prev.get_unchecked(idx - NCOMP) >> point_transform) as i32 }
+  (prev[idx - NCOMP] >> point_transform) as i32
 }
 
 #[cfg(test)]
@@ -956,14 +970,15 @@ mod tests {
     bs.flush()?;
     bs.write(16, 0b0)?;
     bs.flush()?;
-    assert_eq!(buf[0], 0b10000000);
-    assert_eq!(buf[1], 0b01011101);
-    assert_eq!(buf[2], 0b01000000);
-    assert_eq!(buf[3], 0xFF);
-    assert_eq!(buf[4], 0x00); // stuffing
-    assert_eq!(buf[5], 0xFF);
-    assert_eq!(buf[6], 0x00); // stuffing
-    assert_eq!(buf[7], 0x00);
+    assert_eq!(buf[0], 0xFF);
+    assert_eq!(buf[1], 0x00); // stuffing
+    assert_eq!(buf[2], 0b01011101);
+    assert_eq!(buf[3], 0b01111111);
+    assert_eq!(buf[4], 0xFF);
+    assert_eq!(buf[5], 0x00); // stuffing
+    assert_eq!(buf[6], 0xFF);
+    assert_eq!(buf[7], 0x00); // stuffing
+    assert_eq!(buf[8], 0x00);
     Ok(())
   }
 

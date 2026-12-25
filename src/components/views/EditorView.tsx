@@ -1,4 +1,13 @@
-import { type RefObject, type PointerEvent as ReactPointerEvent, useMemo, lazy, Suspense } from 'react';
+import {
+  type RefObject,
+  type PointerEvent as ReactPointerEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  lazy,
+  Suspense,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,6 +17,7 @@ import { useDroppable } from '@dnd-kit/core';
 import Editor from '../panel/Editor';
 import BottomBar from '../panel/BottomBar';
 import Resizer from '../ui/Resizer';
+import ClipBar from '../video/ClipBar';
 // Phone-only subtrees load on demand (2026-12-03 bundle split): desktops never
 // parse the inspector/scopes/filmstrip; phones pull them when the compact
 // layout mounts. groups.ts stays static — it is defs + icons only, and the
@@ -25,9 +35,17 @@ import {
   sheetForTool,
 } from '../phone/inspector/groups';
 import { useEditorStore } from '../../store/useEditorStore';
-import { isFilmstripDocked, useUIStore } from '../../store/useUIStore';
+import {
+  DEFAULT_PORTRAIT_SPLIT,
+  MAX_VIEWER_SHARE,
+  MIN_VIEWER_WIDTH,
+  clampPortraitSplit,
+  isFilmstripDocked,
+  useUIStore,
+} from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useProcessStore } from '../../store/useProcessStore';
+import { useLookEditable, useVideoKind } from '../../store/videoIntegration';
 import { getImageFlag } from '../../utils/imageFlags';
 import { useViewportSize } from '../../hooks/useViewportSize';
 
@@ -37,9 +55,14 @@ import { ThumbnailAspectRatio } from '../../types/settings';
 
 interface EditorViewProps {
   transformWrapperRef: RefObject<any>;
+  wgpuBackgroundRef: RefObject<HTMLDivElement | null>;
   isResizing: boolean;
   layoutMode: 'compact' | 'wide' | 'full';
   isTouchUi: boolean;
+  isAndroid: boolean;
+  compactEditorPanelHeight: number;
+  compactEditorPanelCollapsedHeight: number;
+  timelineMaxHeight: number;
   thumbnailAspectRatio: ThumbnailAspectRatio;
   sortedImageList: ImageFile[];
   createResizeHandler: (stateKey: string, startSize: number) => (e: ReactPointerEvent<HTMLDivElement>) => void;
@@ -56,6 +79,10 @@ interface EditorViewProps {
   handleZoomChange: (zoom: number) => void;
   requestThumbnails: any;
   renderAppPanel: (panelId: any) => React.ReactNode;
+  sidePanels?: React.ReactNode;
+  leftPanels?: React.ReactNode;
+  leftPanelOpen?: boolean;
+  rightPanelOpen?: boolean;
 }
 
 /** The subset of a pointer/mouse event the image-click handler actually reads.
@@ -66,6 +93,30 @@ export interface PhoneImageClickModifiers {
   metaKey?: boolean;
   shiftKey?: boolean;
 }
+
+const PORTRAIT_ASPECT = 9 / 16;
+
+const columnDrag = (onMove: (x: number) => void) => (event: ReactPointerEvent<HTMLDivElement>) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget;
+  const root = document.documentElement.style;
+  const previous = { cursor: root.cursor, userSelect: root.userSelect };
+  handle.setPointerCapture(event.pointerId);
+  root.cursor = 'col-resize';
+  root.userSelect = 'none';
+  const move = (moveEvent: PointerEvent) => onMove(moveEvent.clientX);
+  const end = () => {
+    root.cursor = previous.cursor;
+    root.userSelect = previous.userSelect;
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+};
 
 function FilmstripDropzone({ height }: { height: number }) {
   const { t } = useTranslation();
@@ -95,9 +146,11 @@ function FilmstripDropzone({ height }: { height: number }) {
 
 export default function EditorView({
   transformWrapperRef,
+  wgpuBackgroundRef,
   isResizing,
   layoutMode,
   isTouchUi,
+  timelineMaxHeight,
   thumbnailAspectRatio,
   sortedImageList,
   createResizeHandler,
@@ -114,6 +167,10 @@ export default function EditorView({
   handleZoomChange,
   requestThumbnails,
   renderAppPanel,
+  sidePanels,
+  leftPanels,
+  leftPanelOpen = false,
+  rightPanelOpen = true,
 }: EditorViewProps) {
   const { selectedImage } = useEditorStore(
     useShallow((state) => ({
@@ -126,8 +183,12 @@ export default function EditorView({
     isInstantTransition,
     uiVisibility,
     bottomPanelHeight,
+    timelineHeight,
+    timelineCollapsed,
     isFilmstripInSidePanel,
     isDraggingFilmstrip,
+    viewerWidth,
+    portraitSplit,
     setUI,
   } = useUIStore(
     useShallow((state) => ({
@@ -135,8 +196,12 @@ export default function EditorView({
       isInstantTransition: state.isInstantTransition,
       uiVisibility: state.uiVisibility,
       bottomPanelHeight: state.bottomPanelHeight,
+      timelineHeight: state.timelineHeight,
+      timelineCollapsed: state.timelineCollapsed,
       isFilmstripInSidePanel: layoutMode === 'full' && isFilmstripDocked(state),
       isDraggingFilmstrip: state.activeLayoutDragItem === Panel.Filmstrip,
+      viewerWidth: state.viewerWidth,
+      portraitSplit: state.portraitSplit,
       setUI: state.setUI,
     })),
   );
@@ -149,6 +214,47 @@ export default function EditorView({
       isViewLoading: state.isViewLoading,
     })),
   );
+
+  const videoKind = useVideoKind();
+  const hasVideoTimeline = videoKind === 'project';
+  const hasClipBar = videoKind === 'clip';
+  const isLookEditable = useLookEditable();
+  const bottomHeight = hasVideoTimeline ? Math.min(timelineHeight, timelineMaxHeight) : bottomPanelHeight;
+  const besideViewer = !!sidePanels && layoutMode !== 'compact';
+  const gridRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const panelsRef = useRef<HTMLDivElement>(null);
+  const [gridHeight, setGridHeight] = useState(() => window.innerHeight);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!besideViewer || !grid) return;
+    const observer = new ResizeObserver(([entry]) => setGridHeight(entry.contentRect.height));
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [besideViewer]);
+
+  const viewerColumn = `clamp(${MIN_VIEWER_WIDTH}px, ${viewerWidth ?? Math.round(gridHeight * PORTRAIT_ASPECT)}px, ${MAX_VIEWER_SHARE * 100}%)`;
+  const leftOpen = !!leftPanels && leftPanelOpen;
+  const panelColumns =
+    leftOpen && rightPanelOpen
+      ? `minmax(0, ${portraitSplit}fr) 0.5rem minmax(0, ${1 - portraitSplit}fr)`
+      : leftOpen
+        ? 'minmax(0, 1fr) 0px auto'
+        : `${leftPanels ? 'auto' : '0px'} 0px minmax(0, 1fr)`;
+
+  const dragSplit = columnDrag((x) => {
+    const left = leftRef.current?.getBoundingClientRect();
+    const panels = panelsRef.current?.getBoundingClientRect();
+    if (!left || !panels || panels.right <= left.left) return;
+    setUI({ portraitSplit: clampPortraitSplit((x - left.left) / (panels.right - left.left)) });
+  });
+  const dragViewer = columnDrag((x) => {
+    const grid = gridRef.current?.getBoundingClientRect();
+    if (!grid) return;
+    const width = Math.min(Math.max(grid.right - x, MIN_VIEWER_WIDTH), grid.width * MAX_VIEWER_SHARE);
+    setUI({ viewerWidth: Math.round(width) });
+  });
 
   const { isCopied, isPasted } = useProcessStore(
     useShallow((state) => ({
@@ -219,6 +325,7 @@ export default function EditorView({
       onContextMenu={handleEditorContextMenu}
       onImageSelect={handleImageClick}
       transformWrapperRef={transformWrapperRef}
+      wgpuBackgroundRef={wgpuBackgroundRef}
       // Compact (phone portrait) anchors the fitted preview to the top of a
       // FULL-height canvas viewport: the preview sits next to the toolbar
       // instead of centring mid-screen, while pinch-zoom and pan keep the whole
@@ -230,15 +337,15 @@ export default function EditorView({
 
   const editorBottomBarComponent = (
     <BottomBar
-      filmstripHeight={bottomPanelHeight}
+      filmstripHeight={bottomHeight}
       imageList={sortedImageList}
       imageRatings={imageRatings}
       isCopied={isCopied}
-      isCopyDisabled={!selectedImage}
-      isFilmstripVisible={uiVisibility.filmstrip}
+      isCopyDisabled={!selectedImage || !isLookEditable}
+      isFilmstripVisible={hasVideoTimeline ? !timelineCollapsed : uiVisibility.filmstrip}
       isLoading={isViewLoading}
       isPasted={isPasted}
-      isPasteDisabled={useEditorStore.getState().copiedAdjustments === null}
+      isPasteDisabled={useEditorStore.getState().copiedAdjustments === null || !isLookEditable}
       isRatingDisabled={!selectedImage}
       isResizing={isResizing}
       multiSelectedPaths={multiSelectedPaths}
@@ -257,7 +364,7 @@ export default function EditorView({
       selectedImage={selectedImage ?? undefined}
       showFilmstrip={layoutMode !== 'compact'}
       layoutMode={layoutMode}
-      showZoomControls={!isTouchUi}
+      showZoomControls={!isTouchUi && videoKind !== 'project'}
       thumbnailAspectRatio={thumbnailAspectRatio}
       totalImages={sortedImageList.length}
     />
@@ -270,23 +377,38 @@ export default function EditorView({
         !isResizing && !isInstantTransition && 'transition-all duration-300 ease-in-out',
       )}
       style={{
-        maxHeight: isFullScreen ? '0px' : '500px',
+        maxHeight: isFullScreen ? '0px' : hasVideoTimeline ? `${bottomHeight + 100}px` : '500px',
         opacity: isFullScreen ? 0 : 1,
+        gridArea: besideViewer ? 'timeline' : undefined,
       }}
     >
       {layoutMode !== 'compact' &&
-        (isFilmstripInSidePanel ? (
+        (isFilmstripInSidePanel && !hasVideoTimeline ? (
           <div className="h-2 shrink-0" />
         ) : (
           <Resizer
             direction={Orientation.Horizontal}
-            onMouseDown={createResizeHandler('bottom', bottomPanelHeight)}
-            onDoubleClick={createResizeResetHandler('bottom')}
+            onMouseDown={createResizeHandler(hasVideoTimeline ? 'timeline' : 'bottom', bottomHeight)}
+            onDoubleClick={createResizeResetHandler(hasVideoTimeline ? 'timeline' : 'bottom')}
           />
         ))}
       {editorBottomBarComponent}
     </div>
   );
+
+  const clipBarNode = hasClipBar ? (
+    <div
+      className={clsx(
+        'shrink-0 overflow-hidden',
+        !isResizing && !isInstantTransition && 'transition-all duration-300 ease-in-out',
+      )}
+      style={{ maxHeight: isFullScreen ? 0 : 56, opacity: isFullScreen ? 0 : 1 }}
+    >
+      <div className={layoutMode === 'compact' ? undefined : 'pt-2'}>
+        <ClipBar compact={layoutMode === 'compact'} />
+      </div>
+    </div>
+  ) : null;
 
   // PetalClip immersive layout (benchmark §1.1): the canvas fills the ENTIRE
   // viewport; the inspector overlays the bottom as a floating panel — the
@@ -319,14 +441,36 @@ export default function EditorView({
     ) : null;
 
   return (
-    <div className={clsx('flex grow h-full min-h-0', 'flex-col')}>
+    <div
+      ref={gridRef}
+      className={clsx(
+        'grow h-full min-h-0',
+        besideViewer ? 'grid' : ['flex', layoutMode === 'compact' ? 'flex-col gap-2' : 'flex-col'],
+      )}
+      style={
+        besideViewer
+          ? {
+              gridTemplateColumns: `${panelColumns} 0.5rem ${viewerColumn}`,
+              gridTemplateRows: 'minmax(0, 1fr) auto',
+              gridTemplateAreas: '"left split panels handle viewer" "timeline timeline timeline handle viewer"',
+            }
+          : undefined
+      }
+    >
       {/* Canvas fills the FULL viewport in compact — the inspector floats on
           top of it (PetalClip immersive pattern). The Editor keeps the whole
           viewport as its zoom/pan surface and anchors the fitted preview to
           the top itself (canvasVerticalAlign), so no height-clamped wrapper is
           needed here — clamping would confine pinch-zoom to the unzoomed
           image box. */}
-      <div className={clsx('relative flex-1 flex flex-col min-w-0 min-h-0', layoutMode === 'compact' && 'phone-editor-canvas')}>
+      <div
+        className={clsx(
+          'relative flex-1 flex flex-col min-w-0',
+          (layoutMode === 'compact' || besideViewer) && 'min-h-0',
+          layoutMode === 'compact' && 'phone-editor-canvas',
+        )}
+        style={besideViewer ? { gridArea: 'viewer' } : undefined}
+      >
         {editorNode}
         {layoutMode === 'compact' && (
           <>
@@ -364,6 +508,33 @@ export default function EditorView({
           {isFilmstripInSidePanel && isDraggingFilmstrip && <FilmstripDropzone height={bottomPanelHeight} />}
         </AnimatePresence>
       </div>
+      {clipBarNode}
+      {besideViewer && (
+        <div ref={leftRef} className="flex min-w-0 min-h-0" style={{ gridArea: 'left' }}>
+          {leftPanels}
+        </div>
+      )}
+      {besideViewer && (
+        <div
+          className="cursor-col-resize"
+          style={{ gridArea: 'split' }}
+          onPointerDown={dragSplit}
+          onDoubleClick={() => setUI({ portraitSplit: DEFAULT_PORTRAIT_SPLIT })}
+        />
+      )}
+      {besideViewer && (
+        <div ref={panelsRef} className="flex min-w-0 min-h-0" style={{ gridArea: 'panels' }}>
+          {sidePanels}
+        </div>
+      )}
+      {besideViewer && (
+        <div
+          className="cursor-col-resize"
+          style={{ gridArea: 'handle' }}
+          onPointerDown={dragViewer}
+          onDoubleClick={() => setUI({ viewerWidth: null })}
+        />
+      )}
       {layoutMode !== 'compact' && editorBottomBarNode}
     </div>
   );

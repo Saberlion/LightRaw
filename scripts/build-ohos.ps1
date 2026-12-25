@@ -158,6 +158,14 @@ Set-Item -Path "Env:AR_$_t"  -Value "$env:USERPROFILE\.cargo\bin\$_triple-ar.cmd
 $env:OHOS_ARCH = $Target
 $env:RUSTUP_DIST_SERVER = 'https://mirrors.ustc.edu.cn/rust-static'
 $env:NO_COLOR = '1'
+# cargo tauri / ohrs invoke cargo from the repo root, which does not see
+# src-tauri/rust-toolchain.toml; pin the toolchain from it explicitly so the
+# app crate's rust-version (1.100 since upstream v1.7.4) is satisfied.
+$toolchainFile = "$repo\src-tauri\rust-toolchain.toml"
+if (Test-Path $toolchainFile) {
+  $channel = (Select-String -Path $toolchainFile -Pattern 'channel\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+  if ($channel) { $env:RUSTUP_TOOLCHAIN = $channel }
+}
 
 # ---------- 2. preflight: fail in seconds, not after a 20-minute build ----------
 if (-not (Test-Path "$repo\src-tauri\tauri.conf.json")) { Fail "repo path broken: $repo" }

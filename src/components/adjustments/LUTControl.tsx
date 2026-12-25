@@ -1,6 +1,6 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { Channel, invoke } from '@tauri-apps/api/core';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ImageOff, Upload, X, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -12,16 +12,8 @@ import { Invokes } from '../../types/invokes';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useHoverPreview, withLut } from '../../hooks/useEditorActions';
-
-interface LutEntry {
-  name: string;
-  path: string;
-  isBuiltIn: boolean;
-  /** Which shader slot the LUT belongs to (V-Log scene input vs sRGB display input). */
-  isSceneReferred: boolean;
-  /** Human-readable name from manifest.json; falls back to `name`. */
-  displayName?: string;
-}
+import { LutEntry, isCameraLut, useLutStore } from '../../store/useLutStore';
+import { forgetCameraLut, useInstalledFrame, useVideoKind } from '../../store/videoIntegration';
 
 interface LutPreview {
   path: string;
@@ -89,11 +81,15 @@ export default function LUTControl({
   // No "All" tab anymore — a concrete brand is always active. It defaults to
   // the selected image's camera make when we ship LUTs for it, else Fuji.
   const [activeBrand, setActiveBrand] = useState<string>('Fuji');
-  const [entries, setEntries] = useState<LutEntry[]>([]);
+  const entries = useLutStore((state) => state.entries);
+  const setEntries = useLutStore((state) => state.setEntries);
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
   const [isLoadingPreviews, setIsLoadingPreviews] = useState(false);
   const previewCache = useRef<Map<string, Record<string, string | null>>>(new Map());
   const hoverPreview = useHoverPreview();
+  const inProject = useVideoKind() === 'project';
+  const installedFrame = useInstalledFrame();
+  const isLocked = (entry: LutEntry) => inProject && isCameraLut(entry) && entry.path !== lutPath;
 
   const handleContextMenu = (event: React.MouseEvent, entry: LutEntry) => {
     if (entry.isBuiltIn) return;
@@ -110,6 +106,7 @@ export default function LUTControl({
           try {
             const updatedList = await invoke<LutEntry[]>('remove_lut', { path: entry.path });
             setEntries(updatedList);
+            forgetCameraLut(entry.path);
             setPreviews((prev) => {
               const next = { ...prev };
               delete next[entry.path];
@@ -128,18 +125,9 @@ export default function LUTControl({
     ]);
   };
 
-  const refreshList = useCallback(async () => {
-    try {
-      const list = await invoke<LutEntry[]>('list_luts');
-      setEntries(list);
-    } catch (err) {
-      console.error('Failed to list LUTs:', err);
-    }
-  }, []);
-
   useEffect(() => {
-    refreshList();
-  }, [refreshList]);
+    void useLutStore.getState().refresh();
+  }, []);
 
   // Swatch base = the editor's current adjustments minus the LUT state, so the
   // grid previews each LUT on the user's actual grade (hover parity; touch
@@ -169,7 +157,7 @@ export default function LUTControl({
     if (!isExpanded || !selectedImagePath || !isImageReady || entries.length === 0) {
       return;
     }
-    const cacheKey = `${selectedImagePath}|${adjustmentsFingerprint}|${entries
+    const cacheKey = `${selectedImagePath}|${adjustmentsFingerprint}#${installedFrame ?? ''}|${entries
       .map((entry) => `${entry.path}:${entry.isBuiltIn ? 1 : 0}:${entry.isSceneReferred ? 1 : 0}`)
       .join(',')}`;
     const cached = previewCache.current.get(cacheKey);
@@ -226,7 +214,12 @@ export default function LUTControl({
       clearTimeout(timer);
       cancelAnimationFrame(frame);
     };
-  }, [isExpanded, selectedImagePath, isImageReady, entries, adjustmentsFingerprint, adjustmentsBase]);
+  }, [isExpanded, selectedImagePath, isImageReady, entries, adjustmentsFingerprint, adjustmentsBase, installedFrame]);
+
+  useEffect(() => {
+    useLutStore.setState({ browsing: isExpanded });
+    return () => useLutStore.setState({ browsing: false });
+  }, [isExpanded]);
 
   const handleImport = async () => {
     if (!canImportLuts) return;
@@ -299,7 +292,7 @@ export default function LUTControl({
   };
 
   const handleSwatchHover = (entry: LutEntry) => {
-    if (entry.path === lutPath) {
+    if (entry.path === lutPath || isLocked(entry)) {
       hoverPreview.show(null);
       return;
     }
@@ -307,6 +300,7 @@ export default function LUTControl({
   };
 
   const handleSwatchClick = (entry: LutEntry) => {
+    if (isLocked(entry)) return;
     hoverPreview.show(null);
     if (entry.path === lutPath) {
       onClear();
@@ -398,6 +392,7 @@ export default function LUTControl({
     // The brand filter bar above already identifies the group; strip the
     // camera-brand prefix so the swatch just reads "ST" / "PROVIA" / "Standard".
     const displayName = entry.displayName || entry.name;
+    const locked = isLocked(entry);
     return (
       <button
         key={entry.path}
@@ -405,10 +400,15 @@ export default function LUTControl({
         onMouseLeave={hoverPreview.leave}
         onClick={() => handleSwatchClick(entry)}
         onContextMenu={entry.isBuiltIn ? undefined : (e) => handleContextMenu(e, entry)}
+        aria-disabled={locked}
         className={`relative aspect-square rounded-md overflow-hidden bg-bg-tertiary border-2 transition-colors ${
-          isSelected ? 'border-accent' : 'border-transparent hover:border-surface'
+          isSelected
+            ? 'border-accent'
+            : locked
+              ? 'border-transparent opacity-40 cursor-not-allowed'
+              : 'border-transparent hover:border-surface'
         }`}
-        data-tooltip={entry.name}
+        data-tooltip={locked ? t('ui.lut.cameraLut') : entry.name}
       >
         {isLoadingPreviews && thumb === undefined ? (
           <div className="w-full h-full animate-pulse bg-surface" />

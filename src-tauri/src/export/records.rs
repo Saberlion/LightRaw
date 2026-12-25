@@ -2,14 +2,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use serde_json::Value;
-#[cfg(not(target_env = "ohos"))]
-use tauri::Manager;
-
 use crate::app::settings::AppSettings;
-use crate::export::settings::ExportSettings;
+use crate::export::settings::{ExportSettings, WatermarkSource};
+use crate::metadata::export_metadata::ExportXmp;
 use crate::render::cache_utils::DecodeFingerprint;
 use crate::render::options::resolve_render_options;
+use serde_json::Value;
 
 const RECORDS_FILE: &str = "export_records.json";
 
@@ -27,14 +25,7 @@ impl ExportRecords {
         // dedup silently no-op there: the records file lived on a path the
         // app could never read back (BUG-2026-11-28-06, AGENTS.md port
         // rule). Route through app_paths on OHOS like gpu/fallback.rs.
-        #[cfg(target_env = "ohos")]
         let file = crate::app_paths::app_data_dir(app_handle)
-            .ok()
-            .map(|dir| dir.join(RECORDS_FILE));
-        #[cfg(not(target_env = "ohos"))]
-        let file = app_handle
-            .path()
-            .app_data_dir()
             .ok()
             .map(|dir| dir.join(RECORDS_FILE));
         Self {
@@ -45,6 +36,7 @@ impl ExportRecords {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn fingerprint(
         &self,
         source_path: &Path,
@@ -53,15 +45,20 @@ impl ExportRecords {
         export_settings: &ExportSettings,
         app_settings: &AppSettings,
         is_raw: bool,
+        export_xmp: &ExportXmp,
     ) -> String {
         let settings = ExportSettings {
             on_conflict: None,
             ..export_settings.clone()
         };
-        let watermark = export_settings
-            .watermark
-            .as_ref()
-            .map(|watermark| file_stamp(Path::new(&watermark.path)));
+        let watermark =
+            export_settings
+                .watermark
+                .as_ref()
+                .and_then(|watermark| match &watermark.source {
+                    WatermarkSource::Image { path } => Some(file_stamp(Path::new(path))),
+                    WatermarkSource::Text(_) => None,
+                });
         let context = serde_json::json!({
             "version": self.app_version,
             "source": record_key(source_path),
@@ -70,6 +67,7 @@ impl ExportRecords {
             "format": output_format,
             "settings": settings,
             "watermark": watermark,
+            "xmp": export_settings.keep_metadata.then_some(export_xmp),
         });
         let mut hasher = blake3::Hasher::new();
         hash_canonical(&mut hasher, &context);

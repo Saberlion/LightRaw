@@ -39,13 +39,48 @@ export const getVerticalOffset = (
   verticalAlign: CanvasVerticalAlign,
 ): number => (verticalAlign === 'top' ? 0 : (containerHeight - contentHeight) / 2);
 
+const resolveFitOptions = (
+  verticalAlignOrFitFrame: CanvasVerticalAlign | ImageDimensions | null | undefined,
+  fitFrameOrVerticalAlign: CanvasVerticalAlign | ImageDimensions | null | undefined,
+): { verticalAlign: CanvasVerticalAlign; fitFrame: ImageDimensions | null } => {
+  const verticalAlign =
+    typeof verticalAlignOrFitFrame === 'string'
+      ? verticalAlignOrFitFrame
+      : typeof fitFrameOrVerticalAlign === 'string'
+        ? fitFrameOrVerticalAlign
+        : 'center';
+  const fitFrame =
+    typeof verticalAlignOrFitFrame === 'string'
+      ? ((fitFrameOrVerticalAlign as ImageDimensions | null | undefined) ?? null)
+      : (verticalAlignOrFitFrame ?? null);
+  return { verticalAlign, fitFrame };
+};
+
 export const getFitRenderSize = (
   containerWidth: number,
   containerHeight: number,
   imgWidth: number,
   imgHeight: number,
-  verticalAlign: CanvasVerticalAlign = 'center',
+  verticalAlignOrFitFrame: CanvasVerticalAlign | ImageDimensions | null = 'center',
+  fitFrameOrVerticalAlign?: ImageDimensions | CanvasVerticalAlign | null,
 ): RenderSize => {
+  const { verticalAlign, fitFrame } = resolveFitOptions(verticalAlignOrFitFrame, fitFrameOrVerticalAlign);
+
+  if (fitFrame) {
+    const scale = Math.min(containerWidth / fitFrame.width, containerHeight / fitFrame.height);
+    const width = imgWidth * scale;
+    const height = imgHeight * scale;
+    return {
+      width,
+      height,
+      scale,
+      offsetX: (containerWidth - width) / 2,
+      offsetY: getVerticalOffset(containerHeight, height, verticalAlign),
+      containerWidth,
+      containerHeight,
+    };
+  }
+
   const imageAspectRatio = imgWidth / imgHeight;
   const containerAspectRatio = containerWidth / containerHeight;
 
@@ -74,11 +109,15 @@ export const getFitRenderSize = (
 export const useImageRenderSize = (
   containerRef: React.RefObject<HTMLElement | null>,
   imageDimensions: ImageDimensions | null,
-  verticalAlign: CanvasVerticalAlign = 'center',
+  verticalAlignOrFitFrame: CanvasVerticalAlign | ImageDimensions | null = 'center',
+  fitFrameOrVerticalAlign?: ImageDimensions | CanvasVerticalAlign | null,
 ) => {
   const [renderSize, setRenderSize] = useState<RenderSize>(DEFAULT_SIZE);
   const imgWidth = imageDimensions?.width;
   const imgHeight = imageDimensions?.height;
+  const { verticalAlign, fitFrame } = resolveFitOptions(verticalAlignOrFitFrame, fitFrameOrVerticalAlign);
+  const frameWidth = fitFrame?.width;
+  const frameHeight = fitFrame?.height;
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -90,7 +129,14 @@ export const useImageRenderSize = (
 
     const updateSize = () => {
       setRenderSize(
-        getFitRenderSize(container.clientWidth, container.clientHeight, imgWidth, imgHeight, verticalAlign),
+        getFitRenderSize(
+          container.clientWidth,
+          container.clientHeight,
+          imgWidth,
+          imgHeight,
+          verticalAlign,
+          frameWidth && frameHeight ? { width: frameWidth, height: frameHeight } : null,
+        ),
       );
     };
 
@@ -103,7 +149,7 @@ export const useImageRenderSize = (
     resizeObserver.observe(container);
 
     return () => resizeObserver.disconnect();
-  }, [containerRef, imgWidth, imgHeight, verticalAlign]);
+  }, [containerRef, imgWidth, imgHeight, verticalAlign, frameWidth, frameHeight]);
 
   return renderSize;
 };
