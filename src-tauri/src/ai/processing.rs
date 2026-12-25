@@ -405,6 +405,40 @@ pub fn run_esam3_image_encoder(
         }
     }
 
+    // OHOS NPU path: the static-1008 CANN `.om` (fpn_0/1/2 + constant pos_2;
+    // docs/npu/ESAM3_IMAGE_TEXT_CANN92.md).
+    #[cfg(target_env = "ohos")]
+    {
+        let mut guard = encoder_session.lock().unwrap();
+        if let Some(esam3) = guard.esam3_om() {
+            let input_slice = input_tensor
+                .as_slice()
+                .ok_or_else(|| anyhow::anyhow!("ESAM3 input tensor is not contiguous"))?;
+            esam3.model.write_input_f32(0, input_slice)?;
+            esam3.model.run()?;
+            let fpn = [
+                ndarray::Array::from_shape_vec((1, 256, 288, 288), esam3.model.read_output_f32(0)?)
+                    .map_err(|e| anyhow::anyhow!("ESAM3 fpn_0 NPU output reshape failed: {e}"))?
+                    .into_dyn(),
+                ndarray::Array::from_shape_vec((1, 256, 144, 144), esam3.model.read_output_f32(1)?)
+                    .map_err(|e| anyhow::anyhow!("ESAM3 fpn_1 NPU output reshape failed: {e}"))?
+                    .into_dyn(),
+                ndarray::Array::from_shape_vec((1, 256, 72, 72), esam3.model.read_output_f32(2)?)
+                    .map_err(|e| anyhow::anyhow!("ESAM3 fpn_2 NPU output reshape failed: {e}"))?
+                    .into_dyn(),
+            ];
+            anyhow::ensure!(
+                fpn.iter().all(|f| f.iter().all(|v| v.is_finite())),
+                "ESAM3 NPU output contains NaN/Inf"
+            );
+            return Ok(Esam3Features {
+                path_hash: String::new(),
+                fpn,
+                pos: esam3.pos2.clone(),
+            });
+        }
+    }
+
     let input = Tensor::from_array(input_tensor)?;
     encoder_session.lock().unwrap().run(|session| {
         let outputs = session.run(ort::inputs!["image" => &input])?;

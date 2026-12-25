@@ -15,7 +15,8 @@ use crate::ai::model_registry::{
 #[cfg(target_env = "ohos")]
 use crate::ai::model_registry::{
     DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
-    DEPTH_OM_FILENAME, LAMA_OM_FILENAME, UPSCALE_OM_FILENAME,
+    DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, LAMA_OM_FILENAME,
+    UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -284,10 +285,11 @@ pub struct AiModels {
     depth_anything: Mutex<Option<Shared<ModelSession>>>,
     /// OHOS: the shared NPU backend setting captured at construction — the
     /// same `ai_denoise_backend == "npu"` switch that gates denoise/LaMa/
-    /// upscale. `depth_anything()` has no `AppHandle`, so it cannot re-read
+    /// upscale. The mask-side accessors (`depth_anything()`,
+    /// `esam3_image_encoder()`) have no `AppHandle`, so they cannot re-read
     /// settings per call. Always false off-OHOS.
     #[cfg_attr(not(target_env = "ohos"), allow(dead_code))]
-    npu_depth: bool,
+    npu_backend: bool,
 }
 
 fn load_once<T>(
@@ -389,11 +391,13 @@ impl AiModels {
     }
 
     pub fn esam3_image_encoder(&self) -> Result<Shared<ModelSession>> {
-        self.session(
-            &self.esam3_image_encoder,
-            ESAM3_IMAGE_ENCODER_FILENAME,
-            gpu_allowed_on_platform(),
-        )
+        load_once(&self.esam3_image_encoder, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.esam3_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(ESAM3_IMAGE_ENCODER_FILENAME, gpu_allowed_on_platform())
+        })
     }
 
     pub fn esam3_decoder(&self) -> Result<Shared<ModelSession>> {
@@ -428,7 +432,7 @@ impl AiModels {
     /// (docs/npu/DEPTH_ANYTHING_CANN92.md). Returns `None` to fall back to ORT.
     #[cfg(target_env = "ohos")]
     fn depth_cann_session(&self) -> Option<ModelSession> {
-        if !self.npu_depth {
+        if !self.npu_backend {
             return None;
         }
         let om_path = self.models_dir.join(DEPTH_OM_FILENAME);
@@ -455,6 +459,71 @@ impl AiModels {
                 log::warn!(
                     "NPU mode: {} init failed ({e}), using the ORT depth model.",
                     DEPTH_OM_FILENAME
+                );
+                None
+            }
+        }
+    }
+
+    /// OHOS: try the CANN `.om` ESAM3 image encoder when the NPU backend
+    /// setting is on. The `.om` emits only fpn_0/1/2 — OMG folds the
+    /// input-independent pos_0/1/2 away — so the constant `pos_2` asset is
+    /// loaded alongside it (docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §1.5).
+    #[cfg(target_env = "ohos")]
+    fn esam3_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_backend {
+            return None;
+        }
+        let om_path = self.models_dir.join(ESAM3_IMAGE_OM_FILENAME);
+        if !om_path.exists() {
+            log::warn!(
+                "NPU mode: no {} in the models dir, using the ORT ESAM3 encoder.",
+                ESAM3_IMAGE_OM_FILENAME
+            );
+            return None;
+        }
+        let pos2 = self.esam3_pos2()?;
+        match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+            Ok(model) if esam3_om_contract_matches(&model) => {
+                log::info!("NPU mode: using CANN .om ESAM3 image encoder.");
+                Some(ModelSession::esam3_cann(model, pos2))
+            }
+            Ok(_) => {
+                log::warn!(
+                    "NPU mode: {} IO contract mismatch, using the ORT ESAM3 encoder.",
+                    ESAM3_IMAGE_OM_FILENAME
+                );
+                None
+            }
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {} init failed ({e}), using the ORT ESAM3 encoder.",
+                    ESAM3_IMAGE_OM_FILENAME
+                );
+                None
+            }
+        }
+    }
+
+    /// OHOS: the constant ESAM3 `pos_2` tensor ([1,256,72,72] f32) that the
+    /// `.om` drops. Read from the models dir or the HAP rawfile bundle.
+    #[cfg(target_env = "ohos")]
+    fn esam3_pos2(&self) -> Option<ndarray::ArrayD<f32>> {
+        let bytes = fs::read(self.models_dir.join(ESAM3_POS2_FILENAME))
+            .ok()
+            .or_else(|| read_bundled_model(ESAM3_POS2_FILENAME))?;
+        let values: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&chunk| f32::from_le_bytes(chunk))
+            .collect();
+        match ndarray::Array::from_shape_vec(IxDyn(&[1, 256, 72, 72]), values) {
+            Ok(pos2) => Some(pos2),
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {} has a bad shape ({e}), using the ORT ESAM3 encoder.",
+                    ESAM3_POS2_FILENAME
                 );
                 None
             }
@@ -576,6 +645,16 @@ struct CpuFallback {
     fixed_dims: Vec<(&'static str, i64)>,
 }
 
+/// OHOS: the ESAM3 image-encoder CANN `.om` graph plus the constant `pos_2`
+/// tensor that the `.om` drops — `pos_2` is input-independent and OMG folds
+/// it away (docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §1.5), so the decoder still
+/// needs the precomputed constant.
+#[cfg(target_env = "ohos")]
+pub struct Esam3Om {
+    pub model: crate::ohos_integration::om::OmModel,
+    pub pos2: ndarray::ArrayD<f32>,
+}
+
 pub struct ModelSession {
     session: Option<Session>,
     cpu_fallback: Option<CpuFallback>,
@@ -585,6 +664,9 @@ pub struct ModelSession {
     /// OHOS: DepthAnything V2 CANN `.om` graph (when the NPU backend is on).
     #[cfg(target_env = "ohos")]
     depth_om: Option<crate::ohos_integration::om::OmModel>,
+    /// OHOS: ESAM3 image-encoder CANN `.om` + constant pos_2 (NPU on).
+    #[cfg(target_env = "ohos")]
+    esam3_om: Option<Esam3Om>,
 }
 
 pub const INVALID_OUTPUT: &str = "The AI model returned invalid values";
@@ -598,7 +680,7 @@ fn gpu_failed(model_path: &Path) -> bool {
 impl ModelSession {
     pub fn run<T>(&mut self, infer: impl Fn(&mut Session) -> Result<T>) -> Result<T> {
         #[cfg(target_env = "ohos")]
-        if self.lama_om.is_some() || self.depth_om.is_some() {
+        if self.lama_om.is_some() || self.depth_om.is_some() || self.esam3_om.is_some() {
             return Err(anyhow::anyhow!(
                 "CANN .om model cannot run through the ONNX Runtime session path"
             ));
@@ -649,6 +731,7 @@ impl ModelSession {
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             lama_om: Some(model),
             depth_om: None,
+            esam3_om: None,
         }
     }
 
@@ -665,6 +748,27 @@ impl ModelSession {
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             lama_om: None,
             depth_om: Some(model),
+            esam3_om: None,
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    pub fn esam3_om(&mut self) -> Option<&mut Esam3Om> {
+        self.esam3_om.as_mut()
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn esam3_cann(
+        model: crate::ohos_integration::om::OmModel,
+        pos2: ndarray::ArrayD<f32>,
+    ) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            lama_om: None,
+            depth_om: None,
+            esam3_om: Some(Esam3Om { model, pos2 }),
         }
     }
 }
@@ -1018,6 +1122,8 @@ fn build_session_with_dims(
                     lama_om: None,
                     #[cfg(target_env = "ohos")]
                     depth_om: None,
+                    #[cfg(target_env = "ohos")]
+                    esam3_om: None,
                 });
             }
             Err(e) => log::warn!(
@@ -1035,6 +1141,8 @@ fn build_session_with_dims(
         lama_om: None,
         #[cfg(target_env = "ohos")]
         depth_om: None,
+        #[cfg(target_env = "ohos")]
+        esam3_om: None,
     })
 }
 pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
@@ -1046,7 +1154,7 @@ pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
 /// OHOS: whether the shared NPU backend setting is on — the same
 /// `ai_denoise_backend == "npu"` switch that gates the denoise / LaMa /
 /// upscale `.om` paths. Always false off-OHOS.
-fn depth_npu_backend(_app_handle: &tauri::AppHandle) -> bool {
+fn npu_backend_enabled(_app_handle: &tauri::AppHandle) -> bool {
     #[cfg(target_env = "ohos")]
     {
         crate::app::settings::load_settings(_app_handle.clone())
@@ -1430,7 +1538,7 @@ pub async fn get_or_init_ai_models(
                 face_landmarks: Mutex::new(None),
                 face_segmenter: Mutex::new(None),
                 depth_anything: Mutex::new(None),
-                npu_depth: depth_npu_backend(app_handle),
+                npu_backend: npu_backend_enabled(app_handle),
             });
             cache_ai_state(ai_state_mutex, CachedModel::Masks, |state| {
                 state.models = Some(models.clone())
@@ -1839,6 +1947,30 @@ fn depth_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bo
         && model
             .output_info(0)
             .is_some_and(|o| o.dims == [1, 1, 518, 518] && o.byte_size == out_bytes)
+}
+
+/// Validate the CANN (.om) ESAM3 image-encoder graph's IO contract: one f32
+/// input `[1,3,1008,1008]` and three f32 outputs fpn_0/1/2
+/// `[1,256,288,288] / [1,256,144,144] / [1,256,72,72]` (pos_0/1/2 are folded
+/// away by OMG — docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §1.5).
+#[cfg(target_env = "ohos")]
+fn esam3_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let in_bytes = 3 * 1008 * 1008 * std::mem::size_of::<f32>();
+    let f32sz = std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 3
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 1008, 1008] && i.byte_size == in_bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 256, 288, 288] && o.byte_size == 256 * 288 * 288 * f32sz)
+        && model
+            .output_info(1)
+            .is_some_and(|o| o.dims == [1, 256, 144, 144] && o.byte_size == 256 * 144 * 144 * f32sz)
+        && model
+            .output_info(2)
+            .is_some_and(|o| o.dims == [1, 256, 72, 72] && o.byte_size == 256 * 72 * 72 * f32sz)
 }
 
 /// The RapidRes `.om` is converted from the same ONNX with its tile input

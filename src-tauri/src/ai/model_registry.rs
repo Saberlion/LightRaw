@@ -73,6 +73,17 @@ pub(crate) const ESAM3_TEXT_ENCODER_FILENAME: &str = "efficientsam3_ev_m_text_en
 const ESAM3_TEXT_ENCODER_SHA256: &str =
     "3065ea6116f21f6e22bc70a0c041e5da9ae05fdec7b48df953394f5657609590";
 
+/// CANN (.om) ESAM3 image encoder, sideloaded/bundled per SoC: static
+/// 1008x1008 f32 in; outputs fpn_0/1/2 only (OMG folds the input-independent
+/// pos_0/1/2 away — docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §1.5).
+#[cfg(target_env = "ohos")]
+pub const ESAM3_IMAGE_OM_FILENAME: &str = "efficientsam3_ev_m_image_encoder.om";
+
+/// Constant ESAM3 `pos_2` tensor ([1,256,72,72] f32, 5.3MB) that the `.om`
+/// drops; shipped next to the `.om` (bundled rawfile / models dir).
+#[cfg(target_env = "ohos")]
+pub const ESAM3_POS2_FILENAME: &str = "efficientsam3_ev_m_pos_2.bin";
+
 const ESAM3_SKY_PROMPT_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_sky_prompt.bin?download=true";
 
 pub(crate) const ESAM3_SKY_PROMPT_FILENAME: &str = "efficientsam3_sky_prompt.bin";
@@ -506,6 +517,28 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[AiMaskModel::Sky, AiMaskModel::Text, AiMaskModel::Face],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "esam3_image_om",
+            name: "EfficientSAM3 Encoder (.om)",
+            asset: None,
+            filename: ESAM3_IMAGE_OM_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "esam3_pos_2",
+            name: "EfficientSAM3 pos_2 (NPU constant)",
+            asset: None,
+            filename: ESAM3_POS2_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         RegistryEntry {
             id: "esam3_decoder",
