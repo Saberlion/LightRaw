@@ -1,8 +1,17 @@
-# ESAM3 decoder → Kirin X90 NPU（两段式流水线）
+# ESAM3 decoder → Kirin X90 / XE90 NPU（两段式流水线）
 
-把 app 的 ESAM3 解码器 `efficientsam3_ev_m_decoder.onnx` 拆成「几何部分（CPU, ORT）」+「Transformer 部分（NPU, `.omc`）」，
-并给 NPU 部分加上设备验证过的修复。背景与逐项依据见
-[`docs/npu/ESAM3_DECODER_CANN92.md`](../../../docs/npu/ESAM3_DECODER_CANN92.md)（§2 的改写表、Round 65 的三个修复）。
+把 app 的 ESAM3 解码器 `efficientsam3_ev_m_decoder.onnx` 拆成「几何部分（CPU, ORT）」+「Transformer 部分（NPU）」，
+并把 NPU 部分改写成芯片支持的形式。背景见
+[`docs/npu/ESAM3_DECODER_CANN92.md`](../../../docs/npu/ESAM3_DECODER_CANN92.md)（Round 67–68）。
+
+## 结果（2026-12-26，同一组随机输入，对比 ORT 参考）
+
+| 设备 | 几何部分（CPU） | Transformer（NPU） | 合计 | 纯 CPU | 加速 | 数值（4 个输出的余弦相似度） |
+|---|---|---|---|---|---|---|
+| X90（B312，`.omc`） | 26.8 ms | 1795–1812 ms | ≈1.83 s | 2441.8 ms | ≈1.33× | 0.999988 / 0.999997 / 0.999958 / 1.000000，无 NaN/Inf |
+| XE90（MOR-W52，`.om`） | — | 3486–3499 ms | ≈3.5 s | 4225 ms（此前实测） | ≈1.2× | 0.999988 / 0.999997 / 0.999957 / 1.000000，无 NaN/Inf |
+
+CPU 基线用 `ort_bench`（ONNX Runtime，4 线程）在设备上测；NPU 用 `om_run_perf`（PerfMode 4）。
 
 ## 运行（WSL Ubuntu-24.04）
 
@@ -12,36 +21,64 @@ W=/home/w/cann92/work/esam3dec; mkdir -p $W
 SRC=/mnt/c/workspace/LightRaw/src-tauri/libs/ohos/models/efficientsam3_ev_m_decoder.onnx
 S=/mnt/c/workspace/LightRaw/scripts/npu/esam3_decoder
 
-$PY $S/1_simplify.py $SRC $W/dec_sim.onnx                 # onnxsim，静态形状：4664 -> 2054 节点
-$PY $S/2_split_and_fix.py $W/dec_sim.onnx $W              # -> esam3_dec_geo.onnx, esam3_dec_tf.onnx
-$PY $S/3_verify_equivalence.py $W                         # ORT：拆分+修复 vs 原图，4 个输出 cos 应为 1.0
-bash $S/4_omg_compile.sh $W/esam3_dec_tf.onnx tf          # OMG(kirinx90, .omc) + tf.unsupported.txt
+$PY $S/1_simplify.py       $SRC $W/dec_sim.onnx        # onnxsim，静态形状：4664 -> 2054 节点
+$PY $S/2_split_and_fix.py  $W/dec_sim.onnx $W          # 切分 + 四组修复 -> esam3_dec_geo.onnx / esam3_dec_tf.onnx
+$PY $S/3_verify_equivalence.py $W                     # ORT 等价性：4 个输出 cos 应为 1.0
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf.onnx tf     # 首次编译，得到 tf.unsupported.txt
+$PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_dec_tf_npu.onnx
+$PY $S/6_unshare_inits.py  $W/esam3_dec_tf_npu.onnx $W/esam3_dec_tf_npu_u.onnx   # 关键步骤，见下
+$PY $S/3_verify_equivalence.py $W $W/esam3_dec_tf_npu_u.onnx
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_npu_u omc    # X90：应得到 NPU:2 CPU:1，未支持节点 3 个
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_om     om     # XE90：FP32 权重的 .om
+bash $S/7_install_models.sh                            # 复制到 src-tauri/libs/ohos/models/
 ```
+
+模型文件名不能含逗号等字符（OMG 会以 `CheckInputPathValid` 拒绝）。
 
 ## 步骤说明
 
 | 步骤 | 做什么 |
 |---|---|
-| `1_simplify.py` | onnxsim 固定形状简化（`sys.setrecursionlimit(200000)`），去掉 1654 个 Constant/Shape 链 |
-| `2_split_and_fix.py` | **切分**：所有喂给 `/geometry_encoder/*` 的节点（287 个）归 CPU，其余 1767 个归 NPU；两段之间只有 4 个张量（`/geometry_encoder/encode_norm/LayerNormalization_output_0`、`/geometry_encoder/GreaterOrEqual_output_0`、`/Transpose_output_0`、`/Transpose_1_output_0`），NPU 段没有反向依赖。NPU 段共 8 个输入：`fpn_0`、`fpn_1`、`language_features`、`language_padding` + 上述 4 个边界张量。**修复**：① 输出 Gather 的索引 −1 → 5（4 个 Gather 共用同一个索引常量）；② 掩码 Einsum `bqc,bchw->bqhw` → 对 `[1,256,288,288]` 按行切成两半、各做一次 MatMul 再拼接（设备上列数超过约 4.1 万的 MatMul 会算错）；③ 10 个「零常量 + 张量」的 Concat → `Slice(x, 0:1) * 0`；④ `Greater(padding, 0.5)` → `Equal(padding, 1)`、对 BOOL 张量取 `[0]` 的 Gather → Identity、`Sign(x)` → `Max(Min(x * 1e30, 1), -1)` |
-| `3_verify_equivalence.py` | 两组随机输入（含/不含 exemplar、有无 padding）下，原模型 vs 两段式：4 个输出的余弦相似度；并确认 NPU 段里不再有索引 −1 的 Gather |
-| `4_omg_compile.sh` | OMG 编译 `.omc`，输出分区信息与未支持算子清单 `<out>.unsupported.txt`（每行 `类型 节点名`） |
+| `1_simplify.py` | onnxsim 固定形状简化，去掉 1654 个 Constant/Shape 链 |
+| `2_split_and_fix.py` | **切分**：所有喂给 `/geometry_encoder/*` 的节点（287 个）归 CPU 几何部分，其余 1767 个归 NPU 部分；两段之间只有 4 个张量，NPU 部分没有反向依赖。NPU 部分共 8 个输入：`fpn_0`、`fpn_1`、`language_features`、`language_padding` + 4 个边界张量。**修复**：① 输出 Gather 的索引 −1 → 5（设备把 −1 当成 +1）；② 掩码 Einsum 改成对 `[1,256,288,288]` 按行切两半、各做一次 MatMul 再拼接（设备上列数超过约 4.1 万的 MatMul 会算错）；③ 10 个「零常量 + 张量」的 Concat → `Slice(x, 0:1) * 0`；④ `Greater(padding, 0.5)` → `Equal(padding, 1)`、对 BOOL 张量取索引 `[0]` 的 Gather → Identity、`Sign(x)` → `Max(Min(x * 1e30, 1), -1)` |
+| `3_verify_equivalence.py` | 两组随机输入下，原模型 vs 两段式：4 个输出的余弦相似度 |
+| `4_omg_compile.sh` | OMG 编译（`omc` 给 X90，`om` + FP32 权重给 XE90），输出分区和未支持算子清单 `<out>.unsupported.txt` |
+| `5_npu_rewrites.py` | 把首次编译报告的不支持节点改写成 4 维 / 同形Broadcast 的形式（A：`Unsqueeze → Transpose(5维) → Squeeze` 合并为一个 4 维 Transpose；B：5 维逐对求和改成 Tile + 常量 one-hot MatMul；C：`dot_prod_scoring` 里的 `Cast(Not())`、`ReduceSum`、`Expand`；D：把靠广播相加/相除的操作数用 Tile 扩成相同形状）。改完必须再跑一次等价性验证 |
+| `6_unshare_inits.py` | **把被多个算子共用的权重各复制一份**。不做这一步，完整模型在设备上会算出错误的数（X90 上 pred_boxes 的余弦相似度只有 0.54）；而且把中间张量暴露成输出的「裁剪图」却是对的，很容易误判成融合问题 |
+| `7_install_models.sh` | 把 `esam3_dec_geo.onnx`、`tf_npu_u.omc`、`tf_om.om` 复制为 app 使用的文件名 |
+
+编译后只剩 3 个很小的节点留在 CPU 分区（第 0 层的一个注意力 MatMul 和 `dot_prod_scoring` 的两个 MatMul），
+所以分区是 `NPU:2, CPU:1`。
+
+## 设备上的测试工具（`scripts/npu/device/`）
+
+| 工具 | 用途 |
+|---|---|
+| `om_run_perf.c` | 加载 `.om`/`.omc` 并运行（PerfMode 4），按顺序读入输入文件，写出每个输出。输入顺序必须用 `om_contract` 打印的顺序 |
+| `om_contract.c` | 打印模型的输入/输出名称、维度、字节数 |
+| `ort_bench.c` | ONNX Runtime CPU 基线（多输入、全部输出、中位/最好/最差耗时） |
+
+用 OHOS NDK 交叉编译，例如：
+
+```powershell
+$ndk = "$env:USERPROFILE\ohos-devstudio\sdk\default\openharmony\native"
+& "$ndk\llvm\bin\clang.exe" --target=aarch64-linux-ohos "--sysroot=$ndk\sysroot" -O2 -std=c11 `
+  "-I<src-tauri>\vendor\onnxruntime\include\onnxruntime\core\session" `
+  scripts\npu\device\ort_bench.c "-L<src-tauri>\libs\ohos\arm64-v8a" -lonnxruntime -o ort_bench
+```
+
+设备上需要 `libonnxruntime.so` 及其别名 `libonnxruntime.so.1`。
+`omg_probe.sh` + `probe_ref.py` 用来把中间张量暴露成输出并与 ORT 逐个对比（定位第一个算错的节点）。
 
 ## 约定与前提
 
 - `language_padding` 必须是 0/1（文本编码器输出的掩码）；`Equal(x, 1)` 只在这时与 `x > 0.5` 等价。
 - `exemplar_boxes / exemplar_labels / exemplar_mask` 只被几何部分使用；app 固定传 `zeros(8,1,4)`、`zeros(8,1)`、`ones(1,8)`。
 - `Clip` 不能用来代替 `Sign`：ORT 要求 min/max 是标量，而设备的 ClipByValue 要求与输入同维数。
-- 转换产物（`.onnx` / `.omc`）放在 WSL 工作目录，不入库；发布用的最终 `.om` / `.omc` 放 `src-tauri/libs/ohos/models/` 并登记到 `scripts/npu-models.manifest.json`。
+- ONNX 的 `Tile` 是把整个张量重复铺开，沿该轴的值变化最快（下标 `p % n`）；需要 `p // n` 的那一半用常量 one-hot MatMul。
+- 转换产物（`.onnx` / `.omc` / `.om`）放在 WSL 工作目录，不入库；发布用的模型放 `src-tauri/libs/ohos/models/` 并登记在 `scripts/npu-models.manifest.json`。
 
-## 当前状态（2026-12-26）
+## 在应用里
 
-- 步骤 1–3 通过：两段式与原模型在 ORT 上完全等价（4 个输出 cos 均为 1.00000000）。
-- 步骤 4：OMG 编译成功（`tf.omc` 约 130 MB），但有 **109 个节点不在 NPU 支持库内**
-  （`ExpandDims` 23、`RealDiv` 20、`Add` 18、`Squeeze` 13、`Permute` 13、`Sub` 10、`Reshape` 5、
-  `dot_prod_scoring` 下的 `ReduceSum`/`BatchMatMul`/`LogicalNot`、`CastT`、`BroadcastTo`），
-  NPUCL 分区因此超过 9 个，OMG 把整图回退到 CPU——**这个 `.omc` 还不能上设备当 NPU 模型用**。
-- 下一步：把这些 5D 注意力掩码路径（encoder/decoder 各层的 `Squeeze`/`ExpandDims`/`Permute`）、动态形状的
-  `RealDiv`/`Add`/`Sub` 和 `dot_prod_scoring` 改写成 NPU 支持的 4D/float 形式（见
-  `ESAM3_DECODER_CANN92.md` 中「全面 4D 化 / int64→int32」的各轮记录），直到未支持节点为 0 且分区为 `NPU:x CPU:≤1`；
-  然后在 X90 上用 `om_run_perf` 对拍 ORT 参考并计时，再接入应用。
+`AiModels::esam3_decoder()`：NPU 后端开启时，X90 用 `.omc`、XE90 用 `.om`，几何部分用 ORT 在 CPU 上先算；
+模型缺失、IO 不符或初始化失败时回退到原来的 ORT 解码器；NPU 推理中途出错也会自动改用 ORT 重跑。

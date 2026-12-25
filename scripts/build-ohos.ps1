@@ -575,7 +575,8 @@ try {
     'mediapipe_face_landmarks.onnx',         #   4.9 MB  Face masking helpers
     'mediapipe_selfie_multiclass.onnx',      #  16.5 MB
     'depth_anything_v2_vits.onnx',           #  99.4 MB  Depth masking
-    'clip_text_proj_w.bin'                   #   1.0 MB  CLIP text /text_projection weight (host-side, NPU text .om path)
+    'clip_text_proj_w.bin',                  #   1.0 MB  CLIP text /text_projection weight (host-side, NPU text .om path)
+    'efficientsam3_ev_m_decoder_geo.onnx'    #  32.5 MB  ESAM3 decoder geometry part: runs on the CPU (ORT) in front of the NPU transformer
   )
   # NPU artifacts (NPU execution paths wired: NIND denoise + LaMa quick erase,
   # §6.16/§6.34; RapidRes upscale .om added 2026-11-27 per the user's
@@ -631,7 +632,9 @@ try {
     'sam_vit_b_chain_blk11_chunk2_om.om',    # 5.7 MB   chain: global blk11 chunk2
     'sam_vit_b_chain_blk11_chunk3_om.om',    # 5.7 MB   chain: global blk11 chunk3
     'sam_vit_b_chain_blk11_post_om.om',      # 11.8 MB  chain: global blk11 post
-    'sam_vit_b_chain_seg12_om.om'            # 1.6 MB   chain: neck (embeddings out) — no trailing comma: PowerShell rejects `@( 'a', 'b', )`
+    'sam_vit_b_chain_seg12_om.om',           # 1.6 MB   chain: neck (embeddings out)
+    'efficientsam3_ev_m_decoder_tf.omc',     # 79.2 MB  ESAM3 decoder transformer — X90 (1.80 s vs 2.41 s CPU); XE90 rejects form-16 -> next entry
+    'efficientsam3_ev_m_decoder_tf.om'       # 148.3 MB ESAM3 decoder transformer — XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)
   )
   # NOT bundled on purpose: depth_anything_3_mono_large_q8.om (DepthAnything3,
   # 1.34 GB) — side-load it into <appdata>/models/ instead, see

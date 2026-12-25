@@ -80,6 +80,13 @@
                        "sha256":  "32bf713d93eff09b45cc1950f7de06c99c746017867c8a0fe7298bac00974b16"
                    },
                    {
+                       "list":  "ort",
+                       "file":  "efficientsam3_ev_m_decoder_geo.onnx",
+                       "note":  "32.5 MB  ESAM3 decoder geometry part: runs on the CPU (ORT) in front of the NPU transformer",
+                       "bytes":  32456552,
+                       "sha256":  "2d69fb2aa577c73b8cf955e996ffc5b58f30d80784fc5da98ffed44456630b37"
+                   },
+                   {
                        "list":  "npu",
                        "file":  "nind_v2.om",
                        "note":  "59.2 MB  CANN/HIAI denoise (ai_denoise_backend=npu)",
@@ -372,6 +379,20 @@
                        "note":  "1.6 MB   chain: neck (embeddings out)",
                        "bytes":  1582411,
                        "sha256":  "54416fc7a01c409e985befadf89de11a0e62778a31bba50e970a7a2aa0c07a17"
+                   },
+                   {
+                       "list":  "npu",
+                       "file":  "efficientsam3_ev_m_decoder_tf.omc",
+                       "note":  "79.2 MB  ESAM3 decoder transformer 鈥?X90 (1.80 s vs 2.41 s CPU); XE90 rejects form-16 -\u003e next entry",
+                       "bytes":  79218910,
+                       "sha256":  "44b244c8ab2352af866771a730a9099ec7abf118a1f1c01558fcccd512d6eb75"
+                   },
+                   {
+                       "list":  "npu",
+                       "file":  "efficientsam3_ev_m_decoder_tf.om",
+                       "note":  "148.3 MB ESAM3 decoder transformer 鈥?XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)",
+                       "bytes":  148290196,
+                       "sha256":  "f849b0f72288324080b01eb5c28deec8abfbf1eb125d85d16c4ae1585ab07f22"
                    }
                ]
 }

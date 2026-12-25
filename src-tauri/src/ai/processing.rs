@@ -153,7 +153,8 @@ fn sam_encoder_npu(
             );
             out
         }
-        crate::ai::models::CannModel::Esam3Encoder(_) => {
+        crate::ai::models::CannModel::Esam3Encoder(_)
+        | crate::ai::models::CannModel::Esam3Decoder(_) => {
             anyhow::bail!("unexpected CANN graph for the SAM ViT-b encoder")
         }
     };
@@ -532,6 +533,17 @@ fn run_esam3_queries<T>(
     let exemplar_labels = Tensor::from_array(Array::<i64, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1)))?;
     let exemplar_mask = Tensor::from_array(Array::<f32, _>::ones((1, ESAM3_EXEMPLAR_SLOTS)))?;
 
+    // OHOS NPU path: geometry on the CPU (ORT), transformer on the CANN graph.
+    #[cfg(target_env = "ohos")]
+    {
+        let mut guard = decoder_session.lock().unwrap();
+        if let Some(result) = guard.cann_run("ESAM3 decoder", |cann| {
+            esam3_decoder_npu(cann, features, prompt, &read)
+        })? {
+            return Ok(result);
+        }
+    }
+
     decoder_session.lock().unwrap().run(|session| {
         let outputs = session.run(ort::inputs![
             "fpn_0" => TensorRef::from_array_view(&features.fpn[0])?,
@@ -561,6 +573,91 @@ fn run_esam3_queries<T>(
             outputs["pred_masks"].try_extract_array::<f32>()?,
         ))
     })
+}
+
+/// OHOS: the two-stage ESAM3 decoder — the geometry part runs on the CPU with
+/// ORT and feeds the transformer on the NPU (docs/npu/ESAM3_DECODER_CANN92.md
+/// Round 67). The transformer takes fpn_0/1, the language features and
+/// padding, and four geometry boundary tensors; it returns pred_logits,
+/// pred_boxes, pred_masks and presence_logit.
+#[cfg(target_env = "ohos")]
+type Esam3QueryReader<'a, T> = &'a dyn Fn(Vec<f32>, ArrayViewD<f32>, ArrayViewD<f32>) -> T;
+
+#[cfg(target_env = "ohos")]
+fn esam3_decoder_npu<T>(
+    cann: &mut crate::ai::models::CannModel,
+    features: &Esam3Features,
+    prompt: &Esam3Prompt,
+    read: Esam3QueryReader<'_, T>,
+) -> Result<T> {
+    let crate::ai::models::CannModel::Esam3Decoder(decoder) = cann else {
+        anyhow::bail!("unexpected CANN graph for the ESAM3 decoder")
+    };
+    let exemplar_boxes = Tensor::from_array(Array::<f32, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1, 4)))?;
+    let exemplar_labels = Tensor::from_array(Array::<i64, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1)))?;
+    let exemplar_mask = Tensor::from_array(Array::<f32, _>::ones((1, ESAM3_EXEMPLAR_SLOTS)))?;
+    let (norm, flags, t0, t1) = decoder.geometry.run(|session| {
+        let outputs = session.run(ort::inputs![
+            "fpn_2" => TensorRef::from_array_view(&features.fpn[2])?,
+            "pos_2" => TensorRef::from_array_view(&features.pos)?,
+            "exemplar_boxes" => &exemplar_boxes,
+            "exemplar_labels" => &exemplar_labels,
+            "exemplar_mask" => &exemplar_mask,
+        ])?;
+        let extract = |index: usize| -> Result<Array<f32, IxDyn>> {
+            Ok(outputs[index].try_extract_array::<f32>()?.to_owned())
+        };
+        let flags: Vec<u8> = outputs[1]
+            .try_extract_array::<bool>()?
+            .iter()
+            .map(|&flag| u8::from(flag))
+            .collect();
+        Ok((extract(0)?, flags, extract(2)?, extract(3)?))
+    })?;
+
+    let model = &decoder.model;
+    fn flat<'a>(name: &str, values: &'a ndarray::ArrayD<f32>) -> Result<&'a [f32]> {
+        values
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("ESAM3 decoder input {name} is not contiguous"))
+    }
+    model.write_input_f32(0, flat("fpn_0", &features.fpn[0])?)?;
+    model.write_input_f32(1, flat("fpn_1", &features.fpn[1])?)?;
+    model.write_input_f32(2, flat("language_features", &prompt.features)?)?;
+    model.write_input_f32(3, flat("language_padding", &prompt.padding)?)?;
+    model.write_input_f32(4, flat("geometry norm", &norm)?)?;
+    model.write_input_u8(5, &flags)?;
+    model.write_input_f32(6, flat("geometry x", &t0)?)?;
+    model.write_input_f32(7, flat("geometry y", &t1)?)?;
+    model.run()?;
+    let logits = model.read_output_f32(0)?;
+    let boxes = model.read_output_f32(1)?;
+    let masks = model.read_output_f32(2)?;
+    let presence = model.read_output_f32(3)?;
+    anyhow::ensure!(
+        logits.len() == 200
+            && boxes.len() == 200 * 4
+            && masks.len() == 200 * 288 * 288
+            && presence.len() == 1
+            && logits
+                .iter()
+                .chain(&boxes)
+                .chain(&masks)
+                .all(|v| v.is_finite()),
+        "ESAM3 decoder NPU output is invalid"
+    );
+    let presence = sigmoid(presence[0]);
+    let scores = logits
+        .iter()
+        .map(|&logit| sigmoid(logit) * presence)
+        .collect();
+    let boxes = ndarray::Array::from_shape_vec((1, 200, 4), boxes)?;
+    let masks = ndarray::Array::from_shape_vec((1, 200, 288, 288), masks)?;
+    Ok(read(
+        scores,
+        boxes.view().into_dyn(),
+        masks.view().into_dyn(),
+    ))
 }
 
 pub fn run_esam3_boxes(

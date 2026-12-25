@@ -96,6 +96,16 @@ pub const ESAM3_POS2_FILENAME: &str = "efficientsam3_ev_m_pos_2.bin";
 #[cfg(target_env = "ohos")]
 pub const ESAM3_TEXT_OM_FILENAME: &str = "efficientsam3_ev_m_text_encoder.om";
 
+/// The ESAM3 decoder split for the NPU (docs/npu/ESAM3_DECODER_CANN92.md
+/// Round 67): the small geometry part keeps running on the CPU with ORT, the
+/// transformer part runs on the NPU as `.omc` (X90) or `.om` (XE90).
+#[cfg(target_env = "ohos")]
+pub const ESAM3_DECODER_GEO_FILENAME: &str = "efficientsam3_ev_m_decoder_geo.onnx";
+#[cfg(target_env = "ohos")]
+pub const ESAM3_DECODER_TF_OMC_FILENAME: &str = "efficientsam3_ev_m_decoder_tf.omc";
+#[cfg(target_env = "ohos")]
+pub const ESAM3_DECODER_TF_OM_FILENAME: &str = "efficientsam3_ev_m_decoder_tf.om";
+
 const ESAM3_SKY_PROMPT_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_sky_prompt.bin?download=true";
 
 pub(crate) const ESAM3_SKY_PROMPT_FILENAME: &str = "efficientsam3_sky_prompt.bin";
@@ -637,6 +647,39 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             filename: ESAM3_TEXT_OM_FILENAME,
             feature: AiFeature::SharedMask,
             mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "esam3_decoder_geo",
+            name: "EfficientSAM3 Decoder Geometry (CPU part)",
+            asset: None,
+            filename: ESAM3_DECODER_GEO_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[AiMaskModel::Sky, AiMaskModel::Text, AiMaskModel::Face],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "esam3_decoder_tf_omc",
+            name: "EfficientSAM3 Decoder Transformer (.omc)",
+            asset: None,
+            filename: ESAM3_DECODER_TF_OMC_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[AiMaskModel::Sky, AiMaskModel::Text, AiMaskModel::Face],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "esam3_decoder_tf_om",
+            name: "EfficientSAM3 Decoder Transformer (.om)",
+            asset: None,
+            filename: ESAM3_DECODER_TF_OM_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[AiMaskModel::Sky, AiMaskModel::Text, AiMaskModel::Face],
             gpu_variant: None,
             disk_required: true,
         },

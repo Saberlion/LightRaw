@@ -16,6 +16,7 @@ use crate::ai::model_registry::{
 use crate::ai::model_registry::{
     CLIP_TEXT_OM_FILENAME, CLIP_TEXT_PROJ_FILENAME, CLIP_VISION_OM_FILENAME, DENOISE_MS_ASSET,
     DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME, DEPTH_OM_FILENAME,
+    ESAM3_DECODER_GEO_FILENAME, ESAM3_DECODER_TF_OM_FILENAME, ESAM3_DECODER_TF_OMC_FILENAME,
     ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
     FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, NORMAL_OM_FILENAME,
     SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
@@ -578,7 +579,74 @@ impl AiModels {
     }
 
     pub fn esam3_decoder(&self) -> Result<Shared<ModelSession>> {
-        self.session(&self.esam3_decoder, ESAM3_DECODER_FILENAME, true)
+        load_once(&self.esam3_decoder, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.esam3_decoder_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(ESAM3_DECODER_FILENAME, true)
+        })
+    }
+
+    /// OHOS: the two-stage NPU decoder — geometry on the CPU (ORT), the
+    /// transformer on the NPU as `.omc` (X90) or `.om` (XE90 firmware form 10
+    /// rejects `.omc`). X90: 1.80 s + 27 ms vs 2.41 s CPU; XE90: 3.49 s vs
+    /// 4.2 s CPU (docs/npu/ESAM3_DECODER_CANN92.md Round 67).
+    #[cfg(target_env = "ohos")]
+    fn esam3_decoder_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_backend {
+            return None;
+        }
+        let transformer = if self.omc_supported() {
+            ESAM3_DECODER_TF_OMC_FILENAME
+        } else {
+            ESAM3_DECODER_TF_OM_FILENAME
+        };
+        let Some(geo_path) = self.cann_model_path(ESAM3_DECODER_GEO_FILENAME) else {
+            log::warn!(
+                "NPU mode: no {} in the models dir or the HAP bundle, using the ORT ESAM3 decoder.",
+                ESAM3_DECODER_GEO_FILENAME
+            );
+            return None;
+        };
+        let Some(om_path) = self.cann_model_path(transformer) else {
+            log::warn!(
+                "NPU mode: no {transformer} in the models dir or the HAP bundle, using the ORT ESAM3 decoder."
+            );
+            return None;
+        };
+        let geometry = match prepared_session(&geo_path, false) {
+            Ok(geometry) => geometry,
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {} init failed ({e}), using the ORT ESAM3 decoder.",
+                    ESAM3_DECODER_GEO_FILENAME
+                );
+                return None;
+            }
+        };
+        match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+            Ok(model) if esam3_decoder_tf_om_contract_matches(&model) => {
+                log::info!("NPU mode: using the two-stage CANN ESAM3 decoder ({transformer}).");
+                Some(ModelSession::esam3_decoder_cann(
+                    model,
+                    geometry,
+                    self.ort_fallback(ESAM3_DECODER_FILENAME),
+                ))
+            }
+            Ok(_) => {
+                log::warn!(
+                    "NPU mode: {transformer} IO contract mismatch, using the ORT ESAM3 decoder."
+                );
+                None
+            }
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {transformer} init failed ({e}), using the ORT ESAM3 decoder."
+                );
+                None
+            }
+        }
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {
@@ -1005,8 +1073,20 @@ pub struct Esam3Om {
 pub enum CannModel {
     Plain(crate::ohos_integration::om::OmModel),
     Esam3Encoder(Esam3Om),
+    /// ESAM3 decoder: the geometry part on the CPU (ORT) feeding the
+    /// transformer on the NPU (docs/npu/ESAM3_DECODER_CANN92.md Round 67).
+    Esam3Decoder(Box<Esam3DecoderOm>),
     /// XE90 SAM ViT-b encoder — 29-segment `.om` chain.
     SamChain(crate::ai::sam_chain::SamChain),
+}
+
+/// OHOS: the two halves of the NPU ESAM3 decoder.
+#[cfg(target_env = "ohos")]
+pub struct Esam3DecoderOm {
+    /// `.omc` (X90) / `.om` (XE90) transformer: 8 inputs, 4 outputs.
+    pub model: crate::ohos_integration::om::OmModel,
+    /// ORT session of the geometry part (5 inputs, 4 boundary tensors).
+    pub geometry: ModelSession,
 }
 
 /// OHOS: how a CANN session rebuilds itself as an ORT session when the NPU
@@ -1161,6 +1241,24 @@ impl ModelSession {
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             cann: Some(CannModel::Esam3Encoder(Esam3Om { model, pos2 })),
+            ort_fallback: Some(fallback),
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn esam3_decoder_cann(
+        model: crate::ohos_integration::om::OmModel,
+        geometry: ModelSession,
+        fallback: OrtFallback,
+    ) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            cann: Some(CannModel::Esam3Decoder(Box::new(Esam3DecoderOm {
+                model,
+                geometry,
+            }))),
             ort_fallback: Some(fallback),
         }
     }
@@ -2485,6 +2583,39 @@ fn esam3_text_om_contract_matches(model: &crate::ohos_integration::om::OmModel) 
         && model
             .output_info(2)
             .is_some_and(|o| o.dims == [1, 16, 1, 512] && o.byte_size == 16 * 512 * f32sz)
+}
+
+/// Validate the two-stage CANN ESAM3 decoder transformer's IO contract by
+/// buffer sizes (the `.omc` and the `.om` build pad their dims differently):
+/// fpn_0, fpn_1, language_features, language_padding, the four geometry
+/// boundary tensors (one of them BOOL, 9 bytes) in, then pred_logits,
+/// pred_boxes, pred_masks and presence_logit out.
+#[cfg(target_env = "ohos")]
+fn esam3_decoder_tf_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    let inputs = [
+        256 * 288 * 288 * f32sz,
+        256 * 144 * 144 * f32sz,
+        16 * 256 * f32sz,
+        16 * f32sz,
+        9 * 256 * f32sz,
+        9,
+        5184 * 256 * f32sz,
+        5184 * 256 * f32sz,
+    ];
+    let outputs = [200 * f32sz, 200 * 4 * f32sz, 200 * 288 * 288 * f32sz, f32sz];
+    model.input_count() == inputs.len()
+        && model.output_count() == outputs.len()
+        && inputs.iter().enumerate().all(|(i, bytes)| {
+            model
+                .input_info(i)
+                .is_some_and(|info| info.byte_size == *bytes)
+        })
+        && outputs.iter().enumerate().all(|(i, bytes)| {
+            model
+                .output_info(i)
+                .is_some_and(|info| info.byte_size == *bytes)
+        })
 }
 
 /// Validate the CANN selfie-multiclass graph's IO contract (both the `.omc`
