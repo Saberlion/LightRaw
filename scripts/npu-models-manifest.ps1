@@ -20,7 +20,10 @@ $repo = Split-Path -Parent $PSScriptRoot
 if (-not $ModelsDir) { $ModelsDir = Join-Path $repo 'src-tauri\libs\ohos\models' }
 $manifestPath = Join-Path $PSScriptRoot 'npu-models.manifest.json'
 $buildScript = Join-Path $PSScriptRoot 'build-ohos.ps1'
-$build = Get-Content $buildScript
+# build-ohos.ps1 is UTF-8 without BOM; Windows PowerShell 5.1 would otherwise
+# read it with the ANSI code page and turn the "—" in the comments into
+# mojibake that then ends up in the manifest notes.
+$build = Get-Content $buildScript -Encoding UTF8
 
 # The quoted file names (and their trailing comments) of one `@(...)` list in
 # build-ohos.ps1, in order.

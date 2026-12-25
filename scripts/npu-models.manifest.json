@@ -96,14 +96,14 @@
                    {
                        "list":  "npu",
                        "file":  "lama_fp32w.om",
-                       "note":  "219.5 MB  CANN/HIAI LaMa quick erase 鈥?FFC-rewritten 768x768 (2026-12-25)",
+                       "note":  "219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25)",
                        "bytes":  219501887,
                        "sha256":  "899e1c2a721b516dad6be32663da95867587c452e14802d1998a65ff2b731c36"
                    },
                    {
                        "list":  "npu",
                        "file":  "2xBHI_small_span_rapidraw.om",
-                       "note":  "CANN/HIAI RapidRes upscale 鈥?v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)",
+                       "note":  "CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)",
                        "bytes":  1675040,
                        "sha256":  "a5855b44d3cbd2740b4dc50706c06e6007a241c6895a430abf1513005ad6805c"
                    },
@@ -117,42 +117,42 @@
                    {
                        "list":  "npu",
                        "file":  "efficientsam3_ev_m_image_encoder.om",
-                       "note":  "42.8 MB  CANN/HIAI ESAM3 image encoder (1008x1008 鈫?fpn_0/1/2, docs/npu/ESAM3_IMAGE_TEXT_CANN92.md)",
+                       "note":  "42.8 MB  CANN/HIAI ESAM3 image encoder (1008x1008 → fpn_0/1/2, docs/npu/ESAM3_IMAGE_TEXT_CANN92.md)",
                        "bytes":  42775730,
                        "sha256":  "4742bec7c4c8fe4fcacc9ab2146f559791faeb4f10a4965f41f10e007cb50073"
                    },
                    {
                        "list":  "npu",
                        "file":  "efficientsam3_ev_m_text_encoder.om",
-                       "note":  "160.7 MB  CANN/HIAI ESAM3 text encoder (int32 tokens [1,16], docs/npu/ESAM3_IMAGE_TEXT_CANN92.md 搂2)",
+                       "note":  "160.7 MB  CANN/HIAI ESAM3 text encoder (int32 tokens [1,16], docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §2)",
                        "bytes":  160738501,
                        "sha256":  "15aaec8bc13b2249230db2108a443350936813fcf2b512520c4c10597c3e0212"
                    },
                    {
                        "list":  "npu",
                        "file":  "mediapipe_selfie_multiclass.omc",
-                       "note":  "11.2 MB  CANN/HIAI selfie multiclass 鈥?X90 fast (15.8ms); XE90 rejects form-16 鈫?next entry",
+                       "note":  "11.2 MB  CANN/HIAI selfie multiclass — X90 fast (15.8ms); XE90 rejects form-16 → next entry",
                        "bytes":  11205631,
                        "sha256":  "b50d4e571669faa3b23951307724e359233e791750322bfff3ad5219c8d9ae2f"
                    },
                    {
                        "list":  "npu",
                        "file":  "mediapipe_selfie_multiclass.om",
-                       "note":  "16.5 MB  CANN/HIAI selfie multiclass 鈥?XE90 fast (13.9ms)",
+                       "note":  "16.5 MB  CANN/HIAI selfie multiclass — XE90 fast (13.9ms)",
                        "bytes":  16524735,
                        "sha256":  "b564396eac5272b426cd455665a0345770da9c8a82b105220cee0714c80ba79b"
                    },
                    {
                        "list":  "npu",
                        "file":  "mediapipe_face_landmarks.omc",
-                       "note":  "4.0 MB  CANN/HIAI face landmarks 鈥?X90 fast (4.5ms); XE90 rejects form-16 鈫?next entry",
+                       "note":  "4.0 MB  CANN/HIAI face landmarks — X90 fast (4.5ms); XE90 rejects form-16 → next entry",
                        "bytes":  4023151,
                        "sha256":  "27f3400c22c995739a8307d9b59b61ea87b780c8908dab7bd97d227860102791"
                    },
                    {
                        "list":  "npu",
                        "file":  "mediapipe_face_landmarks.om",
-                       "note":  "2.6 MB  CANN/HIAI face landmarks 鈥?XE90 fast (5.2ms)",
+                       "note":  "2.6 MB  CANN/HIAI face landmarks — XE90 fast (5.2ms)",
                        "bytes":  2623108,
                        "sha256":  "f9d9319fe06ffd5993b916ca86b7d2b6b36df6ca001784e71d94f864565de6ce"
                    },
@@ -166,14 +166,14 @@
                    {
                        "list":  "npu",
                        "file":  "clip_text_mi2.om",
-                       "note":  "254.3 MB  CANN/HIAI CLIP text tower 鈥?mask-input rebuild + host pooling (round 9)",
+                       "note":  "254.3 MB  CANN/HIAI CLIP text tower — mask-input rebuild + host pooling (round 9)",
                        "bytes":  254335612,
                        "sha256":  "a5052c31230ec3863e26662ae7560710269005aa650be191e8cfd5bc55d81af6"
                    },
                    {
                        "list":  "npu",
                        "file":  "sam_vit_b_encoder.omc",
-                       "note":  "203.1 MB  CANN/HIAI SAM ViT-b encoder 鈥?X90 single graph (2320 ms); XE90 rejects form-16 鈫?chain below",
+                       "note":  "203.1 MB  CANN/HIAI SAM ViT-b encoder — X90 single graph (2320 ms); XE90 rejects form-16 → chain below",
                        "bytes":  203148213,
                        "sha256":  "a6b3393909f0f9d5f3181c9d590a13d43b78d3fef74bfc9e24097f0b28597dbf"
                    },
@@ -383,14 +383,14 @@
                    {
                        "list":  "npu",
                        "file":  "efficientsam3_ev_m_decoder_tf.omc",
-                       "note":  "79.2 MB  ESAM3 decoder transformer 鈥?X90 (1.80 s vs 2.41 s CPU); XE90 rejects form-16 -\u003e next entry",
+                       "note":  "79.2 MB  ESAM3 decoder transformer — X90 (1.80 s vs 2.41 s CPU); XE90 rejects form-16 -\u003e next entry",
                        "bytes":  79218910,
                        "sha256":  "44b244c8ab2352af866771a730a9099ec7abf118a1f1c01558fcccd512d6eb75"
                    },
                    {
                        "list":  "npu",
                        "file":  "efficientsam3_ev_m_decoder_tf.om",
-                       "note":  "148.3 MB ESAM3 decoder transformer 鈥?XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)",
+                       "note":  "148.3 MB ESAM3 decoder transformer — XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)",
                        "bytes":  148290196,
                        "sha256":  "f849b0f72288324080b01eb5c28deec8abfbf1eb125d85d16c4ae1585ab07f22"
                    }
