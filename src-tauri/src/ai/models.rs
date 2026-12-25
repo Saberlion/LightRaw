@@ -233,19 +233,22 @@ fn persist_downloaded_asset(dest: &Path, bytes: &[u8]) -> Result<()> {
 /// dir. The CANN (`.om`) and MindSpore Lite (`.ms`) engines take a filesystem
 /// path, not a memory buffer, so the bundle is extracted once and then reused
 /// exactly like a downloaded/sideloaded model. Returns `None` when the model is
-/// neither on disk nor in the bundle. No-op when the file already exists.
+/// neither on disk nor in the bundle. A file that is already on disk is kept
+/// unless it is a stale extraction of the bundled copy (see
+/// `bundled_copy_is_stale`).
 #[cfg(target_env = "ohos")]
 fn provision_bundled_model(
     app_handle: &tauri::AppHandle,
     filename: &str,
 ) -> Result<Option<PathBuf>> {
     let dest = get_models_dir(app_handle)?.join(filename);
-    if dest.exists() {
+    if dest.exists() && !bundled_copy_is_stale(&dest, filename) {
         return Ok(Some(dest));
     }
     if !has_bundled_model(filename) {
         return Ok(None);
     }
+    log_stale_bundled_copy(&dest, filename);
     let bytes = read_bundled_model(filename)
         .ok_or_else(|| anyhow::anyhow!("bundled model '{filename}' could not be read"))?;
     persist_downloaded_asset(&dest, &bytes)?;
@@ -255,6 +258,34 @@ fn provision_bundled_model(
         dest.display()
     );
     Ok(Some(dest))
+}
+
+/// OHOS: whether the on-disk copy of bundled `filename` differs in size from
+/// the file in the HAP. The bundle is the release artefact: an extraction
+/// left behind by an older app version has the same name but different
+/// bytes, and reusing it would silently run the old model (2xBHI v1 vs v4
+/// and the LaMa FFC rewrite share name, IO shape and file name).
+#[cfg(target_env = "ohos")]
+fn bundled_copy_is_stale(dest: &Path, filename: &str) -> bool {
+    match (
+        fs::metadata(dest).map(|meta| meta.len()),
+        crate::ohos_integration::rawfile_models::size(filename),
+    ) {
+        (Ok(on_disk), Some(bundled)) => on_disk != bundled,
+        _ => false,
+    }
+}
+
+#[cfg(target_env = "ohos")]
+fn log_stale_bundled_copy(dest: &Path, filename: &str) {
+    if let (Ok(on_disk), Some(bundled)) = (
+        fs::metadata(dest).map(|meta| meta.len()),
+        crate::ohos_integration::rawfile_models::size(filename),
+    ) {
+        log::warn!(
+            "[ai] '{filename}' on disk ({on_disk} bytes) differs from the bundled copy ({bundled} bytes); replacing it with the bundled one."
+        );
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -314,12 +345,13 @@ impl AiModels {
     #[cfg(target_env = "ohos")]
     fn cann_model_path(&self, filename: &str) -> Option<std::path::PathBuf> {
         let dest = self.models_dir.join(filename);
-        if dest.exists() {
+        if dest.exists() && !bundled_copy_is_stale(&dest, filename) {
             return Some(dest);
         }
         if !has_bundled_model(filename) {
             return None;
         }
+        log_stale_bundled_copy(&dest, filename);
         let bytes = read_bundled_model(filename)?;
         match persist_downloaded_asset(&dest, &bytes) {
             Ok(()) => {
@@ -422,6 +454,41 @@ impl AiModels {
         }
     }
 
+    /// OHOS: can this device load form-16 `.omc` files at all? XE90 firmware
+    /// (platform form 10) rejects every `.omc`; probing once with the smallest
+    /// bundled `.omc` spares the large ones (the 203 MB SAM encoder) a doomed
+    /// extraction and restore. `true` when no probe file is available, so the
+    /// usual `.omc` → `.om` order still applies.
+    #[cfg(target_env = "ohos")]
+    fn omc_supported(&self) -> bool {
+        static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *SUPPORTED.get_or_init(|| {
+            let Some(probe) = self.cann_model_path(FACE_LANDMARKS_OMC_FILENAME) else {
+                return true;
+            };
+            match crate::ohos_integration::om::OmModel::new(&probe, OM_PERF_MODE_CNN) {
+                Ok(_) => true,
+                Err(e) => {
+                    log::info!(
+                        "NPU mode: this device rejects .omc models ({e}); using .om builds only."
+                    );
+                    false
+                }
+            }
+        })
+    }
+
+    /// OHOS: the per-chip candidate order for a model that ships both an
+    /// `.omc` (X90) and an `.om` (XE90) build.
+    #[cfg(target_env = "ohos")]
+    fn om_candidates(&self, omc: &'static str, om: &'static str) -> Vec<&'static str> {
+        if self.omc_supported() {
+            vec![omc, om]
+        } else {
+            vec![om]
+        }
+    }
+
     /// OHOS: SAM ViT-b encoder NPU route. X90 runs the single-graph `.omc`
     /// (2320ms); XE90 rejects `.omc` (form-10) and runs the 29-segment `.om`
     /// chain (docs/npu/KIRIN_XE90_SUPPORT.md 晚续 41–43).
@@ -430,7 +497,11 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        if let Some(om_path) = self.cann_model_path(SAM_ENCODER_OMC_FILENAME) {
+        let omc_path = self
+            .omc_supported()
+            .then(|| self.cann_model_path(SAM_ENCODER_OMC_FILENAME))
+            .flatten();
+        if let Some(om_path) = omc_path {
             match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                 Ok(model) if sam_encoder_om_contract_matches(&model) => {
                     log::info!("NPU mode: using CANN SAM ViT-b encoder (.omc single graph).");
@@ -686,7 +757,7 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        for filename in [SELFIE_OMC_FILENAME, SELFIE_OM_FILENAME] {
+        for filename in self.om_candidates(SELFIE_OMC_FILENAME, SELFIE_OM_FILENAME) {
             let Some(om_path) = self.cann_model_path(filename) else {
                 log::warn!(
                     "NPU mode: no {} in the models dir or the HAP bundle, trying the next selfie backend.",
@@ -723,7 +794,8 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        for filename in [FACE_LANDMARKS_OMC_FILENAME, FACE_LANDMARKS_OM_FILENAME] {
+        for filename in self.om_candidates(FACE_LANDMARKS_OMC_FILENAME, FACE_LANDMARKS_OM_FILENAME)
+        {
             let Some(om_path) = self.cann_model_path(filename) else {
                 log::warn!(
                     "NPU mode: no {} in the models dir or the HAP bundle, trying the next face-landmarks backend.",
@@ -2889,13 +2961,11 @@ async fn normal_model_stream(
     ai_init_lock: &TokioMutex<()>,
 ) -> Result<ModelSession> {
     let models_dir = get_models_dir(app_handle)?;
-    {
-        let _guard = ai_init_lock.lock().await;
-        download_and_verify_model(app_handle, &models_dir, &NORMAL_ASSET).await?;
-    }
-    // OHOS NPU path: the DepthAnything3 `.om` (static 518x518, depth + sky).
-    // 1.34GB — not in the release HAP bundle; side-load it into the models
-    // dir (a bundled copy is still honoured when present).
+    // OHOS NPU path first: the DepthAnything3 `.om` (static 518x518, depth +
+    // sky), 1.34GB — not in the release HAP bundle; side-load it into the
+    // models dir (a bundled copy is still honoured when present). With the
+    // graph in place the ORT asset is only needed if a run-time failure
+    // switches the session to ORT.
     #[cfg(target_env = "ohos")]
     if npu_backend_enabled(app_handle) {
         let om_path = match provision_bundled_model(app_handle, NORMAL_OM_FILENAME) {
@@ -2939,6 +3009,11 @@ async fn normal_model_stream(
                 );
             }
         }
+    }
+    // ORT path: only now is the ONNX asset needed.
+    {
+        let _guard = ai_init_lock.lock().await;
+        download_and_verify_model(app_handle, &models_dir, &NORMAL_ASSET).await?;
     }
     build_session(
         &ModelSource::resolve(NORMAL_FILENAME, &models_dir),

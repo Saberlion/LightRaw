@@ -31,6 +31,8 @@ param(
                                   # -Release ALSO bundles the high-frequency AI model set into resources/rawfile/models/
                                   # (see $releaseModels below; debug builds ship none and load models via download/sideload).
   [string]$ModelsDir = '',        # local dir with model files to bundle (release only). Default: src-tauri\libs\ohos\models (gitignored, machine-local)
+  [switch]$AllowMissingNpuModels, # release only: downgrade "NPU model missing" from a hard failure to a warning. The NPU models have no
+                                  # download URL, so a release HAP built without one silently runs that feature on CPU.
   [switch]$SkipBuild,            # skip the cargo stage; only inject ORT + report (HAP must already exist)
   [switch]$SkipOrtBuild,         # do not build ONNX Runtime from source (use an existing libs/ohos/<abi>/libonnxruntime.so)
   [switch]$RebuildOrt,           # force a clean ONNX Runtime source build
@@ -662,8 +664,10 @@ try {
           [IO.Compression.CompressionLevel]::Optimal) | Out-Null
         $npuBundled++
         Write-Host "NPU model bundled into HAP rawfile: $model"
+      } elseif ($AllowMissingNpuModels) {
+        Write-Host "!! WARNING: NPU model missing (that feature needs a side-loaded file or runs on CPU): $modelSrc" -ForegroundColor Yellow
       } else {
-        Write-Host "!! WARNING: NPU model missing (will use download/sideload): $modelSrc" -ForegroundColor Yellow
+        Fail "NPU model missing: $modelSrc - the NPU models have no download URL, so this release would silently run that feature on CPU (pass -AllowMissingNpuModels to allow it)"
       }
     }
     Write-Host "bundled $npuBundled/$($releaseNpuModels.Count) NPU models into resources/rawfile/models/"
