@@ -97,7 +97,7 @@ pub fn clip_embeddings(
     let ids_val = Tensor::from_array(ids_array.into_dyn().as_standard_layout().into_owned())?;
     let mask_val = Tensor::from_array(mask_array.into_dyn().as_standard_layout().into_owned())?;
 
-    let (image_embeds, text_embeds) = clip.model.lock().unwrap().run(|session| {
+    let (image_embeds, text_embeds) = clip.with_ort(|session| {
         let outputs = session.run(ort::inputs![&ids_val, &image_val, &mask_val])?;
         let embeds = |name: &str| -> Result<Array<f32, Ix2>> {
             Ok(outputs[name]

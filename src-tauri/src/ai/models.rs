@@ -757,7 +757,14 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        for filename in self.om_candidates(SELFIE_OMC_FILENAME, SELFIE_OM_FILENAME) {
+        // X90: the `.om` build is no faster than the CPU (84.9 ms vs 88.6 ms),
+        // so it is only a candidate where `.omc` cannot run (XE90: 13.9 ms).
+        let candidates: Vec<&'static str> = if self.omc_supported() {
+            vec![SELFIE_OMC_FILENAME]
+        } else {
+            vec![SELFIE_OM_FILENAME]
+        };
+        for filename in candidates {
             let Some(om_path) = self.cann_model_path(filename) else {
                 log::warn!(
                     "NPU mode: no {} in the models dir or the HAP bundle, trying the next selfie backend.",
@@ -1631,12 +1638,39 @@ pub struct ClipNpu {
 }
 
 pub struct ClipModels {
-    pub model: Mutex<ModelSession>,
+    /// The combined ORT model. `None` while the OHOS NPU towers serve CLIP;
+    /// it is built on the first use of the ORT path (`with_ort`), i.e. only
+    /// after a run-time NPU failure.
+    pub model: Mutex<Option<ModelSession>>,
+    /// Where `CLIP_MODEL_FILENAME` lives — needed to build the ORT model late.
+    models_dir: PathBuf,
     pub tokenizer: Tokenizer,
     /// OHOS: CANN `.om` split of the CLIP towers (vision + mask-input text +
     /// host-side pooling/projection). None → the ORT combined model is used.
     #[cfg(target_env = "ohos")]
     pub npu: Option<ClipNpu>,
+}
+
+impl ClipModels {
+    /// Run `infer` on the combined ORT model, building it first if CLIP has
+    /// only used the NPU so far.
+    pub fn with_ort<T>(&self, infer: impl Fn(&mut Session) -> Result<T>) -> Result<T> {
+        let mut slot = self.model.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_none() {
+            log::info!("CLIP: building the CPU (ORT) model on first use.");
+            let source = ModelSource::resolve(CLIP_MODEL_FILENAME, &self.models_dir);
+            let built = build_session(&source, SessionKind::Persistent, false, None).map_err(|e| {
+                anyhow::anyhow!(
+                    "the CLIP CPU model {} could not be loaded ({e}); it is downloaded by the next CLIP task",
+                    CLIP_MODEL_FILENAME
+                )
+            })?;
+            *slot = Some(built);
+        }
+        slot.as_mut()
+            .expect("the ORT model was just built")
+            .run(infer)
+    }
 }
 
 pub(crate) fn get_models_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf> {
@@ -2797,16 +2831,8 @@ pub async fn get_or_init_clip_models(
 
     let models_dir = get_models_dir(app_handle)?;
 
-    download_and_verify_model(app_handle, &models_dir, &CLIP_MODEL_ASSET).await?;
     download_and_verify_model(app_handle, &models_dir, &CLIP_TOKENIZER_ASSET).await?;
 
-    let source = ModelSource::resolve(CLIP_MODEL_FILENAME, &models_dir);
-    let model = Mutex::new(build_session(
-        &source,
-        SessionKind::Persistent,
-        gpu_allowed_on_platform() && gpu_acceleration_enabled(app_handle),
-        None,
-    )?);
     // The tokenizer json is tiny; prefer the app-data file, fall back to the
     // HAP bundle, and only then error out (the ensure step above guarantees
     // one of the two exists).
@@ -2825,11 +2851,39 @@ pub async fn get_or_init_clip_models(
 
     crate::register_exit_handler();
 
+    // NPU first: with both towers and the projection on the NPU, the 606 MB
+    // combined ORT model is neither downloaded nor loaded. `with_ort` builds
+    // it only if a run-time NPU failure sends CLIP back to ORT (the failed
+    // graph is skipped when this function runs again).
+    #[cfg(target_env = "ohos")]
+    let npu = build_clip_npu(app_handle, &models_dir);
+    #[cfg(target_env = "ohos")]
+    let need_ort_model = npu.is_none();
+    #[cfg(not(target_env = "ohos"))]
+    let need_ort_model = true;
+
+    let model = if need_ort_model {
+        download_and_verify_model(app_handle, &models_dir, &CLIP_MODEL_ASSET).await?;
+        let source = ModelSource::resolve(CLIP_MODEL_FILENAME, &models_dir);
+        Some(build_session(
+            &source,
+            SessionKind::Persistent,
+            gpu_allowed_on_platform() && gpu_acceleration_enabled(app_handle),
+            None,
+        )?)
+    } else {
+        log::info!(
+            "NPU mode: CLIP runs on the NPU; the combined ORT model is only downloaded if a fallback needs it."
+        );
+        None
+    };
+
     let clip_models = Arc::new(ClipModels {
-        model,
+        model: Mutex::new(model),
+        models_dir,
         tokenizer,
         #[cfg(target_env = "ohos")]
-        npu: build_clip_npu(app_handle, &models_dir),
+        npu,
     });
 
     cache_ai_state(ai_state_mutex, CachedModel::Clip, |state| {
