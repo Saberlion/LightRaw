@@ -2392,6 +2392,32 @@ pub mod om {
             Ok(())
         }
 
+        /// Copy i32 values into input `idx`'s ION buffer — for `.om` graphs
+        /// whose input dtype is int32 (e.g. the ESAM3 text-encoder tokens).
+        pub fn write_input_i32(&self, idx: usize, values: &[i32]) -> Result<()> {
+            let Some(slot) = self.input_slots.get(idx) else {
+                anyhow::bail!(
+                    "no input tensor {idx} (model has {})",
+                    self.input_slots.len()
+                );
+            };
+            let expected = slot.byte_size / std::mem::size_of::<i32>();
+            if values.len() != expected {
+                anyhow::bail!(
+                    "input {idx} ('{}'): got {} i32 values, expected {expected}",
+                    slot.name,
+                    values.len()
+                );
+            }
+            // SAFETY: slot.data points at the buffer's writable data region
+            // of byte_size bytes (validated at init); the owning Mutex
+            // serializes access.
+            unsafe {
+                std::ptr::copy_nonoverlapping(values.as_ptr(), slot.data.cast::<i32>(), expected);
+            };
+            Ok(())
+        }
+
         /// Execute the model. Inputs must have been filled via
         /// `write_input_f32`; afterwards outputs are read with
         /// `read_output_f32`.

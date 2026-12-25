@@ -15,8 +15,8 @@ use crate::ai::model_registry::{
 #[cfg(target_env = "ohos")]
 use crate::ai::model_registry::{
     DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
-    DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, LAMA_OM_FILENAME,
-    UPSCALE_OM_FILENAME,
+    DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
+    LAMA_OM_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -276,7 +276,7 @@ pub struct AiModels {
     birefnet: Mutex<Option<Shared<ModelSession>>>,
     esam3_image_encoder: Mutex<Option<Shared<ModelSession>>>,
     esam3_decoder: Mutex<Option<Shared<ModelSession>>>,
-    esam3_text_encoder: Mutex<Option<Shared<Session>>>,
+    esam3_text_encoder: Mutex<Option<Shared<ModelSession>>>,
     esam3_sky_prompt: Mutex<Option<Arc<Esam3Prompt>>>,
     esam3_face_prompt: Mutex<Option<Arc<Esam3Prompt>>>,
     clip_tokenizer: Mutex<Option<Arc<Tokenizer>>>,
@@ -362,8 +362,14 @@ impl AiModels {
         });
     }
 
-    fn esam3_text_encoder(&self) -> Result<Shared<Session>> {
-        self.cpu_session(&self.esam3_text_encoder, ESAM3_TEXT_ENCODER_FILENAME)
+    fn esam3_text_encoder(&self) -> Result<Shared<ModelSession>> {
+        load_once(&self.esam3_text_encoder, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.esam3_text_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(ESAM3_TEXT_ENCODER_FILENAME, false)
+        })
     }
 
     pub fn sam_encoder(&self) -> Result<Shared<Session>> {
@@ -530,6 +536,43 @@ impl AiModels {
         }
     }
 
+    /// OHOS: try the CANN `.om` ESAM3 text encoder (int32 tokens in; three
+    /// outputs language_features/padding/embeds). Falls back to ORT.
+    #[cfg(target_env = "ohos")]
+    fn esam3_text_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_backend {
+            return None;
+        }
+        let om_path = self.models_dir.join(ESAM3_TEXT_OM_FILENAME);
+        if !om_path.exists() {
+            log::warn!(
+                "NPU mode: no {} in the models dir, using the ORT ESAM3 text encoder.",
+                ESAM3_TEXT_OM_FILENAME
+            );
+            return None;
+        }
+        match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+            Ok(model) if esam3_text_om_contract_matches(&model) => {
+                log::info!("NPU mode: using CANN .om ESAM3 text encoder.");
+                Some(ModelSession::esam3_text_cann(model))
+            }
+            Ok(_) => {
+                log::warn!(
+                    "NPU mode: {} IO contract mismatch, using the ORT ESAM3 text encoder.",
+                    ESAM3_TEXT_OM_FILENAME
+                );
+                None
+            }
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {} init failed ({e}), using the ORT ESAM3 text encoder.",
+                    ESAM3_TEXT_OM_FILENAME
+                );
+                None
+            }
+        }
+    }
+
     pub fn face_landmarks(&self) -> Result<Shared<Session>> {
         self.cpu_session(&self.face_landmarks, FACE_LANDMARKS_FILENAME)
     }
@@ -620,14 +663,38 @@ impl AiModels {
 
         let session = self.esam3_text_encoder()?;
         let mut session = session.lock().unwrap();
-        let outputs = session.run(ort::inputs!["tokens" => Tensor::from_array(tokens)?])?;
-        Ok(Esam3Prompt {
-            features: outputs["language_features"]
-                .try_extract_array::<f32>()?
-                .to_owned(),
-            padding: outputs["language_padding"]
-                .try_extract_array::<f32>()?
-                .to_owned(),
+        #[cfg(target_env = "ohos")]
+        if let Some(model) = session.esam3_text_om() {
+            let tokens_i32: Vec<i32> = tokens.iter().map(|&v| v as i32).collect();
+            model.write_input_i32(0, &tokens_i32)?;
+            model.run()?;
+            let features = ndarray::Array::from_shape_vec(
+                IxDyn(&[ESAM3_PROMPT_TOKENS, 1, ESAM3_EMBED_DIM]),
+                model.read_output_f32(0)?,
+            )
+            .map_err(|e| anyhow::anyhow!("ESAM3 text features reshape failed: {e}"))?;
+            let padding = ndarray::Array::from_shape_vec(
+                IxDyn(&[1, ESAM3_PROMPT_TOKENS]),
+                model.read_output_f32(1)?,
+            )
+            .map_err(|e| anyhow::anyhow!("ESAM3 text padding reshape failed: {e}"))?;
+            anyhow::ensure!(
+                features.iter().all(|v| v.is_finite()) && padding.iter().all(|v| v.is_finite()),
+                "ESAM3 text NPU output contains NaN/Inf"
+            );
+            return Ok(Esam3Prompt { features, padding });
+        }
+        let t_tokens = Tensor::from_array(tokens)?;
+        session.run(|session| {
+            let outputs = session.run(ort::inputs!["tokens" => &t_tokens])?;
+            Ok(Esam3Prompt {
+                features: outputs["language_features"]
+                    .try_extract_array::<f32>()?
+                    .to_owned(),
+                padding: outputs["language_padding"]
+                    .try_extract_array::<f32>()?
+                    .to_owned(),
+            })
         })
     }
 }
@@ -667,6 +734,9 @@ pub struct ModelSession {
     /// OHOS: ESAM3 image-encoder CANN `.om` + constant pos_2 (NPU on).
     #[cfg(target_env = "ohos")]
     esam3_om: Option<Esam3Om>,
+    /// OHOS: ESAM3 text-encoder CANN `.om` (int32 tokens in, NPU on).
+    #[cfg(target_env = "ohos")]
+    esam3_text_om: Option<crate::ohos_integration::om::OmModel>,
 }
 
 pub const INVALID_OUTPUT: &str = "The AI model returned invalid values";
@@ -680,7 +750,11 @@ fn gpu_failed(model_path: &Path) -> bool {
 impl ModelSession {
     pub fn run<T>(&mut self, infer: impl Fn(&mut Session) -> Result<T>) -> Result<T> {
         #[cfg(target_env = "ohos")]
-        if self.lama_om.is_some() || self.depth_om.is_some() || self.esam3_om.is_some() {
+        if self.lama_om.is_some()
+            || self.depth_om.is_some()
+            || self.esam3_om.is_some()
+            || self.esam3_text_om.is_some()
+        {
             return Err(anyhow::anyhow!(
                 "CANN .om model cannot run through the ONNX Runtime session path"
             ));
@@ -732,6 +806,7 @@ impl ModelSession {
             lama_om: Some(model),
             depth_om: None,
             esam3_om: None,
+            esam3_text_om: None,
         }
     }
 
@@ -749,6 +824,7 @@ impl ModelSession {
             lama_om: None,
             depth_om: Some(model),
             esam3_om: None,
+            esam3_text_om: None,
         }
     }
 
@@ -769,6 +845,25 @@ impl ModelSession {
             lama_om: None,
             depth_om: None,
             esam3_om: Some(Esam3Om { model, pos2 }),
+            esam3_text_om: None,
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    pub fn esam3_text_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
+        self.esam3_text_om.as_mut()
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn esam3_text_cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            lama_om: None,
+            depth_om: None,
+            esam3_om: None,
+            esam3_text_om: Some(model),
         }
     }
 }
@@ -1124,6 +1219,8 @@ fn build_session_with_dims(
                     depth_om: None,
                     #[cfg(target_env = "ohos")]
                     esam3_om: None,
+                    #[cfg(target_env = "ohos")]
+                    esam3_text_om: None,
                 });
             }
             Err(e) => log::warn!(
@@ -1143,6 +1240,8 @@ fn build_session_with_dims(
         depth_om: None,
         #[cfg(target_env = "ohos")]
         esam3_om: None,
+        #[cfg(target_env = "ohos")]
+        esam3_text_om: None,
     })
 }
 pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
@@ -1971,6 +2070,30 @@ fn esam3_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bo
         && model
             .output_info(2)
             .is_some_and(|o| o.dims == [1, 256, 72, 72] && o.byte_size == 256 * 72 * 72 * f32sz)
+}
+
+/// Validate the CANN (.om) ESAM3 text-encoder graph's IO contract: one int32
+/// input `[1,16,1,1]` (tokens) and three f32 outputs — language_features
+/// `[1,16,1,256]`, language_padding `[1,16,1,1]`, language_embeds
+/// `[1,16,1,512]` (docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §2).
+#[cfg(target_env = "ohos")]
+fn esam3_text_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    let i32sz = std::mem::size_of::<i32>();
+    model.input_count() == 1
+        && model.output_count() == 3
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 16, 1, 1] && i.byte_size == 16 * i32sz)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 16, 1, 256] && o.byte_size == 16 * 256 * f32sz)
+        && model
+            .output_info(1)
+            .is_some_and(|o| o.dims == [1, 16, 1, 1] && o.byte_size == 16 * f32sz)
+        && model
+            .output_info(2)
+            .is_some_and(|o| o.dims == [1, 16, 1, 512] && o.byte_size == 16 * 512 * f32sz)
 }
 
 /// The RapidRes `.om` is converted from the same ONNX with its tile input

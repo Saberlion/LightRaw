@@ -84,6 +84,12 @@ pub const ESAM3_IMAGE_OM_FILENAME: &str = "efficientsam3_ev_m_image_encoder.om";
 #[cfg(target_env = "ohos")]
 pub const ESAM3_POS2_FILENAME: &str = "efficientsam3_ev_m_pos_2.bin";
 
+/// CANN (.om) ESAM3 text encoder, sideloaded/bundled per SoC: int32 tokens
+/// [1,16,1,1] in; language_features/padding/embeds out
+/// (docs/npu/ESAM3_IMAGE_TEXT_CANN92.md §2).
+#[cfg(target_env = "ohos")]
+pub const ESAM3_TEXT_OM_FILENAME: &str = "efficientsam3_ev_m_text_encoder.om";
+
 const ESAM3_SKY_PROMPT_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/efficientsam3_sky_prompt.bin?download=true";
 
 pub(crate) const ESAM3_SKY_PROMPT_FILENAME: &str = "efficientsam3_sky_prompt.bin";
@@ -559,6 +565,17 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[AiMaskModel::Text],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "esam3_text_om",
+            name: "EfficientSAM3 Text Encoder (.om)",
+            asset: None,
+            filename: ESAM3_TEXT_OM_FILENAME,
+            feature: AiFeature::SharedMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         RegistryEntry {
             id: "esam3_sky_prompt",
