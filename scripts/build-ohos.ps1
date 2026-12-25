@@ -586,8 +586,8 @@ try {
   # device-proven variant.
   $releaseNpuModels = @(
     'nind_v2.om',                    #  59.2 MB  CANN/HIAI denoise (ai_denoise_backend=npu)
-    'lama_fp32w.om',                 # 205.3 MB  CANN/HIAI LaMa quick erase (static 768x768, §6.34)
-    '2xBHI_small_span_rapidraw.om'   # CANN/HIAI RapidRes upscale (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
+    'lama_fp32w.om',                 # 219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25)
+    '2xBHI_small_span_rapidraw.om'   # CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
   )
   $modelsDir = if ($ModelsDir) { $ModelsDir } else { "$repo\src-tauri\libs\ohos\models" }
   if ($Release) {
