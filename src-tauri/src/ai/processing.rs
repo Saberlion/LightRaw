@@ -922,8 +922,52 @@ fn run_geometry(
     let (w, h) = (fit(width), fit(height));
     let resized = image.resize_exact(w, h, FilterType::Triangle);
     let guide = resized.to_luma8();
-    let rgb = resized.into_rgb8();
     let (w, h) = (w as usize, h as usize);
+
+    // OHOS NPU path: the DepthAnything3 `.om` is static 518x518. The ORT path
+    // keeps the aspect-preserving (w,h) input; the NPU squeezes the frame to
+    // 518x518 (the model expects square inputs — a letterboxed/padded square
+    // was much worse: depth cos 0.9962 vs 0.9998 on a 1022x686 test frame)
+    // and resamples depth/sky back to (w,h) for the normal-map math.
+    #[cfg(target_env = "ohos")]
+    {
+        let mut guard = session.lock().unwrap();
+        if let Some(model) = guard.cann_om() {
+            const SIDE: usize = 518;
+            let small = image
+                .resize_exact(SIDE as u32, SIDE as u32, FilterType::Triangle)
+                .into_rgb8();
+            let mut input = vec![0f32; 3 * SIDE * SIDE];
+            for (x, y, p) in small.enumerate_pixels() {
+                for c in 0..3 {
+                    input[c * SIDE * SIDE + y as usize * SIDE + x as usize] =
+                        (p[c] as f32 / 255.0 - GEOMETRY_MEAN[c]) / GEOMETRY_STD[c];
+                }
+            }
+            model.write_input_f32(0, &input)?;
+            model.run()?;
+            let depth = model.read_output_f32(0)?;
+            let sky = model.read_output_f32(1)?;
+            anyhow::ensure!(
+                depth.iter().all(|v| v.is_finite()) && sky.iter().all(|v| v.is_finite()),
+                "geometry NPU output contains NaN/Inf"
+            );
+            let up = |src: Vec<f32>| -> Vec<f32> {
+                let plane =
+                    ImageBuffer::<Luma<f32>, Vec<f32>>::from_raw(SIDE as u32, SIDE as u32, src)
+                        .expect("518x518 depth/sky plane");
+                imageops::resize(&plane, w as u32, h as u32, FilterType::Triangle).into_raw()
+            };
+            return Ok(Geometry {
+                size: (w, h),
+                depth: up(depth),
+                sky: up(sky),
+                guide,
+            });
+        }
+    }
+
+    let rgb = resized.into_rgb8();
     let mut input = Array4::<f32>::zeros((1, 3, h, w));
     for (x, y, pixel) in rgb.enumerate_pixels() {
         for c in 0..3 {

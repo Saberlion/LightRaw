@@ -16,8 +16,8 @@ use crate::ai::model_registry::{
 use crate::ai::model_registry::{
     DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
     DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
-    FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, SELFIE_OM_FILENAME,
-    SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
+    FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, NORMAL_OM_FILENAME,
+    SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -307,6 +307,34 @@ fn load_once<T>(
 }
 
 impl AiModels {
+    /// OHOS: resolve a CANN model file. A copy in the models dir (download /
+    /// side-load) wins; otherwise materialise the copy bundled in the HAP
+    /// rawfile set (`build-ohos.ps1 -Release` puts `$releaseNpuModels` there).
+    #[cfg(target_env = "ohos")]
+    fn cann_model_path(&self, filename: &str) -> Option<std::path::PathBuf> {
+        let dest = self.models_dir.join(filename);
+        if dest.exists() {
+            return Some(dest);
+        }
+        if !has_bundled_model(filename) {
+            return None;
+        }
+        let bytes = read_bundled_model(filename)?;
+        match persist_downloaded_asset(&dest, &bytes) {
+            Ok(()) => {
+                log::info!(
+                    "[ai] extracted bundled CANN model '{filename}' ({} bytes)",
+                    bytes.len()
+                );
+                Some(dest)
+            }
+            Err(e) => {
+                log::warn!("NPU mode: bundled {filename} extraction failed ({e}).");
+                None
+            }
+        }
+    }
+
     fn session(
         &self,
         slot: &Mutex<Option<Shared<ModelSession>>>,
@@ -442,14 +470,13 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        let om_path = self.models_dir.join(DEPTH_OM_FILENAME);
-        if !om_path.exists() {
+        let Some(om_path) = self.cann_model_path(DEPTH_OM_FILENAME) else {
             log::warn!(
-                "NPU mode: no {} in the models dir, using the ORT depth model.",
+                "NPU mode: no {} in the models dir or the HAP bundle, using the ORT depth model.",
                 DEPTH_OM_FILENAME
             );
             return None;
-        }
+        };
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if depth_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om DepthAnything V2 model.");
@@ -481,14 +508,13 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        let om_path = self.models_dir.join(ESAM3_IMAGE_OM_FILENAME);
-        if !om_path.exists() {
+        let Some(om_path) = self.cann_model_path(ESAM3_IMAGE_OM_FILENAME) else {
             log::warn!(
-                "NPU mode: no {} in the models dir, using the ORT ESAM3 encoder.",
+                "NPU mode: no {} in the models dir or the HAP bundle, using the ORT ESAM3 encoder.",
                 ESAM3_IMAGE_OM_FILENAME
             );
             return None;
-        }
+        };
         let pos2 = self.esam3_pos2()?;
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if esam3_om_contract_matches(&model) => {
@@ -544,14 +570,13 @@ impl AiModels {
         if !self.npu_backend {
             return None;
         }
-        let om_path = self.models_dir.join(ESAM3_TEXT_OM_FILENAME);
-        if !om_path.exists() {
+        let Some(om_path) = self.cann_model_path(ESAM3_TEXT_OM_FILENAME) else {
             log::warn!(
-                "NPU mode: no {} in the models dir, using the ORT ESAM3 text encoder.",
+                "NPU mode: no {} in the models dir or the HAP bundle, using the ORT ESAM3 text encoder.",
                 ESAM3_TEXT_OM_FILENAME
             );
             return None;
-        }
+        };
         match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
             Ok(model) if esam3_text_om_contract_matches(&model) => {
                 log::info!("NPU mode: using CANN .om ESAM3 text encoder.");
@@ -584,14 +609,13 @@ impl AiModels {
             return None;
         }
         for filename in [SELFIE_OMC_FILENAME, SELFIE_OM_FILENAME] {
-            let om_path = self.models_dir.join(filename);
-            if !om_path.exists() {
+            let Some(om_path) = self.cann_model_path(filename) else {
                 log::warn!(
-                    "NPU mode: no {} in the models dir, trying the next selfie backend.",
+                    "NPU mode: no {} in the models dir or the HAP bundle, trying the next selfie backend.",
                     filename
                 );
                 continue;
-            }
+            };
             match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                 Ok(model) if selfie_om_contract_matches(&model) => {
                     log::info!("NPU mode: using CANN selfie-multiclass model {filename}.");
@@ -619,14 +643,13 @@ impl AiModels {
             return None;
         }
         for filename in [FACE_LANDMARKS_OMC_FILENAME, FACE_LANDMARKS_OM_FILENAME] {
-            let om_path = self.models_dir.join(filename);
-            if !om_path.exists() {
+            let Some(om_path) = self.cann_model_path(filename) else {
                 log::warn!(
-                    "NPU mode: no {} in the models dir, trying the next face-landmarks backend.",
+                    "NPU mode: no {} in the models dir or the HAP bundle, trying the next face-landmarks backend.",
                     filename
                 );
                 continue;
-            }
+            };
             match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                 Ok(model) if face_landmarks_om_contract_matches(&model) => {
                     log::info!("NPU mode: using CANN face-landmarks model {filename}.");
@@ -2173,6 +2196,25 @@ fn face_landmarks_om_contract_matches(model: &crate::ohos_integration::om::OmMod
             .is_some_and(|o| o.dims == [1, 1, 1, 1] && o.byte_size == f32sz)
 }
 
+/// The DepthAnything3 `.om` is static 518x518 NCHW f32 with depth + sky out
+/// (docs/npu/DEPTH_ANYTHING3_CANN92.md §2).
+#[cfg(target_env = "ohos")]
+fn normal_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    let plane = 518 * 518 * f32sz;
+    model.input_count() == 1
+        && model.output_count() == 2
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 518, 518] && i.byte_size == 3 * plane)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 1, 518, 518] && o.byte_size == plane)
+        && model
+            .output_info(1)
+            .is_some_and(|o| o.dims == [1, 1, 518, 518] && o.byte_size == plane)
+}
+
 /// The RapidRes `.om` is converted from the same ONNX with its tile input
 /// pinned to the upscale tile size (544x544, overlap 16) and must upscale
 /// exactly 2x (docs/npu/RAPIDRES_NPU_FEASIBILITY.md §1).
@@ -2493,6 +2535,47 @@ async fn normal_model_stream(
     {
         let _guard = ai_init_lock.lock().await;
         download_and_verify_model(app_handle, &models_dir, &NORMAL_ASSET).await?;
+    }
+    // OHOS NPU path: the DepthAnything3 `.om` (static 518x518, depth + sky).
+    // 1.34GB — not in the release HAP bundle; side-load it into the models
+    // dir (a bundled copy is still honoured when present).
+    #[cfg(target_env = "ohos")]
+    if npu_backend_enabled(app_handle) {
+        let om_path = match provision_bundled_model(app_handle, NORMAL_OM_FILENAME) {
+            Ok(Some(path)) => Some(path),
+            Ok(None) => Some(models_dir.join(NORMAL_OM_FILENAME)),
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: bundled {} extraction failed ({e}), trying the models-dir copy.",
+                    NORMAL_OM_FILENAME
+                );
+                Some(models_dir.join(NORMAL_OM_FILENAME))
+            }
+        };
+        if let Some(om_path) = om_path {
+            if om_path.exists() {
+                match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                    Ok(model) if normal_om_contract_matches(&model) => {
+                        log::info!("NPU mode: using CANN .om DepthAnything3 normal model.");
+                        crate::register_exit_handler();
+                        return Ok(ModelSession::cann(model));
+                    }
+                    Ok(_) => log::warn!(
+                        "NPU mode: {} IO contract mismatch, falling back to the ORT normal model.",
+                        NORMAL_OM_FILENAME
+                    ),
+                    Err(e) => log::warn!(
+                        "NPU mode: {} init failed ({e}), falling back to the ORT normal model.",
+                        NORMAL_OM_FILENAME
+                    ),
+                }
+            } else {
+                log::warn!(
+                    "NPU mode: no {} (side-load it into the models dir), using the ORT normal model.",
+                    NORMAL_OM_FILENAME
+                );
+            }
+        }
     }
     build_session(
         &ModelSource::resolve(NORMAL_FILENAME, &models_dir),

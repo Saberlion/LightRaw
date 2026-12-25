@@ -237,6 +237,12 @@ const NORMAL_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resol
 
 pub(crate) const NORMAL_FILENAME: &str = "depth_anything_3_mono_large_q8.onnx";
 
+/// CANN `.om` DepthAnything3 normal model — static 518x518, depth + sky.
+/// 1.34GB → NOT in the release HAP bundle; side-load into the models dir
+/// (docs/npu/DEPTH_ANYTHING3_CANN92.md §7).
+#[cfg(target_env = "ohos")]
+pub const NORMAL_OM_FILENAME: &str = "depth_anything_3_mono_large_q8.om";
+
 const NORMAL_SHA256: &str = "d4988433cfffb7ee2f5a4c75a7ffc59ad61035c0c1e06c380d3b22efa398689e";
 
 pub(crate) struct ModelAsset {
@@ -838,6 +844,17 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "normal_om",
+            name: "Normal Model (.om)",
+            asset: None,
+            filename: NORMAL_OM_FILENAME,
+            feature: AiFeature::Normal,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
     ]
 }

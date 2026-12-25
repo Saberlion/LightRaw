@@ -597,6 +597,9 @@ try {
     'mediapipe_face_landmarks.omc',      #   4.0 MB  CANN/HIAI face landmarks — X90 fast (4.5ms); XE90 rejects form-16 → next entry
     'mediapipe_face_landmarks.om'        #   2.6 MB  CANN/HIAI face landmarks — XE90 fast (5.2ms)
   )
+  # NOT bundled on purpose: depth_anything_3_mono_large_q8.om (DepthAnything3,
+  # 1.34 GB) — side-load it into <appdata>/models/ instead, see
+  # docs/npu/DEPTH_ANYTHING3_CANN92.md §7. (A bundled copy is honoured if added.)
   $modelsDir = if ($ModelsDir) { $ModelsDir } else { "$repo\src-tauri\libs\ohos\models" }
   if ($Release) {
     $bundled = 0
