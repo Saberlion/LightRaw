@@ -571,7 +571,8 @@ try {
     'efficientsam3_ev_m_pos_2.bin',          #   5.3 MB  ESAM3 pos_2 constant for the .om encoder (OMG folds it away)
     'mediapipe_face_landmarks.onnx',         #   4.9 MB  Face masking helpers
     'mediapipe_selfie_multiclass.onnx',      #  16.5 MB
-    'depth_anything_v2_vits.onnx'            #  99.4 MB  Depth masking
+    'depth_anything_v2_vits.onnx',           #  99.4 MB  Depth masking
+    'clip_text_proj_w.bin'                   #   1.0 MB  CLIP text /text_projection weight (host-side, NPU text .om path)
   )
   # NPU artifacts (NPU execution paths wired: NIND denoise + LaMa quick erase,
   # §6.16/§6.34; RapidRes upscale .om added 2026-11-27 per the user's
@@ -595,7 +596,9 @@ try {
     'mediapipe_selfie_multiclass.omc',   #  11.2 MB  CANN/HIAI selfie multiclass — X90 fast (15.8ms); XE90 rejects form-16 → next entry
     'mediapipe_selfie_multiclass.om',    #  16.5 MB  CANN/HIAI selfie multiclass — XE90 fast (13.9ms)
     'mediapipe_face_landmarks.omc',      #   4.0 MB  CANN/HIAI face landmarks — X90 fast (4.5ms); XE90 rejects form-16 → next entry
-    'mediapipe_face_landmarks.om'        #   2.6 MB  CANN/HIAI face landmarks — XE90 fast (5.2ms)
+    'mediapipe_face_landmarks.om',       #   2.6 MB  CANN/HIAI face landmarks — XE90 fast (5.2ms)
+    'clip_vision_om.om',                 # 351.6 MB  CANN/HIAI CLIP vision tower (X90 17.7 / XE90 17.8 ms)
+    'clip_text_mi2.om'                   # 254.3 MB  CANN/HIAI CLIP text tower — mask-input rebuild + host pooling (round 9)
   )
   # NOT bundled on purpose: depth_anything_3_mono_large_q8.om (DepthAnything3,
   # 1.34 GB) — side-load it into <appdata>/models/ instead, see

@@ -51,6 +51,11 @@ pub fn clip_embeddings(
         .encode_batch(text_inputs.clone(), true)
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
 
+    #[cfg(target_env = "ohos")]
+    if let Some(npu) = &clip.npu {
+        return clip_embeddings_npu(npu, image, &image_input, &encodings, texts.is_empty());
+    }
+
     let max_len = encodings
         .iter()
         .map(|e| e.get_ids().len())
@@ -103,6 +108,87 @@ pub fn clip_embeddings(
             .map(|row| normalized(row.iter().copied()))
             .collect()
     };
+    Ok((image_embed, text_embeds))
+}
+
+/// OHOS: CANN split of `clip_embeddings` — vision `.om` for the image tower,
+/// mask-input text `.om` per text (batch-1 static) with the eos pooling and
+/// the `text_projection` MatMul done on the host (the NPU text `.om` cannot
+/// pool at a runtime eos position).
+#[cfg(target_env = "ohos")]
+fn clip_embeddings_npu(
+    npu: &crate::ai::models::ClipNpu,
+    image: Option<&DynamicImage>,
+    image_input: &Array<f32, ndarray::Dim<[usize; 4]>>,
+    encodings: &[tokenizers::Encoding],
+    texts_empty: bool,
+) -> Result<(Vec<f32>, Vec<Vec<f32>>)> {
+    let image_embed = if image.is_some() {
+        let input = image_input
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("CLIP vision input is not contiguous"))?;
+        let mut vision = npu.vision.lock().unwrap();
+        vision.write_input_f32(0, input)?;
+        vision.run()?;
+        let out = vision.read_output_f32(0)?;
+        anyhow::ensure!(
+            out.len() == 512 && out.iter().all(|v| v.is_finite()),
+            "CLIP vision NPU output is invalid"
+        );
+        normalized(out.into_iter())
+    } else {
+        // Text-only call: the ORT path embedded a zero image here too, but
+        // every caller discards that value — skip the vision run.
+        Vec::new()
+    };
+
+    if texts_empty {
+        return Ok((image_embed, Vec::new()));
+    }
+
+    let mut mask2 = vec![f32::MIN; 77 * 77];
+    let mut text_embeds = Vec::with_capacity(encodings.len());
+    for encoding in encodings {
+        let ids = encoding.get_ids();
+        let mask = encoding.get_attention_mask();
+        let n = ids.len().min(77);
+        let mut tokens = [0i32; 77];
+        for (i, &id) in ids.iter().take(n).enumerate() {
+            tokens[i] = id as i32;
+        }
+        // padding mask: 0 for real tokens, -FLT_MAX for the rest (the
+        // pre-mask1 capture used exactly this broadcast [1,1,77,77] layout).
+        mask2.fill(f32::MIN);
+        for (j, &m) in mask.iter().take(n).enumerate() {
+            if m != 0 {
+                for i in 0..77 {
+                    mask2[i * 77 + j] = 0.0;
+                }
+            }
+        }
+        // CLIP pools at the EOS token — the graph's ArgMax(input_ids) picks
+        // the highest token id, which is the EOS token (49407 > BOS 49406).
+        let mut eos = 0usize;
+        let mut best = i32::MIN;
+        for (i, &t) in tokens.iter().enumerate() {
+            if t > best {
+                best = t;
+                eos = i;
+            }
+        }
+        let mut text = npu.text.lock().unwrap();
+        text.write_input_i32(0, &tokens)?;
+        text.write_input_f32(1, &mask2)?;
+        text.run()?;
+        let hidden = text.read_output_f32(1)?;
+        anyhow::ensure!(
+            hidden.len() == 77 * 512 && hidden.iter().all(|v| v.is_finite()),
+            "CLIP text NPU output is invalid"
+        );
+        let row = ndarray::Array1::from_vec(hidden[eos * 512..(eos + 1) * 512].to_vec());
+        let pooled = npu.proj.dot(&row);
+        text_embeds.push(normalized(pooled.iter().copied()));
+    }
     Ok((image_embed, text_embeds))
 }
 

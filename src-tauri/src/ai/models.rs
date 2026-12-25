@@ -14,8 +14,9 @@ use crate::ai::model_registry::{
 // builds do not see unused-import warnings.
 #[cfg(target_env = "ohos")]
 use crate::ai::model_registry::{
-    DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
-    DEPTH_OM_FILENAME, ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
+    CLIP_TEXT_OM_FILENAME, CLIP_TEXT_PROJ_FILENAME, CLIP_VISION_OM_FILENAME, DENOISE_MS_ASSET,
+    DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME, DEPTH_OM_FILENAME,
+    ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
     FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, NORMAL_OM_FILENAME,
     SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
 };
@@ -1337,9 +1338,24 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     SESSION_GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
+#[cfg(target_env = "ohos")]
+pub struct ClipNpu {
+    /// `clipvis_om.om`: [1,3,224,224] f32 → [1,512,1,1] f32.
+    pub vision: Mutex<crate::ohos_integration::om::OmModel>,
+    /// `clip_text_mi2.om`: input_ids int32 [1,77] + padding mask [1,1,77,77]
+    /// → hidden [1,1,77,512] (out 1) + a fixed-eos text_embeds (out 0, unused).
+    pub text: Mutex<crate::ohos_integration::om::OmModel>,
+    /// `/text_projection/MatMul` weight [512,512] f32 (host-side pooling).
+    pub proj: ndarray::Array2<f32>,
+}
+
 pub struct ClipModels {
     pub model: Mutex<ModelSession>,
     pub tokenizer: Tokenizer,
+    /// OHOS: CANN `.om` split of the CLIP towers (vision + mask-input text +
+    /// host-side pooling/projection). None → the ORT combined model is used.
+    #[cfg(target_env = "ohos")]
+    pub npu: Option<ClipNpu>,
 }
 
 pub(crate) fn get_models_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf> {
@@ -2358,6 +2374,98 @@ pub async fn get_or_init_upscale_model(
     Ok(upscale_model)
 }
 
+/// OHOS: load the CANN CLIP towers (vision + mask-input text + projection
+/// weight) when the NPU backend is on. Any missing file / contract mismatch
+/// falls back to the ORT combined model (returns None).
+#[cfg(target_env = "ohos")]
+fn build_clip_npu(app_handle: &tauri::AppHandle, models_dir: &std::path::Path) -> Option<ClipNpu> {
+    if !npu_backend_enabled(app_handle) {
+        return None;
+    }
+    let om = |filename: &str| -> Option<crate::ohos_integration::om::OmModel> {
+        let path = match provision_bundled_model(app_handle, filename) {
+            Ok(Some(path)) => path,
+            Ok(None) => models_dir.join(filename),
+            Err(e) => {
+                log::warn!("NPU mode: bundled {filename} extraction failed ({e}).");
+                models_dir.join(filename)
+            }
+        };
+        if !path.exists() {
+            log::warn!("NPU mode: no {filename} — CLIP stays on ORT.");
+            return None;
+        }
+        match crate::ohos_integration::om::OmModel::new(&path, OM_PERF_MODE_CNN) {
+            Ok(model) => Some(model),
+            Err(e) => {
+                log::warn!("NPU mode: {filename} init failed ({e}) — CLIP stays on ORT.");
+                None
+            }
+        }
+    };
+    let vision = om(CLIP_VISION_OM_FILENAME)?;
+    if !clip_vision_om_contract_matches(&vision) {
+        log::warn!("NPU mode: {CLIP_VISION_OM_FILENAME} IO contract mismatch — CLIP stays on ORT.");
+        return None;
+    }
+    let text = om(CLIP_TEXT_OM_FILENAME)?;
+    if !clip_text_om_contract_matches(&text) {
+        log::warn!("NPU mode: {CLIP_TEXT_OM_FILENAME} IO contract mismatch — CLIP stays on ORT.");
+        return None;
+    }
+    let proj_bytes = fs::read(models_dir.join(CLIP_TEXT_PROJ_FILENAME))
+        .ok()
+        .or_else(|| read_bundled_model(CLIP_TEXT_PROJ_FILENAME))?;
+    let proj_weights: Vec<f32> = proj_bytes
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
+    let proj = ndarray::Array2::from_shape_vec((512, 512), proj_weights).ok()?;
+    log::info!("NPU mode: using CANN CLIP vision + text towers (host text projection).");
+    Some(ClipNpu {
+        vision: Mutex::new(vision),
+        text: Mutex::new(text),
+        proj,
+    })
+}
+
+/// OHOS: `clipvis_om.om` — [1,3,224,224] f32 → [1,512,1,1] f32.
+#[cfg(target_env = "ohos")]
+fn clip_vision_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 224, 224] && i.byte_size == 3 * 224 * 224 * f32sz)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 512, 1, 1] && o.byte_size == 512 * f32sz)
+}
+
+/// OHOS: `clip_text_mi2.om` — input_ids int32 [1,77] + padding mask
+/// [1,1,77,77] f32 → text_embeds [1,512] + final-layer-norm hidden
+/// [1,1,77,512] f32.
+#[cfg(target_env = "ohos")]
+fn clip_text_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    let i32sz = std::mem::size_of::<i32>();
+    model.input_count() == 2
+        && model.output_count() == 2
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 77, 1, 1] && i.byte_size == 77 * i32sz)
+        && model
+            .input_info(1)
+            .is_some_and(|i| i.dims == [1, 1, 77, 77] && i.byte_size == 77 * 77 * f32sz)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 512, 1, 1] && o.byte_size == 512 * f32sz)
+        && model
+            .output_info(1)
+            .is_some_and(|o| o.dims == [1, 1, 77, 512] && o.byte_size == 77 * 512 * f32sz)
+}
+
 pub async fn get_or_init_clip_models(
     app_handle: &tauri::AppHandle,
     ai_state_mutex: &Mutex<Option<AiState>>,
@@ -2407,7 +2515,12 @@ pub async fn get_or_init_clip_models(
 
     crate::register_exit_handler();
 
-    let clip_models = Arc::new(ClipModels { model, tokenizer });
+    let clip_models = Arc::new(ClipModels {
+        model,
+        tokenizer,
+        #[cfg(target_env = "ohos")]
+        npu: build_clip_npu(app_handle, &models_dir),
+    });
 
     cache_ai_state(ai_state_mutex, CachedModel::Clip, |state| {
         state.clip_models = Some(clip_models.clone())

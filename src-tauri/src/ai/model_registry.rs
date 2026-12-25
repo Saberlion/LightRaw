@@ -149,6 +149,24 @@ const CLIP_TOKENIZER_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Mode
 
 pub(crate) const CLIP_TOKENIZER_FILENAME: &str = "clip_tokenizer.json";
 
+/// CANN `.om` CLIP vision tower: [1,3,224,224] f32 → [1,512,1,1] f32.
+/// X90 17.7ms / XE90 17.8ms vs CPU 40.65 / 72.78ms.
+#[cfg(target_env = "ohos")]
+pub const CLIP_VISION_OM_FILENAME: &str = "clip_vision_om.om";
+
+/// CANN `.om` CLIP text tower rebuilt with the padding mask as a runtime
+/// input (mask1 is the constant causal mask; eos pooling + the
+/// `text_projection` MatMul run on the host): input_ids [1,77] int32 +
+/// padding mask [1,1,77,77] f32 → text_embeds [1,512] (fixed-eos, unused) +
+/// final-layer-norm hidden [1,1,77,512] f32.
+#[cfg(target_env = "ohos")]
+pub const CLIP_TEXT_OM_FILENAME: &str = "clip_text_mi2.om";
+
+/// `/text_projection/MatMul` weight [512,512] f32, applied on the host to the
+/// pooled text hidden state (docs/npu/KIRIN_XE90_SUPPORT.md 晚续 51).
+#[cfg(target_env = "ohos")]
+pub const CLIP_TEXT_PROJ_FILENAME: &str = "clip_text_proj_w.bin";
+
 const CLIP_MODEL_SHA256: &str = "57879bb1c23cdeb350d23569dd251ed4b740a96d747c529e94a2bb8040ac5d00";
 
 const DENOISE_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/nind_denoise_utnet_684.onnx?download=true";
@@ -833,6 +851,39 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "clip_vision_om",
+            name: "CLIP Vision Model (.om)",
+            asset: None,
+            filename: CLIP_VISION_OM_FILENAME,
+            feature: AiFeature::Tagging,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "clip_text_om",
+            name: "CLIP Text Model (.om)",
+            asset: None,
+            filename: CLIP_TEXT_OM_FILENAME,
+            feature: AiFeature::Tagging,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "clip_text_proj",
+            name: "CLIP Text Projection (.bin)",
+            asset: None,
+            filename: CLIP_TEXT_PROJ_FILENAME,
+            feature: AiFeature::Tagging,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         // --- normal maps ---
         RegistryEntry {
