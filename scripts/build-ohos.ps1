@@ -33,6 +33,7 @@ param(
   [string]$ModelsDir = '',        # local dir with model files to bundle (release only). Default: src-tauri\libs\ohos\models (gitignored, machine-local)
   [switch]$AllowMissingNpuModels, # release only: downgrade "NPU model missing" from a hard failure to a warning. The NPU models have no
                                   # download URL, so a release HAP built without one silently runs that feature on CPU.
+  [switch]$AllowUnverifiedNpuModels, # release only: skip the size/SHA-256 check of the bundled models against scripts\npu-models.manifest.json
   [switch]$SkipBuild,            # skip the cargo stage; only inject ORT + report (HAP must already exist)
   [switch]$SkipOrtBuild,         # do not build ONNX Runtime from source (use an existing libs/ohos/<abi>/libonnxruntime.so)
   [switch]$RebuildOrt,           # force a clean ONNX Runtime source build
@@ -630,7 +631,7 @@ try {
     'sam_vit_b_chain_blk11_chunk2_om.om',    # 5.7 MB   chain: global blk11 chunk2
     'sam_vit_b_chain_blk11_chunk3_om.om',    # 5.7 MB   chain: global blk11 chunk3
     'sam_vit_b_chain_blk11_post_om.om',      # 11.8 MB  chain: global blk11 post
-    'sam_vit_b_chain_seg12_om.om',           # 1.6 MB   chain: neck (embeddings out)
+    'sam_vit_b_chain_seg12_om.om'            # 1.6 MB   chain: neck (embeddings out) — no trailing comma: PowerShell rejects `@( 'a', 'b', )`
   )
   # NOT bundled on purpose: depth_anything_3_mono_large_q8.om (DepthAnything3,
   # 1.34 GB) — side-load it into <appdata>/models/ instead, see
@@ -671,6 +672,14 @@ try {
       }
     }
     Write-Host "bundled $npuBundled/$($releaseNpuModels.Count) NPU models into resources/rawfile/models/"
+    # The bundled files must be exactly the validated ones: compare size and
+    # SHA-256 with the tracked manifest (scripts\npu-models.manifest.json).
+    if (-not $AllowUnverifiedNpuModels) {
+      & "$repo\scripts\npu-models-manifest.ps1" -ModelsDir $modelsDir
+      if ($LASTEXITCODE -ne 0) {
+        Fail "bundled models differ from scripts\npu-models.manifest.json - re-validate the changed model on X90 and XE90, regenerate the manifest (scripts\npu-models-manifest.ps1 -Write) and commit it, or pass -AllowUnverifiedNpuModels"
+      }
+    }
   } else {
     # Deterministic guarantee for dev HAPs: purge any stale injected models
     # (only relevant when reusing a HAP from a previous release run via -SkipBuild).

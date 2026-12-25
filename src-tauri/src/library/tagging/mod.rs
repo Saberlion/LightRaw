@@ -136,7 +136,7 @@ fn clip_embeddings_npu(
         let input = image_input
             .as_slice()
             .ok_or_else(|| anyhow::anyhow!("CLIP vision input is not contiguous"))?;
-        let mut vision = npu.vision.lock().unwrap();
+        let vision = npu.vision.lock().unwrap();
         vision.write_input_f32(0, input)?;
         vision.run()?;
         let out = vision.read_output_f32(0)?;
@@ -185,7 +185,7 @@ fn clip_embeddings_npu(
                 eos = i;
             }
         }
-        let mut text = npu.text.lock().unwrap();
+        let text = npu.text.lock().unwrap();
         text.write_input_i32(0, &tokens)?;
         text.write_input_f32(1, &mask2)?;
         text.run()?;
