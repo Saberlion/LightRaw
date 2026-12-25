@@ -2418,6 +2418,36 @@ pub mod om {
             Ok(())
         }
 
+        /// Copy u8 values into input `idx`'s ION buffer — for `.om` graphs
+        /// whose input dtype is uint8 (e.g. the SAM ViT-b encoder image).
+        pub fn write_input_u8(&self, idx: usize, values: &[u8]) -> Result<()> {
+            let Some(slot) = self.input_slots.get(idx) else {
+                anyhow::bail!(
+                    "no input tensor {idx} (model has {})",
+                    self.input_slots.len()
+                );
+            };
+            if values.len() != slot.byte_size {
+                anyhow::bail!(
+                    "input {idx} ('{}'): got {} u8 values, expected {}",
+                    slot.name,
+                    values.len(),
+                    slot.byte_size
+                );
+            }
+            // SAFETY: slot.data points at the buffer's writable data region
+            // of byte_size bytes (validated at init); the owning Mutex
+            // serializes access.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    values.as_ptr(),
+                    slot.data.cast::<u8>(),
+                    values.len(),
+                );
+            };
+            Ok(())
+        }
+
         /// Execute the model. Inputs must have been filled via
         /// `write_input_f32`; afterwards outputs are read with
         /// `read_output_f32`.

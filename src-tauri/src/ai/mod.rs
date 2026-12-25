@@ -10,6 +10,8 @@ pub mod lama;
 pub mod model_registry;
 pub mod models;
 pub mod processing;
+#[cfg(target_env = "ohos")]
+pub mod sam_chain;
 pub mod separation;
 pub mod shake_reduction;
 pub mod speech;

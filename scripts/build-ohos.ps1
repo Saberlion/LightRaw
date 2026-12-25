@@ -598,7 +598,37 @@ try {
     'mediapipe_face_landmarks.omc',      #   4.0 MB  CANN/HIAI face landmarks — X90 fast (4.5ms); XE90 rejects form-16 → next entry
     'mediapipe_face_landmarks.om',       #   2.6 MB  CANN/HIAI face landmarks — XE90 fast (5.2ms)
     'clip_vision_om.om',                 # 351.6 MB  CANN/HIAI CLIP vision tower (X90 17.7 / XE90 17.8 ms)
-    'clip_text_mi2.om'                   # 254.3 MB  CANN/HIAI CLIP text tower — mask-input rebuild + host pooling (round 9)
+    'clip_text_mi2.om',                  # 254.3 MB  CANN/HIAI CLIP text tower — mask-input rebuild + host pooling (round 9)
+    'sam_vit_b_encoder.omc',                 # 203.1 MB  CANN/HIAI SAM ViT-b encoder — X90 single graph (2320 ms); XE90 rejects form-16 → chain below
+    'sam_vit_b_chain_seg0_om.om',            # 30.6 MB  SAM ViT-b XE90 chain: window seg0 (u8 input)
+    'sam_vit_b_chain_seg1_om.om',            # 16.9 MB  chain: window seg1
+    'sam_vit_b_chain_seg3_om.om',            # 16.9 MB  chain: window seg3
+    'sam_vit_b_chain_seg4_om.om',            # 16.9 MB  chain: window seg4
+    'sam_vit_b_chain_seg6_om.om',            # 16.9 MB  chain: window seg6
+    'sam_vit_b_chain_seg7_om.om',            # 16.9 MB  chain: window seg7
+    'sam_vit_b_chain_seg9_om.om',            # 16.9 MB  chain: window seg9
+    'sam_vit_b_chain_seg10_om.om',           # 16.9 MB  chain: window seg10
+    'sam_vit_b_chain_blk2_chunk0_om.om',     # 5.7 MB   chain: global blk2 chunk0
+    'sam_vit_b_chain_blk2_chunk1_om.om',     # 5.7 MB   chain: global blk2 chunk1
+    'sam_vit_b_chain_blk2_chunk2_om.om',     # 5.7 MB   chain: global blk2 chunk2
+    'sam_vit_b_chain_blk2_chunk3_om.om',     # 5.7 MB   chain: global blk2 chunk3
+    'sam_vit_b_chain_blk2_post_om.om',       # 11.8 MB  chain: global blk2 post
+    'sam_vit_b_chain_blk5_chunk0_om.om',     # 5.7 MB   chain: global blk5 chunk0
+    'sam_vit_b_chain_blk5_chunk1_om.om',     # 5.7 MB   chain: global blk5 chunk1
+    'sam_vit_b_chain_blk5_chunk2_om.om',     # 5.7 MB   chain: global blk5 chunk2
+    'sam_vit_b_chain_blk5_chunk3_om.om',     # 5.7 MB   chain: global blk5 chunk3
+    'sam_vit_b_chain_blk5_post_om.om',       # 11.8 MB  chain: global blk5 post
+    'sam_vit_b_chain_blk8_chunk0_om.om',     # 5.7 MB   chain: global blk8 chunk0
+    'sam_vit_b_chain_blk8_chunk1_om.om',     # 5.7 MB   chain: global blk8 chunk1
+    'sam_vit_b_chain_blk8_chunk2_om.om',     # 5.7 MB   chain: global blk8 chunk2
+    'sam_vit_b_chain_blk8_chunk3_om.om',     # 5.7 MB   chain: global blk8 chunk3
+    'sam_vit_b_chain_blk8_post_om.om',       # 11.8 MB  chain: global blk8 post
+    'sam_vit_b_chain_blk11_chunk0_om.om',    # 5.7 MB   chain: global blk11 chunk0
+    'sam_vit_b_chain_blk11_chunk1_om.om',    # 5.7 MB   chain: global blk11 chunk1
+    'sam_vit_b_chain_blk11_chunk2_om.om',    # 5.7 MB   chain: global blk11 chunk2
+    'sam_vit_b_chain_blk11_chunk3_om.om',    # 5.7 MB   chain: global blk11 chunk3
+    'sam_vit_b_chain_blk11_post_om.om',      # 11.8 MB  chain: global blk11 post
+    'sam_vit_b_chain_seg12_om.om',           # 1.6 MB   chain: neck (embeddings out)
   )
   # NOT bundled on purpose: depth_anything_3_mono_large_q8.om (DepthAnything3,
   # 1.34 GB) — side-load it into <appdata>/models/ instead, see

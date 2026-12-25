@@ -32,6 +32,12 @@ const DECODER_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/reso
 
 pub(crate) const ENCODER_FILENAME: &str = "sam_vit_b_01ec64_encoder.onnx";
 
+/// SAM ViT-b encoder single-graph `.omc` (X90: 2320ms vs CPU 2988ms = 1.29×).
+/// XE90 rejects form-16 `.omc` → falls through to the 29-segment `.om` chain
+/// (docs/npu/SAM_VITB_CANN92.md / KIRIN_XE90_SUPPORT.md 晚续 41–43).
+#[cfg(target_env = "ohos")]
+pub const SAM_ENCODER_OMC_FILENAME: &str = "sam_vit_b_encoder.omc";
+
 pub(crate) const DECODER_FILENAME: &str = "sam_vit_b_01ec64_decoder.onnx";
 
 const ENCODER_SHA256: &str = "16ab73d9c824886f0de2938c19df22fb9ec3deebfd0de58e65177e479213d7d1";
@@ -521,6 +527,17 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[AiMaskModel::Subject],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "sam_encoder_omc",
+            name: "SAM Encoder (.omc)",
+            asset: None,
+            filename: SAM_ENCODER_OMC_FILENAME,
+            feature: AiFeature::SubjectMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         RegistryEntry {
             id: "sam_decoder",

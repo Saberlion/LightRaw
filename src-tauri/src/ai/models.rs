@@ -18,7 +18,7 @@ use crate::ai::model_registry::{
     DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME, DEPTH_OM_FILENAME,
     ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
     FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, NORMAL_OM_FILENAME,
-    SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
+    SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -273,7 +273,7 @@ pub struct AiModels {
     models_dir: PathBuf,
     use_gpu: bool,
     downloaded: Mutex<HashSet<AiMaskModel>>,
-    sam_encoder: Mutex<Option<Shared<Session>>>,
+    sam_encoder: Mutex<Option<Shared<ModelSession>>>,
     sam_decoder: Mutex<Option<Shared<Session>>>,
     birefnet: Mutex<Option<Shared<ModelSession>>>,
     esam3_image_encoder: Mutex<Option<Shared<ModelSession>>>,
@@ -402,8 +402,64 @@ impl AiModels {
         })
     }
 
-    pub fn sam_encoder(&self) -> Result<Shared<Session>> {
-        self.cpu_session(&self.sam_encoder, ENCODER_FILENAME)
+    pub fn sam_encoder(&self) -> Result<Shared<ModelSession>> {
+        load_once(&self.sam_encoder, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.sam_encoder_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(ENCODER_FILENAME, false)
+        })
+    }
+
+    /// OHOS: SAM ViT-b encoder NPU route. X90 runs the single-graph `.omc`
+    /// (2320ms); XE90 rejects `.omc` (form-10) and runs the 29-segment `.om`
+    /// chain (docs/npu/KIRIN_XE90_SUPPORT.md 晚续 41–43).
+    #[cfg(target_env = "ohos")]
+    fn sam_encoder_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_backend {
+            return None;
+        }
+        if let Some(om_path) = self.cann_model_path(SAM_ENCODER_OMC_FILENAME) {
+            match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                Ok(model) if sam_encoder_om_contract_matches(&model) => {
+                    log::info!("NPU mode: using CANN SAM ViT-b encoder (.omc single graph).");
+                    return Some(ModelSession::cann(model));
+                }
+                Ok(_) => log::warn!(
+                    "NPU mode: {} IO contract mismatch, trying the 29-segment chain.",
+                    SAM_ENCODER_OMC_FILENAME
+                ),
+                Err(e) => log::warn!(
+                    "NPU mode: {} init failed ({e}), trying the 29-segment chain.",
+                    SAM_ENCODER_OMC_FILENAME
+                ),
+            }
+        }
+        // XE90: 29-segment chain — every file must be in the models dir (or
+        // extracted from the HAP rawfile bundle).
+        let mut steps = Vec::with_capacity(crate::ai::sam_chain::SAM_CHAIN_STEPS.len());
+        for (filename, inputs, output, input_bytes, output_bytes) in
+            crate::ai::sam_chain::SAM_CHAIN_STEPS
+        {
+            let Some(model) = self.cann_model_path(filename) else {
+                log::warn!(
+                    "NPU mode: SAM chain file {filename} is missing — encoder stays on ORT."
+                );
+                return None;
+            };
+            steps.push(crate::ai::sam_chain::SamStep {
+                model,
+                inputs: inputs.to_vec(),
+                output,
+                input_bytes,
+                output_bytes: *output_bytes,
+            });
+        }
+        log::info!("NPU mode: using CANN SAM ViT-b encoder 29-segment chain.");
+        Some(ModelSession::sam_chain(crate::ai::sam_chain::SamChain {
+            steps,
+        }))
     }
 
     pub fn sam_decoder(&self) -> Result<Shared<Session>> {
@@ -838,6 +894,8 @@ pub struct Esam3Om {
 pub enum CannModel {
     Plain(crate::ohos_integration::om::OmModel),
     Esam3Encoder(Esam3Om),
+    /// XE90 SAM ViT-b encoder — 29-segment `.om` chain.
+    SamChain(crate::ai::sam_chain::SamChain),
 }
 
 pub struct ModelSession {
@@ -904,7 +962,16 @@ impl ModelSession {
     pub fn cann_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
         match self.cann.as_mut()? {
             CannModel::Plain(model) => Some(model),
-            CannModel::Esam3Encoder(_) => None,
+            CannModel::Esam3Encoder(_) | CannModel::SamChain(_) => None,
+        }
+    }
+
+    /// OHOS: the XE90 29-segment SAM ViT-b encoder chain.
+    #[cfg(target_env = "ohos")]
+    pub fn cann_sam_chain(&mut self) -> Option<&mut crate::ai::sam_chain::SamChain> {
+        match self.cann.as_mut()? {
+            CannModel::SamChain(chain) => Some(chain),
+            _ => None,
         }
     }
 
@@ -913,7 +980,17 @@ impl ModelSession {
     pub fn cann_esam3(&mut self) -> Option<&mut Esam3Om> {
         match self.cann.as_mut()? {
             CannModel::Esam3Encoder(esam3) => Some(esam3),
-            CannModel::Plain(_) => None,
+            CannModel::Plain(_) | CannModel::SamChain(_) => None,
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn sam_chain(chain: crate::ai::sam_chain::SamChain) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            cann: Some(CannModel::SamChain(chain)),
         }
     }
 
@@ -2210,6 +2287,20 @@ fn face_landmarks_om_contract_matches(model: &crate::ohos_integration::om::OmMod
         && model
             .output_info(2)
             .is_some_and(|o| o.dims == [1, 1, 1, 1] && o.byte_size == f32sz)
+}
+
+/// OHOS: `sam_vit_b_encoder.omc` — uint8 [1,3,1024,1024] → [1,256,64,64] f32.
+#[cfg(target_env = "ohos")]
+fn sam_encoder_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let f32sz = std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 1024, 1024] && i.byte_size == 3 * 1024 * 1024)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 256, 64, 64] && o.byte_size == 256 * 64 * 64 * f32sz)
 }
 
 /// The DepthAnything3 `.om` is static 518x518 NCHW f32 with depth + sky out

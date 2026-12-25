@@ -70,7 +70,7 @@ pub struct CachedDepthMap {
 
 pub fn generate_image_embeddings(
     image: &DynamicImage,
-    encoder: &Mutex<Session>,
+    encoder: &Mutex<ModelSession>,
 ) -> Result<ImageEmbeddings> {
     let (orig_width, orig_height) = image.dimensions();
 
@@ -97,13 +97,52 @@ pub fn generate_image_embeddings(
         }
     }
 
+    let mut session = encoder.lock().unwrap();
+    // OHOS NPU path: X90 single-graph `.omc` (Plain) or XE90 29-segment chain.
+    #[cfg(target_env = "ohos")]
+    {
+        let input_bytes = input_tensor
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("SAM encoder input is not contiguous"))?;
+        if let Some(model) = session.cann_om() {
+            model.write_input_u8(0, input_bytes)?;
+            model.run()?;
+            let out = model.read_output_f32(0)?;
+            anyhow::ensure!(
+                out.len() == 256 * 64 * 64 && out.iter().all(|v| v.is_finite()),
+                "SAM encoder NPU output is invalid"
+            );
+            let embeddings = ndarray::Array::from_shape_vec((1, 256, 64, 64), out)
+                .map_err(|e| anyhow::anyhow!("SAM encoder NPU reshape failed: {e}"))?;
+            return Ok(ImageEmbeddings {
+                path_hash: String::new(),
+                embeddings: embeddings.into_dyn(),
+                original_size: (orig_width, orig_height),
+            });
+        }
+        if let Some(chain) = session.cann_sam_chain() {
+            let out = chain.run(input_bytes)?;
+            anyhow::ensure!(
+                out.len() == 256 * 64 * 64,
+                "SAM encoder chain output is invalid"
+            );
+            let embeddings = ndarray::Array::from_shape_vec((1, 256, 64, 64), out)
+                .map_err(|e| anyhow::anyhow!("SAM encoder chain reshape failed: {e}"))?;
+            return Ok(ImageEmbeddings {
+                path_hash: String::new(),
+                embeddings: embeddings.into_dyn(),
+                original_size: (orig_width, orig_height),
+            });
+        }
+    }
+
     let input_tensor_dyn = input_tensor.into_dyn();
     let input_values = input_tensor_dyn.as_standard_layout();
     let input_tensor_ort = Tensor::from_array(input_values.into_owned())?;
-    let mut session = encoder.lock().unwrap();
-    let outputs = session.run(ort::inputs![input_tensor_ort])?;
-
-    let embeddings = outputs[0].try_extract_array::<f32>()?.to_owned();
+    let embeddings = session.run(|session| {
+        let outputs = session.run(ort::inputs![&input_tensor_ort])?;
+        Ok(outputs[0].try_extract_array::<f32>()?.to_owned())
+    })?;
 
     Ok(ImageEmbeddings {
         path_hash: "".to_string(),
