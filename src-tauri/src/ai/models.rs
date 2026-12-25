@@ -15,7 +15,7 @@ use crate::ai::model_registry::{
 #[cfg(target_env = "ohos")]
 use crate::ai::model_registry::{
     DENOISE_MS_ASSET, DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME,
-    LAMA_OM_FILENAME, UPSCALE_OM_FILENAME,
+    DEPTH_OM_FILENAME, LAMA_OM_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -282,6 +282,12 @@ pub struct AiModels {
     face_landmarks: Mutex<Option<Shared<Session>>>,
     face_segmenter: Mutex<Option<Shared<Session>>>,
     depth_anything: Mutex<Option<Shared<ModelSession>>>,
+    /// OHOS: the shared NPU backend setting captured at construction — the
+    /// same `ai_denoise_backend == "npu"` switch that gates denoise/LaMa/
+    /// upscale. `depth_anything()` has no `AppHandle`, so it cannot re-read
+    /// settings per call. Always false off-OHOS.
+    #[cfg_attr(not(target_env = "ohos"), allow(dead_code))]
+    npu_depth: bool,
 }
 
 fn load_once<T>(
@@ -304,15 +310,19 @@ impl AiModels {
         filename: &str,
         use_gpu: bool,
     ) -> Result<Shared<ModelSession>> {
-        load_once(slot, || {
-            let source = ModelSource::resolve(filename, &self.models_dir);
-            match &source {
-                ModelSource::File(path) => prepared_session(path, self.use_gpu && use_gpu),
-                ModelSource::Bundled { .. } => {
-                    build_session(&source, SessionKind::OneShot, self.use_gpu && use_gpu, None)
-                }
+        load_once(slot, || self.build_model_session(filename, use_gpu))
+    }
+
+    /// Build a fresh ORT `ModelSession` for `filename` (the non-cached half of
+    /// `session()`; also used by the depth `.om` fallback path).
+    fn build_model_session(&self, filename: &str, use_gpu: bool) -> Result<ModelSession> {
+        let source = ModelSource::resolve(filename, &self.models_dir);
+        match &source {
+            ModelSource::File(path) => prepared_session(path, self.use_gpu && use_gpu),
+            ModelSource::Bundled { .. } => {
+                build_session(&source, SessionKind::OneShot, self.use_gpu && use_gpu, None)
             }
-        })
+        }
     }
 
     fn cpu_session(
@@ -391,16 +401,64 @@ impl AiModels {
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {
-        self.session(&self.depth_anything, DEPTH_FILENAME, true)
+        load_once(&self.depth_anything, || {
+            #[cfg(target_env = "ohos")]
+            if let Some(session) = self.depth_cann_session() {
+                return Ok(session);
+            }
+            self.build_model_session(DEPTH_FILENAME, true)
+        })
     }
 
     fn depth_anything_stream(&self) -> Result<ModelSession> {
+        #[cfg(target_env = "ohos")]
+        if let Some(session) = self.depth_cann_session() {
+            return Ok(session);
+        }
         build_session(
             &ModelSource::resolve(DEPTH_FILENAME, &self.models_dir),
             SessionKind::Persistent,
             self.use_gpu,
             None,
         )
+    }
+
+    /// OHOS: try the CANN `.om` DepthAnything V2 graph when the NPU backend
+    /// setting is on and the side-loaded/bundled `.om` passes the IO contract
+    /// (docs/npu/DEPTH_ANYTHING_CANN92.md). Returns `None` to fall back to ORT.
+    #[cfg(target_env = "ohos")]
+    fn depth_cann_session(&self) -> Option<ModelSession> {
+        if !self.npu_depth {
+            return None;
+        }
+        let om_path = self.models_dir.join(DEPTH_OM_FILENAME);
+        if !om_path.exists() {
+            log::warn!(
+                "NPU mode: no {} in the models dir, using the ORT depth model.",
+                DEPTH_OM_FILENAME
+            );
+            return None;
+        }
+        match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+            Ok(model) if depth_om_contract_matches(&model) => {
+                log::info!("NPU mode: using CANN .om DepthAnything V2 model.");
+                Some(ModelSession::depth_cann(model))
+            }
+            Ok(_) => {
+                log::warn!(
+                    "NPU mode: {} IO contract mismatch, using the ORT depth model.",
+                    DEPTH_OM_FILENAME
+                );
+                None
+            }
+            Err(e) => {
+                log::warn!(
+                    "NPU mode: {} init failed ({e}), using the ORT depth model.",
+                    DEPTH_OM_FILENAME
+                );
+                None
+            }
+        }
     }
 
     pub fn face_landmarks(&self) -> Result<Shared<Session>> {
@@ -524,6 +582,9 @@ pub struct ModelSession {
     generation: u64,
     #[cfg(target_env = "ohos")]
     lama_om: Option<crate::ohos_integration::om::OmModel>,
+    /// OHOS: DepthAnything V2 CANN `.om` graph (when the NPU backend is on).
+    #[cfg(target_env = "ohos")]
+    depth_om: Option<crate::ohos_integration::om::OmModel>,
 }
 
 pub const INVALID_OUTPUT: &str = "The AI model returned invalid values";
@@ -537,9 +598,9 @@ fn gpu_failed(model_path: &Path) -> bool {
 impl ModelSession {
     pub fn run<T>(&mut self, infer: impl Fn(&mut Session) -> Result<T>) -> Result<T> {
         #[cfg(target_env = "ohos")]
-        if self.lama_om.is_some() {
+        if self.lama_om.is_some() || self.depth_om.is_some() {
             return Err(anyhow::anyhow!(
-                "LaMa .om model cannot run through the ONNX Runtime session path"
+                "CANN .om model cannot run through the ONNX Runtime session path"
             ));
         }
         if let Some(fallback) = &self.cpu_fallback {
@@ -587,6 +648,23 @@ impl ModelSession {
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             lama_om: Some(model),
+            depth_om: None,
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    pub fn depth_om(&mut self) -> Option<&mut crate::ohos_integration::om::OmModel> {
+        self.depth_om.as_mut()
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn depth_cann(model: crate::ohos_integration::om::OmModel) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            lama_om: None,
+            depth_om: Some(model),
         }
     }
 }
@@ -938,6 +1016,8 @@ fn build_session_with_dims(
                     generation: SESSION_GENERATION.load(Ordering::Relaxed),
                     #[cfg(target_env = "ohos")]
                     lama_om: None,
+                    #[cfg(target_env = "ohos")]
+                    depth_om: None,
                 });
             }
             Err(e) => log::warn!(
@@ -953,12 +1033,32 @@ fn build_session_with_dims(
         generation: SESSION_GENERATION.load(Ordering::Relaxed),
         #[cfg(target_env = "ohos")]
         lama_om: None,
+        #[cfg(target_env = "ohos")]
+        depth_om: None,
     })
 }
 pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
     crate::app::settings::load_settings(app_handle.clone())
         .map(|settings| settings.ai_gpu_acceleration)
         .unwrap_or(true)
+}
+
+/// OHOS: whether the shared NPU backend setting is on — the same
+/// `ai_denoise_backend == "npu"` switch that gates the denoise / LaMa /
+/// upscale `.om` paths. Always false off-OHOS.
+fn depth_npu_backend(_app_handle: &tauri::AppHandle) -> bool {
+    #[cfg(target_env = "ohos")]
+    {
+        crate::app::settings::load_settings(_app_handle.clone())
+            .unwrap_or_default()
+            .ai_denoise_backend
+            .as_deref()
+            .is_some_and(|backend| backend == "npu")
+    }
+    #[cfg(not(target_env = "ohos"))]
+    {
+        false
+    }
 }
 
 pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
@@ -1330,6 +1430,7 @@ pub async fn get_or_init_ai_models(
                 face_landmarks: Mutex::new(None),
                 face_segmenter: Mutex::new(None),
                 depth_anything: Mutex::new(None),
+                npu_depth: depth_npu_backend(app_handle),
             });
             cache_ai_state(ai_state_mutex, CachedModel::Masks, |state| {
                 state.models = Some(models.clone())
@@ -1721,6 +1822,23 @@ fn lama_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> boo
         && model
             .output_info(0)
             .is_some_and(|o| o.dims == [1, 3, side, side] && o.byte_size == img_bytes)
+}
+
+/// Validate the CANN (.om) DepthAnything V2 ViT-S graph's IO contract: one
+/// f32 input `[1,3,518,518]` and one f32 output `[1,1,518,518]` (static 518
+/// tile — docs/npu/DEPTH_ANYTHING_CANN92.md).
+#[cfg(target_env = "ohos")]
+fn depth_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let in_bytes = 3 * 518 * 518 * std::mem::size_of::<f32>();
+    let out_bytes = 518 * 518 * std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 518, 518] && i.byte_size == in_bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 1, 518, 518] && o.byte_size == out_bytes)
 }
 
 /// The RapidRes `.om` is converted from the same ONNX with its tile input

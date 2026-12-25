@@ -818,17 +818,47 @@ pub fn run_depth_anything_raw(
         }
     }
 
-    let input_tensor_dyn = input_tensor.into_dyn();
-    let t_input = Tensor::from_array(input_tensor_dyn.as_standard_layout().into_owned())?;
+    let usize_size = DEPTH_INPUT_SIZE as usize;
 
-    let output_tensor = session.run(|session| {
-        Ok(session.run(ort::inputs![&t_input])?[0]
-            .try_extract_array::<f32>()?
-            .to_owned())
-    })?;
+    // OHOS NPU path: the static-518 CANN `.om` graph (docs/npu/DEPTH_ANYTHING_CANN92.md).
+    #[cfg(target_env = "ohos")]
+    let cann_output: Option<ndarray::ArrayD<f32>> = if let Some(model) = session.depth_om() {
+        model.write_input_f32(
+            0,
+            input_tensor
+                .as_slice()
+                .ok_or_else(|| anyhow::anyhow!("Depth input tensor is not contiguous"))?,
+        )?;
+        model.run()?;
+        let out = model.read_output_f32(0)?;
+        let out = ndarray::Array::from_shape_vec((1, 1, usize_size, usize_size), out)
+            .map_err(|e| anyhow::anyhow!("Depth NPU output reshape failed: {e}"))?
+            .into_dyn();
+        anyhow::ensure!(
+            out.iter().all(|v| v.is_finite()),
+            "Depth NPU output contains NaN/Inf"
+        );
+        Some(out)
+    } else {
+        None
+    };
+    #[cfg(not(target_env = "ohos"))]
+    let cann_output: Option<ndarray::ArrayD<f32>> = None;
+
+    let output_tensor = match cann_output {
+        Some(out) => out,
+        None => {
+            let input_tensor_dyn = input_tensor.into_dyn();
+            let t_input = Tensor::from_array(input_tensor_dyn.as_standard_layout().into_owned())?;
+            session.run(|session| {
+                Ok(session.run(ort::inputs![&t_input])?[0]
+                    .try_extract_array::<f32>()?
+                    .to_owned())
+            })?
+        }
+    };
     let out_slice = output_tensor.as_slice().unwrap();
 
-    let usize_size = DEPTH_INPUT_SIZE as usize;
     let mut values = Vec::with_capacity(rw * rh);
     for y in 0..rh {
         let row = (y + paste_y) * usize_size + paste_x;

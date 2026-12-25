@@ -186,6 +186,12 @@ const DEPTH_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolv
 
 pub(crate) const DEPTH_FILENAME: &str = "depth_anything_v2_vits.onnx";
 
+/// CANN (.om) DepthAnything V2 ViT-S build, sideloaded/bundled per SoC:
+/// static 518x518 f32 in / [1,1,518,518] f32 out, NPU:1 CPU:0
+/// (docs/npu/DEPTH_ANYTHING_CANN92.md).
+#[cfg(target_env = "ohos")]
+pub const DEPTH_OM_FILENAME: &str = "depth_anything_v2_vits.om";
+
 const DEPTH_SHA256: &str = "d2b11a11c1d4a12b47608fa65a17ee9a4c605b55ee1730c8e3b526304f2562be";
 
 const NORMAL_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Models/resolve/main/depth_anything_3_mono_large_q8.onnx?download=true";
@@ -581,6 +587,17 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[AiMaskModel::Depth],
             gpu_variant: None,
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "depth_anything_om",
+            name: "Depth Model (.om)",
+            asset: None,
+            filename: DEPTH_OM_FILENAME,
+            feature: AiFeature::DepthMask,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         // --- AI denoising ---
         RegistryEntry {
