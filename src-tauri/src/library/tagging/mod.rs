@@ -53,7 +53,16 @@ pub fn clip_embeddings(
 
     #[cfg(target_env = "ohos")]
     if let Some(npu) = &clip.npu {
-        return clip_embeddings_npu(npu, image, &image_input, &encodings, texts.is_empty());
+        match clip_embeddings_npu(npu, image, &image_input, &encodings, texts.is_empty()) {
+            Ok(result) => return Ok(result),
+            Err(e) => {
+                log::warn!("NPU mode: CLIP failed at run time ({e}); switching CLIP to ORT.");
+                crate::ai::models::forget_failed_cann(
+                    crate::ai::model_registry::CLIP_VISION_OM_FILENAME,
+                    crate::ai::models::CachedModel::Clip,
+                );
+            }
+        }
     }
 
     let max_len = encodings

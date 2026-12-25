@@ -1461,6 +1461,65 @@ pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
         .unwrap_or(true)
 }
 
+/// OHOS: CANN graphs that failed at run time, by `.om` filename. The session
+/// builders skip those rungs from then on, so the retry and every later task
+/// run on ORT instead.
+#[cfg(target_env = "ohos")]
+static CANN_RUN_FAILED: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+
+/// OHOS: has the CANN graph `om_filename` already failed at run time?
+#[cfg(target_env = "ohos")]
+fn cann_graph_failed(om_filename: &str) -> bool {
+    CANN_RUN_FAILED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|failed| failed.contains(om_filename))
+}
+
+/// OHOS: record a run-time failure of the CANN graph `om_filename` and forget
+/// the cached session `cached` that holds it, so the task is retried on ORT
+/// and later tasks are built without that graph.
+#[cfg(target_env = "ohos")]
+pub fn forget_failed_cann(om_filename: &'static str, cached: CachedModel) {
+    log::warn!("NPU mode: {om_filename} failed at run time; it is not used again in this run.");
+    CANN_RUN_FAILED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashSet::new)
+        .insert(om_filename);
+    if let Some(app_handle) = crate::render::gpu::context::app_handle() {
+        let state = app_handle.state::<AppState>();
+        if let Some(ai) = state
+            .ai_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            match cached {
+                CachedModel::Denoise => ai.denoise_model = None,
+                CachedModel::Upscale => ai.upscale_model = None,
+                CachedModel::Clip => ai.clip_models = None,
+                CachedModel::Masks => {}
+            }
+        }
+    }
+}
+
+/// OHOS: a fresh CPU ORT session for `filename` (models dir, else the HAP
+/// bundle) — used to retry a task after a CANN run-time failure.
+#[cfg(target_env = "ohos")]
+pub fn ort_cpu_model_session(filename: &str) -> Result<ModelSession> {
+    let app_handle = crate::render::gpu::context::app_handle()
+        .ok_or_else(|| anyhow::anyhow!("app handle is not available yet"))?;
+    let models_dir = get_models_dir(app_handle)?;
+    let source = ModelSource::resolve(filename, &models_dir);
+    match &source {
+        ModelSource::File(path) => prepared_session(path, false),
+        ModelSource::Bundled { .. } => build_session(&source, SessionKind::OneShot, false, None),
+    }
+}
+
 /// OHOS: whether the shared NPU backend setting is on — the same
 /// `ai_denoise_backend == "npu"` switch that gates the denoise / LaMa /
 /// upscale `.om` paths. Always false off-OHOS.
@@ -2144,7 +2203,7 @@ pub async fn get_or_init_denoise_model(
                         models_dir.join(DENOISE_OM_FILENAME)
                     }
                 };
-                if om_path.exists() {
+                if om_path.exists() && !cann_graph_failed(DENOISE_OM_FILENAME) {
                     match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                         Ok(model) if denoise_om_contract_matches(&model) => {
                             log::info!("NPU mode: using CANN .om denoise model.");
@@ -2497,7 +2556,7 @@ pub async fn get_or_init_upscale_model(
                     models_dir.join(UPSCALE_OM_FILENAME)
                 }
             };
-            if om_path.exists() {
+            if om_path.exists() && !cann_graph_failed(UPSCALE_OM_FILENAME) {
                 match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
                     Ok(model) if upscale_om_contract_matches(&model) => {
                         log::info!("NPU mode: using CANN .om upscale model.");
@@ -2556,6 +2615,9 @@ pub async fn get_or_init_upscale_model(
 #[cfg(target_env = "ohos")]
 fn build_clip_npu(app_handle: &tauri::AppHandle, models_dir: &std::path::Path) -> Option<ClipNpu> {
     if !npu_backend_enabled(app_handle) {
+        return None;
+    }
+    if cann_graph_failed(CLIP_VISION_OM_FILENAME) || cann_graph_failed(CLIP_TEXT_OM_FILENAME) {
         return None;
     }
     let om = |filename: &str| -> Option<crate::ohos_integration::om::OmModel> {
@@ -3020,7 +3082,7 @@ pub struct AiState {
 }
 
 #[derive(Clone, Copy)]
-enum CachedModel {
+pub(crate) enum CachedModel {
     Masks,
     Denoise,
     Upscale,

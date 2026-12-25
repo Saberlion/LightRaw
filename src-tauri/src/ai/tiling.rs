@@ -553,9 +553,32 @@ pub fn run_ai_denoise(
         #[cfg(target_env = "ohos")]
         DenoiseSession::Cann(model) => {
             run_native_denoise_om(rgb_img, model, DENOISE_TILE, on_progress)
+                .or_else(|e| retry_denoise_on_ort(rgb_img, e, on_progress))
         }
     }?;
     Ok(DynamicImage::ImageRgb32F(out))
+}
+
+/// OHOS: a CANN denoise graph that fails at run time is abandoned for this
+/// run and the tiles are recomputed on a CPU ORT session. A cancellation is
+/// passed through untouched.
+#[cfg(target_env = "ohos")]
+fn retry_denoise_on_ort(
+    rgb_img: &Rgb32FImage,
+    npu_error: anyhow::Error,
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<Rgb32FImage> {
+    if npu_error.to_string() == crate::ai::models::CANCELLED {
+        return Err(npu_error);
+    }
+    log::warn!("NPU mode: denoise failed at run time ({npu_error}); retrying on ORT.");
+    crate::ai::models::forget_failed_cann(
+        crate::ai::model_registry::DENOISE_OM_FILENAME,
+        crate::ai::models::CachedModel::Denoise,
+    );
+    let ort =
+        crate::ai::models::ort_cpu_model_session(crate::ai::model_registry::DENOISE_FILENAME)?;
+    run_native_denoise(rgb_img, &Mutex::new(ort), DENOISE_TILE, on_progress)
 }
 
 pub fn run_ai_upscale(
@@ -571,8 +594,30 @@ pub fn run_ai_upscale(
         #[cfg(target_env = "ohos")]
         crate::ai::models::UpscaleSession::Cann(model) => {
             run_tiled_upscale_om(rgb_img, model, UPSCALE_TILE, scale, on_progress)
+                .or_else(|e| retry_upscale_on_ort(rgb_img, scale, e, on_progress))
         }
     }
+}
+
+/// OHOS: the upscale counterpart of `retry_denoise_on_ort`.
+#[cfg(target_env = "ohos")]
+fn retry_upscale_on_ort(
+    rgb_img: &Rgb32FImage,
+    scale: u32,
+    npu_error: anyhow::Error,
+    on_progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<Rgb32FImage> {
+    if npu_error.to_string() == crate::ai::models::CANCELLED {
+        return Err(npu_error);
+    }
+    log::warn!("NPU mode: upscale failed at run time ({npu_error}); retrying on ORT.");
+    crate::ai::models::forget_failed_cann(
+        crate::ai::model_registry::UPSCALE_OM_FILENAME,
+        crate::ai::models::CachedModel::Upscale,
+    );
+    let ort =
+        crate::ai::models::ort_cpu_model_session(crate::ai::model_registry::UPSCALE_FILENAME)?;
+    run_tiled(rgb_img, &Mutex::new(ort), UPSCALE_TILE, scale, on_progress)
 }
 
 pub fn run_ai_shake_reduction(
