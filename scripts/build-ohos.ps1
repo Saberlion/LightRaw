@@ -592,11 +592,15 @@ try {
   # device-proven variant for X90. `lama_xe90.om` is the 2026-12-26 full FFC
   # rewrite that runs entirely on the XE90 NPU (0.84 s at PerfMode 4); its
   # accuracy is below ORT and was accepted by the user
-  # (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md).
+  # (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md). `lama_x90.om` is the X90
+  # variant of that graph (decoder ConvTranspose -> parity convs +
+  # DepthToSpace, reflect Pad -> slice+concat): 2.41 s at PerfMode 4
+  # against 5.08 s CPU; fp32w stays only as the last X90 .om fallback.
   $releaseNpuModels = @(
     'nind_v2.om',                    #  59.2 MB  CANN/HIAI denoise (ai_denoise_backend=npu)
     'lama_fp32w.om',                 # 219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25), X90 (rolls back to CPU there)
     'lama_xe90.om',                  # 218.0 MB  CANN/HIAI LaMa quick erase — full FFC rewrite, XE90 NPU only (0.84 s, scripts/npu/lama_npu/README.md)
+    'lama_x90.om',                   # 218.4 MB  CANN/HIAI LaMa quick erase — X90 NPU variant (ConvTranspose/Pad rewritten, 2.41 s at PerfMode 4)
     'shake_reduction_npu.om',        #  78.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)
     '2xBHI_small_span_rapidraw.om',  # CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
     'depth_anything_v2_vits.om',     #  50.9 MB  CANN/HIAI DepthAnything V2 ViT-S (518x518, docs/npu/DEPTH_ANYTHING_CANN92.md)

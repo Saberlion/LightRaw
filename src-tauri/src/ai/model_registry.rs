@@ -224,6 +224,16 @@ pub const LAMA_OM_FILENAME: &str = "lama_fp32w.om";
 #[cfg(target_env = "ohos")]
 pub const LAMA_XE90_OM_FILENAME: &str = "lama_xe90.om";
 
+/// CANN (.om) LaMa inpainting build for X90: the XE90 graph with the decoder
+/// ConvTranspose rewritten into four parity convs + DepthToSpace (the X90 NPU
+/// has no working ConvTranspose kernel: 0x56060020) and the reflect Pads into
+/// slice+concat (X90's Pad kernel is 10-100x slower, 75 of them cost ~2.5 s).
+/// 2.41 s at PerfMode 4 against 5.08 s on the CPU path (7.6 s ORT). Accuracy
+/// equals the XE90 build and is accepted by the user
+/// (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md, scripts/npu/lama_npu/README.md).
+#[cfg(target_env = "ohos")]
+pub const LAMA_X90_OM_FILENAME: &str = "lama_x90.om";
+
 /// CANN (.om) Shake Reduction (FFTformer) build for XE90 only: fp32 weights,
 /// static 384x384 NCHW tile, rewritten for the XE90 device compiler (FFN
 /// broadcast Mul, 5-D windowing, LayerNorm operator, unshared weights —

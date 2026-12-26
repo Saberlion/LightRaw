@@ -182,10 +182,42 @@ logit 误差 mean 0.077、p99 0.48、max 6.57；|logit| 0–1 时 mean 0.030，3
 
 ## X90
 
-X90 上不做：之前测得 NPU 版本（5.17 秒）与 CPU 回退（5.08 秒）耗时相同；这里的 `.om` 在 X90 上不能使用。
+**2026-12-26 已解决：`lama_x90.om` 在 X90 上跑 NPU，2.41 秒（PerfMode 4；CPU 路径 5.08 秒，ORT 7.62 秒）。**
 
-**2026-12-26 实测 `lama_xe90.om` 在 X90（`3QC0124C03000184`）**：能加载，`partition type NPU:1, CPU:0`（没有回退 CPU、0 个 unsupported 节点），但运行 ~6.84 s 后失败：
-`Model Execute failed: errCode=0x56060020`；`Report: … [executor_convTranspose_fp16_tiling1_cutHW_fp16out_filterL0], err=0x56060020` → **失败点是解码器的 ConvTranspose 核**；
-`Run = 1443629064 (0x560c0808)`，没有输出。PerfMode 0 / 2 / 3 / 4 同样失败（17.3 / 14.4 / 7.8 / 6.8 s）。
-所以 X90 保持 `lama_fp32w.om`（回退 CPU，5078 ms）；要上 NPU 得先把 ConvTranspose 改写成 X90 能接受的等价形式（如 upsample + conv），
-而历史上 X90 的 NPU 版本的耗时与 CPU 几乎相同，收益存疑。
+原 `lama_xe90.om` 在 X90（`3QC0124C03000184`）上能加载（`partition type NPU:1, CPU:0`，0 个 unsupported），但运行 ~6.84 s 后失败：
+`Model Execute failed: errCode=0x56060020`；`Report: … [executor_convTranspose_fp16_tiling1_cutHW_fp16out_filterL0], err=0x56060020` → **解码器的 ConvTranspose 核**；
+`Run = 1443629064 (0x560c0808)`，无输出。PerfMode 0 / 2 / 3 / 4 都失败（17.3 / 14.4 / 7.8 / 6.8 s）；`.omc` 容器（`--target=omc`）同样失败。
+
+两步等价改写（都在本目录，`--target=om`，FP32 权重）：
+
+| 步骤 | 脚本 | 改了什么 | X90 上 Run |
+|---|---|---|---|
+| 0 | — | `lama_xe90.om`（含 ConvTranspose） | **失败** `0x56060020` (6.84 s) |
+| 1 | `4_x90_convtranspose.py` | 3 个 ConvTranspose（stride 2 / k3 / pads 1 / output_padding 1）→ 4 个奇偶相位 Conv（1×1、1×2、2×1、2×2）+ Reshape/Concat 交织 | 8264–8380 ms（NPU:1 CPU:0） |
+| 2 | `8_x90_pad_reflect_to_concat.py` | 75 个 reflect Pad（1 px）→ 连续 Slice + Concat | **2413–2420 ms**（NPU:1 CPU:0） |
+
+`lama_x90.om` = 步骤 1 + 2：218,380,360 B，sha256 `cb9a118d050063fbe1b3026421e05e9e4f19d1b2559d9b51c31a4999f5271dad`。
+ORT 等价（vs golden mean 0.000000 / max 0.0009）。**X90 精度与 XE90 版一致**：遮罩内 mean 0.5879、p99 5.792、max 235.919、434 个通道值 >10（231/36,710 像素，0.63%）、PSNR 43.70 dB；随机输入 cos 0.999999、NaN/Inf 0。
+PerfMode 0/2/3/4 = 6345 / 5280 / 2748 / **2413** ms。
+
+**为什么改完 CT 还是 8.38 s：X90 的 Pad 核非常慢。** 用随机张量直接量（同一台 X90，`om_run_perf`，PerfMode 4）：
+
+| 算子（[1,C,96,96] → 98×98） | C=384 | C=192 | C=128 |
+|---|---|---|---|
+| Pad(reflect, 1 px) | **104.7 ms** | **45.8 ms** | **34.0 ms** |
+| Relu | 2.35 | 1.72 | 2.73 |
+| Add | 4.13 | 2.31 | 1.78 |
+
+图里有 75 个 1 px reflect Pad（另 2 个 3 px 的初始 pad 未改，占比小），合计约 2.5–3 s；改成 slice+concat 后整图 8.38 s → 2.42 s。
+（`lama_xe90.om` 去掉 Pad 后 X90 的精度从 mean 0.1676 变成 0.5879 —— 与 XE90 一致，按已接受的误差口径处理。）
+
+**试过但没用的**：
+
+- `5_x90_stride2_pads.py`：stride-2 Conv 去掉预 Pad、直接 pads=1 —— 仍 762 ms（原 759 ms），不是 pad 属性问题，且会破坏 reflect 边界（未用）。
+- `6_x90_stride2_strided.py`：stride-2 Conv → 稠密 Conv + strided Slice —— X90 不支持 strided Slice（`executor_strided_slice_dcache` 0x56060020）。
+- `7_x90_stride2_subsample.py`：同上但用 Reshape + 连续 Slice 取偶数位 —— 8936 ms（比不改还慢，未用）。
+- DepthToSpace 交织（`CT_D2S=1`）：X90 上落 CPU 分区（NPU:4 CPU:3），7884 ms，未用；XE90 上倒是更快（1092 ms 对 1661 ms）。
+
+**接入**：`LAMA_X90_OM_FILENAME = "lama_x90.om"`；`lama_session` 在 `device_takes_omc`（X90）时优先 `lama_x90.om`（PerfMode 4），失败再试旧的 `lama_fp32w.om`（默认 perf），再失败回退 ORT；XE90 仍 `lama_xe90.om`。
+`build-ohos.ps1` `$releaseNpuModels` 与 `scripts/npu-models.manifest.json`（59 个文件）已含 `lama_x90.om`。
+测试用例：`docs/testing/TEST_CASES.md` TC-AI-46；报告：`docs/testing/reports/TEST_REPORT_2026-12-26-lama-x90-npu.md`。

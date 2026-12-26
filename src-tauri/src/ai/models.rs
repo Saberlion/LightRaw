@@ -19,8 +19,8 @@ use crate::ai::model_registry::{
     ESAM3_DECODER_GEO_FILENAME, ESAM3_DECODER_TF_OM_FILENAME, ESAM3_DECODER_TF_OMC_FILENAME,
     ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
     FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME,
-    LAMA_XE90_OM_FILENAME, NORMAL_OM_FILENAME, SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME,
-    SELFIE_OMC_FILENAME, SHAKE_REDUCTION_OM_FILENAME, UPSCALE_OM_FILENAME,
+    LAMA_X90_OM_FILENAME, LAMA_XE90_OM_FILENAME, NORMAL_OM_FILENAME, SAM_ENCODER_OMC_FILENAME,
+    SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, SHAKE_REDUCTION_OM_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -3175,34 +3175,43 @@ async fn lama_session(
             .as_deref()
             .is_some_and(|backend| backend == "npu");
         if npu_selected {
-            // XE90 gets the rebuilt graph that runs entirely on the NPU
-            // (0.84 s at PerfMode 4); its accuracy is below the ORT path and
-            // was accepted by the user
-            // (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md). X90 keeps the older
-            // fp32w build, which rolls back to CPU there.
-            let xe90 = !device_takes_omc(app_handle, &models_dir);
-            let (filename, perf_mode) = if xe90 {
-                (LAMA_XE90_OM_FILENAME, OM_PERF_MODE_CNN)
+            // XE90: the rebuilt graph runs entirely on the NPU (0.84 s at
+            // PerfMode 4). X90 needs the variant with the decoder ConvTranspose
+            // rewritten into parity convs + DepthToSpace and the reflect Pads
+            // into slice+concat (X90's ConvTranspose kernel fails, its Pad
+            // kernel is 10-100x slower): 2.41 s at PerfMode 4, CPU 5.08 s.
+            // Accuracy is below ORT in both cases and was accepted by the user
+            // (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md).
+            // The older fp32w build stays as the last .om fallback on X90.
+            let x90 = device_takes_omc(app_handle, &models_dir);
+            let candidates: &[(&str, i32)] = if x90 {
+                &[
+                    (LAMA_X90_OM_FILENAME, OM_PERF_MODE_CNN),
+                    (LAMA_OM_FILENAME, -1),
+                ]
             } else {
-                (LAMA_OM_FILENAME, -1)
+                &[(LAMA_XE90_OM_FILENAME, OM_PERF_MODE_CNN)]
             };
-            let om_path = match provision_bundled_model(app_handle, filename) {
-                Ok(Some(path)) => path,
-                Ok(None) => models_dir.join(filename),
-                Err(e) => {
-                    log::warn!(
-                        "NPU mode: bundled {} extraction failed ({e}), trying ORT fallback.",
-                        filename
-                    );
-                    models_dir.join(filename)
+            for (filename, perf_mode) in candidates {
+                let om_path = match provision_bundled_model(app_handle, filename) {
+                    Ok(Some(path)) => path,
+                    Ok(None) => models_dir.join(filename),
+                    Err(e) => {
+                        log::warn!(
+                            "NPU mode: bundled {} extraction failed ({e}), trying ORT fallback.",
+                            filename
+                        );
+                        models_dir.join(filename)
+                    }
+                };
+                if !om_path.exists() {
+                    continue;
                 }
-            };
-            if om_path.exists() {
-                // XE90: PerfMode 4 (the small-op-dense CNN optimum) is what the
-                // rewritten graph is tuned for: 0.84 s against 2.6-3.0 s at the
-                // default. X90 keeps the vendor default for the old fp32w
-                // graph (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3 chain C).
-                match crate::ohos_integration::om::OmModel::new(&om_path, perf_mode) {
+                // PerfMode 4 (the small-op-dense CNN optimum) is what both
+                // rewritten graphs are tuned for: XE90 0.84 s (vs 2.6-3.0 s at
+                // the default), X90 2.41 s (vs 6.3 s at mode 0). The old fp32w
+                // fallback keeps the vendor default (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3 C).
+                match crate::ohos_integration::om::OmModel::new(&om_path, *perf_mode) {
                     Ok(model) if lama_om_contract_matches(&model) => {
                         log::info!("NPU mode: using CANN .om LaMa inpainting model ({filename})");
                         crate::register_exit_handler();
@@ -3215,11 +3224,11 @@ async fn lama_session(
                         ));
                     }
                     Ok(_) => log::warn!(
-                        "NPU mode: {} IO contract mismatch, falling back to ORT LaMa.",
+                        "NPU mode: {} IO contract mismatch, trying next / ORT LaMa.",
                         filename
                     ),
                     Err(e) => log::warn!(
-                        "NPU mode: {} init failed ({e}), falling back to ORT LaMa.",
+                        "NPU mode: {} init failed ({e}), trying next / ORT LaMa.",
                         filename
                     ),
                 }
