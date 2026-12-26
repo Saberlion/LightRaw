@@ -54,6 +54,27 @@ def const(name):
 drop = set()
 new_nodes, new_inits = [], []
 stats = collections.Counter()
+
+
+def dynamic_one():
+    """A scalar 1.0 that depends on the model input.
+
+    A batched MatMul whose right operand folds to a constant is placed on the
+    device's CPU partition (one CPU island per node); multiplying the constant
+    by this scalar keeps the operand dynamic so the MatMul stays on the NPU."""
+    name = "/dynamic_one/one"
+    if name not in {o for n in new_nodes for o in n.output}:
+        inp = model.graph.input[0].name
+        cast, mean, zero = "/dynamic_one/cast", "/dynamic_one/mean", "/dynamic_one/zero"
+        new_inits.append(numpy_helper.from_array(np.array([0.0], np.float32), zero))
+        new_inits.append(numpy_helper.from_array(np.array([1.0], np.float32), "/dynamic_one/one_c"))
+        new_nodes.append(helper.make_node("Cast", [inp], [cast], to=onnx.TensorProto.FLOAT, name="/dynamic_one/cast_n"))
+        new_nodes.append(helper.make_node("ReduceMean", [cast], [mean], axes=[0, 1, 2, 3], keepdims=0, name="/dynamic_one/mean_n"))
+        new_nodes.append(helper.make_node("Mul", [mean, zero], ["/dynamic_one/mul"], name="/dynamic_one/mul_n"))
+        new_nodes.append(helper.make_node("Add", ["/dynamic_one/mul", "/dynamic_one/one_c"], [name], name="/dynamic_one/add_n"))
+    return name
+
+
 for n in nodes:
     if n.op_type not in ("MatMulInteger", "ConvInteger"):
         continue
@@ -179,9 +200,13 @@ for n in nodes:
                     repeats = [dims[l] if l not in own_labels else 1 for l in batch] + [1] * (len(target) - len(batch))
                     r_name = n.name + "_ein_rep_" + tag
                     new_inits.append(numpy_helper.from_array(np.array(repeats, np.int64), r_name))
-                    tiled = names[tag] + "_tile"
-                    new_nodes.append(helper.make_node("Tile", [names[tag], r_name], [tiled], name=n.name + "_ein_tile_" + tag))
-                    names[tag] = tiled
+            tiled = names[tag] + "_tile"
+            new_nodes.append(helper.make_node("Tile", [names[tag], r_name], [tiled], name=n.name + "_ein_tile_" + tag))
+            names[tag] = tiled
+            # keep the table operand out of the constant pool (see dynamic_one)
+            dyn = names["b"] + "_dyn"
+            new_nodes.append(helper.make_node("Mul", [names["b"], dynamic_one()], [dyn], name=n.name + "_ein_dyn"))
+            names["b"] = dyn
             size = int(np.prod(batch_shape))
             r_dim = dims[row] if row else 1
             c_dim, k_dim = dims[contracted[0]], (dims[col] if col else 1)

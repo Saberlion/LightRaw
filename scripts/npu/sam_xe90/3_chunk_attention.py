@@ -79,7 +79,7 @@ def producers_of(tensor):
     found, frontier = [], [tensor]
     while frontier:
         producer = by_out.get(frontier.pop())
-        if producer is not None and producer not in found:
+        if producer is not None and producer not in found and not producer.name.startswith("/dynamic_one/"):
             found.append(producer)
             frontier.extend(i for i in producer.input if i not in init_arrays)
     return found
