@@ -37,6 +37,7 @@ What the rewrite does:
 
 usage: 2_ffc_rewrite.py <in.onnx> <out.onnx>   (in: output of 1_static.py)"""
 import collections
+import os
 import sys
 
 import numpy as np
@@ -44,6 +45,12 @@ import onnx
 from onnx import helper, numpy_helper, shape_inference
 
 src, dst = sys.argv[1], sys.argv[2]
+# Experiment knob: express the Part-2 matmuls as transposed matmuls
+# (M^T @ flat1^T), which the XE90 runtime schedules on the CPU (accurate, slow).
+# Used to measure how much of the end-to-end error those two matmuls cause.
+PART2_T = os.environ.get("FFC_PART2_T") == "1"
+PART2_T_FROM = int(os.environ.get("FFC_PART2_T_FROM", "-1"))  # only blocks with index >= this
+PART2_T_TO = int(os.environ.get("FFC_PART2_T_TO", "36"))  # exclusive upper bound
 model = onnx.load(src)
 inferred = shape_inference.infer_shapes(model, check_type=False, strict_mode=False)
 shapes = {v.name: [d.dim_value or d.dim_param for d in v.type.tensor_type.shape.dim]
@@ -301,7 +308,8 @@ for entry in nodes:
                        M_A, M_B, weight, bias, M_E, M_D, M_E6, M_D6, conv))
 
 # ---- build replacements ----
-for entry, sibling, x_name, out_tensor, (C, H, W, F), cos_w, sin_w, M_A, M_B, weight, bias, M_E, M_D, M_E6, M_D6, conv in transforms:
+for ti, (entry, sibling, x_name, out_tensor, (C, H, W, F), cos_w, sin_w, M_A, M_B, weight, bias, M_E, M_D, M_E6, M_D6, conv) in enumerate(transforms):
+    use_part2_t = PART2_T or (0 <= PART2_T_FROM <= ti < PART2_T_TO)
     tag = "ffc_" + entry.name
     p = tag + "_"
     add_init(p + "k_cos", np.asarray(cos_w, np.float64) / np.sqrt(H))
@@ -344,8 +352,17 @@ for entry, sibling, x_name, out_tensor, (C, H, W, F), cos_w, sin_w, M_A, M_B, we
     build(p + "cat1", "Concat", [p + "trr_t", p + "tri_t"], p + "cat1_t", axis=3)  # [1, C, F, 2H]
     build(p + "flat1", "Reshape", [p + "cat1_t", p + "k_s_flat"], p + "flat1_t")
     # Part 2
-    build(p + "a", "MatMul", [p + "flat1_t", p + "k_MA"], p + "a_t")
-    build(p + "b", "MatMul", [p + "flat1_t", p + "k_MB"], p + "b_t")
+    if use_part2_t:
+        build(p + "flat1T", "Transpose", [p + "flat1_t"], p + "flat1T_t", perm=[1, 0])
+        add_init(p + "k_MA_T", M_A.T)
+        add_init(p + "k_MB_T", M_B.T)
+        build(p + "aT", "MatMul", [p + "k_MA_T", p + "flat1T_t"], p + "aT_t")
+        build(p + "bT", "MatMul", [p + "k_MB_T", p + "flat1T_t"], p + "bT_t")
+        build(p + "a", "Transpose", [p + "aT_t"], p + "a_t", perm=[1, 0])
+        build(p + "b", "Transpose", [p + "bT_t"], p + "b_t", perm=[1, 0])
+    else:
+        build(p + "a", "MatMul", [p + "flat1_t", p + "k_MA"], p + "a_t")
+        build(p + "b", "MatMul", [p + "flat1_t", p + "k_MB"], p + "b_t")
     build(p + "a4", "Reshape", [p + "a_t", p + "k_s_4"], p + "a4_t")
     build(p + "b4", "Reshape", [p + "b_t", p + "k_s_4"], p + "b4_t")
     # Part 3
