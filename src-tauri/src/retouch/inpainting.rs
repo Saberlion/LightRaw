@@ -443,7 +443,12 @@ async fn remove_object(
     app_handle: &tauri::AppHandle,
     cancel: Option<&Arc<AiTaskToken>>,
 ) -> Result<Option<Removal>, String> {
+    let started = std::time::Instant::now();
     let window = RemovalWindow::new(source_image, mask, fill_mask)?;
+    log::info!(
+        "[object-removal] phase window_prep: {} ms",
+        started.elapsed().as_millis()
+    );
     if window.is_thin() {
         return Ok(None);
     }
@@ -456,9 +461,15 @@ async fn remove_object(
         },
         None => RUNNING.lock().await,
     };
+    let t_download = std::time::Instant::now();
     let dir = models::RemovalModels::download(app_handle, &cancelled)
         .await
         .map_err(|e| e.to_string())?;
+    log::info!(
+        "[object-removal] phase download_check: {} ms (total {} ms)",
+        t_download.elapsed().as_millis(),
+        started.elapsed().as_millis()
+    );
     let variation = match repeated {
         true => RandomState::new().build_hasher().finish() as u16,
         false => 0,
@@ -472,6 +483,7 @@ async fn remove_object(
     let npu_removal = false;
     let options = Arc::new(RunOptions::new().map_err(|e| e.to_string())?);
     let token = cancel.cloned();
+    let t_block = std::time::Instant::now();
     let mut removal = tauri::async_runtime::spawn_blocking({
         let options = Arc::clone(&options);
         move || {
@@ -496,6 +508,11 @@ async fn remove_object(
         },
         None => removal.await,
     };
+    log::info!(
+        "[object-removal] phase spawn_blocking (open + remove + park): {} ms; overall: {} ms",
+        t_block.elapsed().as_millis(),
+        started.elapsed().as_millis()
+    );
     removal
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
@@ -685,15 +702,20 @@ pub async fn invoke_generative_replace_with_mask_def(
         return Err("Task cancelled".to_string());
     }
 
-    encode_generated_patch(
+    let t_encode = std::time::Instant::now();
+    let encoded = encode_generated_patch(
         &source_image,
         &final_patch,
         (patch_x, patch_y),
         &blend_mask,
         is_raw,
         removal,
-    )
-    .map(|v| v.to_string())
+    );
+    log::info!(
+        "[object-removal] encode_generated_patch: {} ms",
+        t_encode.elapsed().as_millis()
+    );
+    encoded.map(|v| v.to_string())
 }
 
 pub(crate) fn fill_radius(diagonal: f64) -> u32 {

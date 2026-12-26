@@ -697,15 +697,34 @@ impl RemovalWindow {
         variation: u32,
         stop: &Stop,
     ) -> Result<Option<Removal>> {
+        let t0 = std::time::Instant::now();
         let (generated, alpha) = self.generate(models, variation, stop)?;
+        let t_generate = t0.elapsed().as_millis();
         if keeps_object(&generated, &self.low, &self.object) {
+            log::info!(
+                "[object-removal] phases: generate {} ms; keeps_object rejected (total {} ms)",
+                t_generate,
+                t0.elapsed().as_millis()
+            );
             return Ok(None);
         }
         let area = grown_area(&alpha, &self.hole);
         let fill = leveled(&generated, &self.low, &area);
         let fill = smooth_surfaces(fill, &self.low, &area);
+        let t_fill = t0.elapsed().as_millis();
         let shifts = self.shifts(&fill, &area, variation as u64);
-        Ok(Some(self.textured(&fill, &area, &shifts)))
+        let t_shifts = t0.elapsed().as_millis();
+        let out = self.textured(&fill, &area, &shifts);
+        let t_total = t0.elapsed().as_millis();
+        log::info!(
+            "[object-removal] phases: generate {} ms, keeps+level+smooth {} ms, shifts {} ms, textured {} ms (total {} ms)",
+            t_generate,
+            t_fill - t_generate,
+            t_shifts - t_fill,
+            t_total - t_shifts,
+            t_total
+        );
+        Ok(Some(out))
     }
 
     fn generate(
@@ -720,10 +739,13 @@ impl RemovalWindow {
                 .map(|t| 1.0 - (start + (end - start) * t as f64 / 999.0).powi(2))
                 .product::<f64>() as f32
         });
+        let t0 = std::time::Instant::now();
         let image = Array4::from_shape_fn((1, 3, SIZE, SIZE), |(_, c, y, x)| {
             self.low.get(x, y, c) * 2.0 - 1.0
         });
+        let t_image = t0.elapsed().as_millis();
         let latent = infer(&mut models.encoder, &image, stop)? * LATENT_SCALE;
+        let t_enc = t0.elapsed().as_millis();
         let (signal, noise) = (SIGNAL.sqrt(), (1.0 - *SIGNAL).sqrt());
         let noisy = Array4::from_shape_fn((1, 4, LATENT, LATENT), |(_, c, y, x)| {
             signal * latent[[0, c, y, x]]
@@ -734,7 +756,9 @@ impl RemovalWindow {
             4 => (0..64).any(|i| self.hole[(y * 8 + i / 8) * SIZE + x * 8 + i % 8]) as u8 as f32,
             _ => latent[[0, c - 5, y, x]],
         });
+        let t_before_unet = t0.elapsed().as_millis();
         let output = infer(&mut models.unet, &input, stop)?;
+        let t_unet = t0.elapsed().as_millis();
         let alpha = raster_from((LATENT, LATENT), 1, |x, y, out| {
             out[0] = 1.0 / (1.0 + (-output[[0, 4, y, x]]).exp());
         });
@@ -743,7 +767,9 @@ impl RemovalWindow {
             let known = latent[[0, c, y, x]];
             (known + (predicted - known) * alpha.get(x, y, 0)) / LATENT_SCALE
         });
+        let t_before_dec = t0.elapsed().as_millis();
         let decoded = infer(&mut models.decoder, &cleaned, stop)?;
+        let t_dec = t0.elapsed().as_millis();
         let generated = raster_from((SIZE, SIZE), 3, |x, y, out| {
             for (c, out) in out.iter_mut().enumerate() {
                 *out = ((decoded[[0, c, y, x]] + 1.0) * 0.5).clamp(0.0, 1.0);
@@ -753,6 +779,18 @@ impl RemovalWindow {
             let at = |v: usize| (v as f32 + 0.5) / 8.0 - 0.5;
             alpha.bicubic(at(x), at(y), out);
         });
+        let t_end = t0.elapsed().as_millis();
+        log::info!(
+            "[object-removal] generate: prep {} | encoder {} | mid {} | unet {} | mid2 {} | decoder {} | tail {} | total {} ms",
+            t_image,
+            t_enc - t_image,
+            t_before_unet - t_enc,
+            t_unet - t_before_unet,
+            t_before_dec - t_unet,
+            t_dec - t_before_dec,
+            t_end - t_dec,
+            t_end,
+        );
         Ok((generated, alpha))
     }
 

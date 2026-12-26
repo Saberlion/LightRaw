@@ -1363,10 +1363,14 @@ impl Drop for OrtThreadScope {
 /// usable cores (capped at 16).
 #[cfg(target_env = "ohos")]
 fn object_removal_ort_threads() -> usize {
-    std::thread::available_parallelism()
+    // available_parallelism honours the app's cgroup CPU quota (9 here, while
+    // the affinity mask is all 14 cores).  ort_bench on the same device showed
+    // 14 threads still faster than 8 for these two models (encoder 17.2->14.9 s,
+    // decoder 37.3->31.4 s), so oversubscribe a little: 2x the quota, capped 16.
+    let base = std::thread::available_parallelism()
         .map(|n| n.get())
-        .unwrap_or(0)
-        .min(16)
+        .unwrap_or(4);
+    (base * 2).clamp(8, 16)
 }
 
 #[cfg(target_os = "macos")]
