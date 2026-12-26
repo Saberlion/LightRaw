@@ -2275,6 +2275,20 @@ static WEBVIEW_FIRST_FRAME_STABLE: std::sync::atomic::AtomicBool =
 pub fn webview_first_frame_stable(app_handle: tauri::AppHandle) {
     let already = WEBVIEW_FIRST_FRAME_STABLE.swap(true, Ordering::AcqRel);
 
+    // Validation-only escape hatch (2026-12-26, docs/npu/STARTUP_CRASH_B312_ANALYSIS.md):
+    // the Maleoon B312/B326 drivers SIGSEGV inside wgpu `Device::new` at the first
+    // `vkCreateDescriptorSetLayout`. With this marker file present the app stays in
+    // its existing no-GPU degraded mode (every GPU call site already has that path),
+    // so app-level NPU checks — which use the CANN runtime, not wgpu — can be run
+    // through the devtools CDP bridge. It does not fix the crash; never ship it.
+    #[cfg(target_env = "ohos")]
+    if std::path::Path::new("/data/storage/el2/base/files/appdata/skip_gpu_init").exists() {
+        log::warn!(
+            "[deferred-gpu-init] skipped: skip_gpu_init marker present (no-GPU degraded validation mode)"
+        );
+        return;
+    }
+
     #[cfg(all(target_env = "ohos", not(target_arch = "x86_64")))]
     if !already {
         // Settle off the main thread (so the entrance animation is never
