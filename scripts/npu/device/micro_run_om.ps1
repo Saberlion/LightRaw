@@ -17,10 +17,12 @@ foreach ($m in $models) {
     $ins = @(Get-ChildItem $stage -Filter "$name.in*.bin" | Sort-Object { [int]($_.BaseName -replace '.*\.in', '') })
     $gold = @(Get-ChildItem $stage -Filter "$name.gold*.bin" | Sort-Object { [int]($_.BaseName -replace '.*\.gold', '') })
     $argList = ($ins | ForEach-Object { $_.Name }) -join ' '
-    $o = hdc -t $Target shell "cd $Dev && export LD_LIBRARY_PATH=$Dev && ./om_run_perf $($m.Name) out_$name $argList" 2>&1 | ForEach-Object { "$_" }
+    $o = hdc -t $Target shell "cd $Dev && export LD_LIBRARY_PATH=$Dev && hilog -r >/dev/null 2>&1; ./om_run_perf $($m.Name) out_$name $argList; hilog -x 2>/dev/null | grep -E 'om_run_perf' > hilog_$name.txt" 2>&1 | ForEach-Object { "$_" }
     $run = ($o | Where-Object { $_ -match 'Run =' }) -join ' '
     if (-not $run) { $run = 'no Run line: ' + (($o | Where-Object { $_ -notmatch 'Unable to open' } | Select-Object -Last 2) -join ' ') }
     "$name : $run"
+    $flag = hdc -t $Target shell "cd $Dev && (grep -qiE 'rollback to CPU' hilog_$name.txt && echo 'ROLLBACK') ; grep -E 'succ\[0\]' hilog_$name.txt | sed -E 's/.*type=([A-Za-z0-9]*)\].*/\1/' | sort | uniq -c | sort -rn | tr '\n' ' '" 2>&1 | ForEach-Object { "$_" }
+    if (($flag -join ' ').Trim()) { "   device log: $(($flag -join ' ').Trim())" }
     $k = 0
     foreach ($g in $gold) { hdc -t $Target file recv "$Dev/out_$name.$k.bin" "$stage\$name.dev$k.bin" 2>$null | Out-Null; $k++ }
 }

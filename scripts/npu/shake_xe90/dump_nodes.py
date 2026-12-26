@@ -20,7 +20,11 @@ def np_round(flat):
 
 shown = 0
 for idx, n in enumerate(m.graph.node):
-    if not n.name.startswith(prefix):
+    if prefix.startswith('@'):
+        lo, count = (int(v) for v in prefix[1:].split(':'))
+        if not (lo <= idx < lo + count):
+            continue
+    elif not n.name.startswith(prefix):
         continue
     if n.op_type == "Constant":
         continue
