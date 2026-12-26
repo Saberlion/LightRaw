@@ -290,6 +290,27 @@ pub fn get_or_init_gpu_context(
     state: &tauri::State<AppState>,
     #[cfg_attr(target_os = "android", allow(unused_variables))] app_handle: &tauri::AppHandle,
 ) -> Result<GpuContext, String> {
+    // Validation-only (no-GPU degraded mode): when the skip_gpu_init marker
+    // exists, refuse GPU context creation at EVERY call site, not just the
+    // deferred first-frame warmup in `webview_first_frame_stable`. Some
+    // background paths (e.g. `library::thumbnails::regenerate_thumbnails`
+    // after `apply_adjustments_to_paths`) call `get_or_init_gpu_context` and
+    // create a wgpu device from a tokio worker — on XE90 that is the same
+    // `vkCreateDescriptorSetLayout` Maleoon SEGV as the startup crash
+    // (cppcrash 2026-12-26 19:20:49). Returning an error lets those paths
+    // degrade instead of killing the app, so app-level NPU validation jobs can
+    // run. Never ship this.
+    #[cfg(target_env = "ohos")]
+    if std::path::Path::new("/data/storage/el2/base/files/appdata/skip_gpu_init").exists() {
+        log::warn!(
+            "[deferred-gpu-init] get_or_init_gpu_context refused: skip_gpu_init marker present (no-GPU degraded validation mode)"
+        );
+        return Err(
+            "skip_gpu_init marker present: GPU disabled (no-GPU degraded validation mode)"
+                .to_string(),
+        );
+    }
+
     // OHOS first-frame gate (see wait_for_gpu_window): throttle the FIRST GPU
     // init of the process behind the webview's stable first frames, before
     // the context lock is taken, so context peeks (gpu_status /
