@@ -74,4 +74,12 @@ CPU 基线（XE90，ONNX Runtime 4 线程）：每块 13.7 秒。
 
 ## X90
 
-同一个模型在 X90 上不可用：OMG 编译 `.omc` 时有 136 个节点放到 NPU 上（82 个 LayerNorm、54 个 FFN 里的增益乘法），`.om` 在 X90 上一块要 96 秒。X90 的 CPU 本身比 XE90 快，继续用 ONNX Runtime。
+在 X90 上试过三种写法，都不可行：
+
+| 写法 | X90 编译器报告放到 NPU 上的节点 |
+|---|---|
+| 用 LayerNormalization 算子（即 XE90 的版本） | 136 个（82 个 LayerNorm、54 个增益乘法） |
+| 保留手写的 LayerNorm 链，增益乘法改成 4 维广播（`4_x90_gain.py`，与原模型等价） | 302 个（ReduceMean、Sqrt、Mul 等） |
+| 同一个 `.om` 文件直接放到 X90 上 | 能运行，但一块要 96 秒 |
+
+也就是说 X90 的编译器既没有这些形状的 LayerNormalization 核，也没有手写链里各步的核（X90 上其他模型的归一化用的是自定义计算核）。要做 X90 版本需要写自定义核并走宿主链，工程量大，没有继续。X90 的 CPU 本身比 XE90 快（一块 9.4 秒），继续用 ONNX Runtime。
