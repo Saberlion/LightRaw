@@ -183,3 +183,9 @@ logit 误差 mean 0.077、p99 0.48、max 6.57；|logit| 0–1 时 mean 0.030，3
 ## X90
 
 X90 上不做：之前测得 NPU 版本（5.17 秒）与 CPU 回退（5.08 秒）耗时相同；这里的 `.om` 在 X90 上不能使用。
+
+**2026-12-26 实测 `lama_xe90.om` 在 X90（`3QC0124C03000184`）**：能加载，`partition type NPU:1, CPU:0`（没有回退 CPU、0 个 unsupported 节点），但运行 ~6.84 s 后失败：
+`Model Execute failed: errCode=0x56060020`；`Report: … [executor_convTranspose_fp16_tiling1_cutHW_fp16out_filterL0], err=0x56060020` → **失败点是解码器的 ConvTranspose 核**；
+`Run = 1443629064 (0x560c0808)`，没有输出。PerfMode 0 / 2 / 3 / 4 同样失败（17.3 / 14.4 / 7.8 / 6.8 s）。
+所以 X90 保持 `lama_fp32w.om`（回退 CPU，5078 ms）；要上 NPU 得先把 ConvTranspose 改写成 X90 能接受的等价形式（如 upsample + conv），
+而历史上 X90 的 NPU 版本的耗时与 CPU 几乎相同，收益存疑。
