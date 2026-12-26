@@ -1,17 +1,18 @@
 # Run a directory of micro models (.om + <name>.in<k>.bin + <name>.gold<k>.bin) on
 # a device and compare every output with its gold (cosine over finite entries).
-# usage: powershell -File micro_run_om.ps1 -WslDir /home/w/cann92/work/skmicro [-Target <id>]
-param([string]$WslDir = '/home/w/cann92/work/skmicro', [string]$Target = '7QB0126509000017', [string]$Dev = '/data/local/tmp/micro')
+# usage: powershell -File micro_run_om.ps1 -WslDir /home/w/cann92/work/skmicro [-Target <id>] [-Ext om|omc]
+#   -Ext omc (X90 form-16 container) instead of om (XE90) for the models to run.
+param([string]$WslDir = '/home/w/cann92/work/skmicro', [string]$Target = '7QB0126509000017', [string]$Dev = '/data/local/tmp/micro', [string]$Ext = 'om')
 $repo = 'C:\workspace\LightRaw'
 $stage = "$repo\tmp-npu\microstage"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
-wsl -d Ubuntu-24.04 -- bash -lc "rm -f $WslDir/*.dev*.bin; cp $WslDir/*.om $WslDir/*.in*.bin $WslDir/*.gold*.bin /mnt/c/workspace/LightRaw/tmp-npu/microstage/ 2>/dev/null" 2>$null
+    wsl -d Ubuntu-24.04 -- bash -lc "rm -f $WslDir/*.dev*.bin; cp $WslDir/*.$Ext $WslDir/*.in*.bin $WslDir/*.gold*.bin /mnt/c/workspace/LightRaw/tmp-npu/microstage/ 2>/dev/null" 2>$null
 hdc -t $Target shell "rm -rf $Dev; mkdir -p $Dev" 2>$null | Out-Null
 $files = @(Get-ChildItem $stage -File) + @(Get-Item "$repo\tmp-npu\devbin\om_run_perf")
 foreach ($f in $files) { hdc -t $Target file send $f.FullName "$Dev/$($f.Name)" 2>$null | Out-Null }
 hdc -t $Target shell "cd $Dev && chmod 755 om_run_perf" 2>$null | Out-Null
-$models = Get-ChildItem $stage -Filter '*.om' | Sort-Object Name
+    $models = Get-ChildItem $stage -Filter "*.$Ext" | Sort-Object Name
 foreach ($m in $models) {
     $name = $m.BaseName
     $ins = @(Get-ChildItem $stage -Filter "$name.in*.bin" | Sort-Object { [int]($_.BaseName -replace '.*\.in', '') })
@@ -30,8 +31,9 @@ wsl -d Ubuntu-24.04 -- bash -lc "cp /mnt/c/workspace/LightRaw/tmp-npu/microstage
 $py = @'
 import os, sys, glob, numpy as np
 d = sys.argv[1]
-for om in sorted(glob.glob(os.path.join(d, "*.om"))):
-    name = os.path.basename(om)[:-3]
+ext = sys.argv[2] if len(sys.argv) > 2 else "om"
+for om in sorted(glob.glob(os.path.join(d, "*." + ext))):
+    name = os.path.basename(om)[:-(len(ext) + 1)]
     golds = sorted(glob.glob(os.path.join(d, name + ".gold*.bin")), key=lambda p: int(p.rsplit(".gold", 1)[1].split(".")[0]))
     for k, g in enumerate(golds):
         dev = os.path.join(d, "%s.dev%d.bin" % (name, k))
@@ -49,5 +51,5 @@ for om in sorted(glob.glob(os.path.join(d, "*.om"))):
 $pyfile = "$repo\tmp-npu\micro_cmp_om.py"
 [IO.File]::WriteAllText($pyfile, $py.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
 $pyfileWsl = (wsl -d Ubuntu-24.04 -- wslpath -a "$pyfile" 2>$null | Select-Object -First 1)
-$c = wsl -d Ubuntu-24.04 -- /home/w/cann92/venv310/bin/python $pyfileWsl $WslDir 2>&1 | ForEach-Object { "$_" }
+    $c = wsl -d Ubuntu-24.04 -- /home/w/cann92/venv310/bin/python $pyfileWsl $WslDir $Ext 2>&1 | ForEach-Object { "$_" }
 $c | Where-Object { $_ -notmatch 'localhost|NAT|WSL|^\s*$|^w s l' }
