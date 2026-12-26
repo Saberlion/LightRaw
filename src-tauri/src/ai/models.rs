@@ -2403,27 +2403,41 @@ impl RemovalModels {
         };
         #[cfg(target_env = "ohos")]
         let (encoder, decoder) = {
-            let (mut enc_cann, mut dec_cann) = (None, None);
+            // Reuse the parked sessions (X90: the CANN `.omc` OmModels; XE90:
+            // the ORT encoder/decoder) instead of rebuilding them every call.
+            let mut enc = take_parked_session(ParkedModel::RemovalEncoder);
+            let mut dec = take_parked_session(ParkedModel::RemovalDecoder);
             if npu {
-                enc_cann = cann_object_removal_session(
-                    dir,
-                    OSOR_ENCODER_OMC_FILENAME,
-                    osor_encoder_omc_contract_matches,
-                    "osor-sdxl/osor_sdxl_encoder_fp16.onnx",
-                );
-                dec_cann = cann_object_removal_session(
-                    dir,
-                    OSOR_DECODER_OMC_FILENAME,
-                    osor_decoder_omc_contract_matches,
-                    "osor-sdxl/osor_sdxl_decoder_fp16.onnx",
-                );
+                // X90: rebuild only when the parked session is missing or not a
+                // CANN one. XE90 has no `.omc` files, so this returns None and
+                // the parked ORT session is kept.
+                if !enc.as_ref().is_some_and(|s| s.has_cann_om())
+                    && let Some(cann) = cann_object_removal_session(
+                        dir,
+                        OSOR_ENCODER_OMC_FILENAME,
+                        osor_encoder_omc_contract_matches,
+                        "osor-sdxl/osor_sdxl_encoder_fp16.onnx",
+                    )
+                {
+                    enc = Some(cann);
+                }
+                if !dec.as_ref().is_some_and(|s| s.has_cann_om())
+                    && let Some(cann) = cann_object_removal_session(
+                        dir,
+                        OSOR_DECODER_OMC_FILENAME,
+                        osor_decoder_omc_contract_matches,
+                        "osor-sdxl/osor_sdxl_decoder_fp16.onnx",
+                    )
+                {
+                    dec = Some(cann);
+                }
             }
             (
-                match enc_cann {
+                match enc {
                     Some(s) => s,
                     None => session(ParkedModel::RemovalEncoder, "osor_sdxl_encoder_fp16.onnx")?,
                 },
-                match dec_cann {
+                match dec {
                     Some(s) => s,
                     None => session(ParkedModel::RemovalDecoder, "osor_sdxl_decoder_fp16.onnx")?,
                 },

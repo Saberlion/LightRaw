@@ -221,9 +221,11 @@ pub struct UnetConsts {
 pub struct UnetChain {
     pub steps: Vec<UnetStep>,
     pub consts: UnetConsts,
-    /// Keep the loaded `OmModel`s alive between runs. XE90 only: its `.om`
-    /// restore is ~3 s per segment (40.8 s for 13), so keeping them loaded
-    /// turns every later run into a 2.6 s one; the first run pays 38 s.
+    /// Keep the loaded `OmModel`s alive between runs. XE90: its `.om` restore
+    /// is ~3 s per segment (40.8 s for 13), so keeping them loaded turns every
+    /// later run into a 2.6 s one; the first run pays 38 s. X90: the 7 `.omc`
+    /// models also init in ~2 s per run; the device has 32 GB RAM, so they are
+    /// cached too (first run pays the init, later runs ~3.7 s).
     cache: bool,
     loaded: Mutex<Option<Vec<OmModel>>>,
 }
@@ -282,7 +284,7 @@ impl UnetChain {
     /// X90: resolve the 7 `.omc` segments from `models_dir` (flat files).
     /// `None` when any segment or one of the 3 constants is missing.
     pub fn from_dir(models_dir: &Path) -> Option<UnetChain> {
-        build_chain(models_dir, UNET_CHAIN_STEPS, false)
+        build_chain(models_dir, UNET_CHAIN_STEPS, true)
     }
 
     /// XE90: resolve the 13 `.om` segments from `models_dir`. The loaded
@@ -294,10 +296,8 @@ impl UnetChain {
     /// Run the chain for one `[1,9,96,96]` f32 latent and return the
     /// `[1,5,96,96]` f32 UNet output (flattened).
     ///
-    /// X90: models are created and dropped one at a time (restore → init → run
-    /// → destroy), keeping memory low (init is only ~1.5 s there). XE90: the
-    /// 13 `.om` models are loaded on the first call and kept alive — their
-    /// restore is ~3 s per segment.
+    /// Both chains keep their loaded `OmModel`s alive after the first run
+    /// (X90 7 × `.omc`, XE90 13 × `.om`); `warm()` loads them ahead of time.
     ///
     /// Tensors are matched by their runtime names
     /// (`HIAI_MR_BuiltModel_Get{Input,Output}TensorName`), which are the ONNX
