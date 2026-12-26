@@ -2361,20 +2361,28 @@ impl RemovalModels {
                 session(ParkedModel::RemovalDecoder, "osor_sdxl_decoder_fp16.onnx")?,
             )
         };
-        // OHOS/X90: the UNet can run as a 7-segment `.omc` chain when all 7
-        // segments + 3 constant inputs are side-loaded in the models dir
-        // (docs/npu/OSOR_UNET_NPU.md); any miss keeps it on ORT.
-        #[cfg(target_env = "ohos")]
-        let unet_cann = if npu {
-            cann_unet_chain_session(dir)
-        } else {
-            None
-        };
-        #[cfg(not(target_env = "ohos"))]
-        let unet_cann: Option<ModelSession> = None;
-        let unet = match unet_cann {
-            Some(chain) => chain,
-            None => session(ParkedModel::RemovalUnet, "osor_sdxl_unet_q8.onnx")?,
+        // OHOS: the UNet can run as a segmented CANN chain when the segment
+        // files + 3 constant inputs are side-loaded in the models dir
+        // (docs/npu/OSOR_UNET_NPU.md): X90 7 × `.omc`, XE90 13 × `.om`.
+        // Reuse a parked session first: the XE90 chain keeps its 13 loaded
+        // models inside the session, so parking is what makes that cache
+        // survive between object-removal calls. Any miss → ORT.
+        let unet = match take_parked_session(ParkedModel::RemovalUnet) {
+            Some(parked) => parked,
+            None => {
+                #[cfg(target_env = "ohos")]
+                let unet_cann = if npu {
+                    cann_unet_chain_session(dir).or_else(|| cann_unet_chain_session_xe90(dir))
+                } else {
+                    None
+                };
+                #[cfg(not(target_env = "ohos"))]
+                let unet_cann: Option<ModelSession> = None;
+                match unet_cann {
+                    Some(chain) => chain,
+                    None => session(ParkedModel::RemovalUnet, "osor_sdxl_unet_q8.onnx")?,
+                }
+            }
         };
         Ok(Self {
             encoder,
@@ -3309,6 +3317,26 @@ fn cann_unet_chain_session(dir: &Path) -> Option<ModelSession> {
     ))
 }
 
+/// OHOS: open the XE90 OSOR-SDXL UNet as its 13-segment `.om` chain. The
+/// returned chain caches its 13 loaded `OmModel`s across runs (`.om` restore
+/// is ~3 s per segment; after the first call a run costs 2.6 s instead of
+/// 38 s). `ort_filename` is the path relative to the models dir used if a
+/// run-time NPU failure demotes the session to ORT.
+#[cfg(target_env = "ohos")]
+fn cann_unet_chain_session_xe90(dir: &Path) -> Option<ModelSession> {
+    let models_dir = dir.parent().unwrap_or(dir);
+    let chain = crate::ai::unet_chain::UnetChain::from_dir_xe90(models_dir)?;
+    log::info!("NPU mode: using CANN .om object-removal UNet chain (13 segments, XE90).");
+    crate::register_exit_handler();
+    Some(ModelSession::unet_chain(
+        chain,
+        OrtFallback {
+            models_dir: models_dir.to_path_buf(),
+            filename: "osor-sdxl/osor_sdxl_unet_q8.onnx",
+        },
+    ))
+}
+
 /// OHOS: whether this object-removal run should take the CANN path for the
 /// encoder/decoder. Needs the shared NPU backend toggle, an X90-class device
 /// (`.omc` is form-16 — XE90 rejects it) and both `.omc` artefacts (bundled
@@ -3325,29 +3353,31 @@ pub fn object_removal_npu_available(app_handle: &tauri::AppHandle, dir: &Path) -
         return false;
     }
     let models_dir = dir.parent().unwrap_or(dir);
-    if !device_takes_omc(app_handle, models_dir) {
-        return false;
-    }
-    let mut enc_dec = true;
-    for name in [OSOR_ENCODER_OMC_FILENAME, OSOR_DECODER_OMC_FILENAME] {
-        let present = match provision_bundled_model(app_handle, name) {
-            Ok(Some(path)) => path.exists(),
-            Ok(None) => models_dir.join(name).exists(),
-            Err(e) => {
-                log::warn!("NPU mode: bundled {name} extraction failed ({e})");
-                models_dir.join(name).exists()
+    if device_takes_omc(app_handle, models_dir) {
+        let mut enc_dec = true;
+        for name in [OSOR_ENCODER_OMC_FILENAME, OSOR_DECODER_OMC_FILENAME] {
+            let present = match provision_bundled_model(app_handle, name) {
+                Ok(Some(path)) => path.exists(),
+                Ok(None) => models_dir.join(name).exists(),
+                Err(e) => {
+                    log::warn!("NPU mode: bundled {name} extraction failed ({e})");
+                    models_dir.join(name).exists()
+                }
+            };
+            if !present {
+                log::info!("NPU mode: {name} missing; that part of object removal stays on ORT.");
+                enc_dec = false;
             }
-        };
-        if !present {
-            log::info!("NPU mode: {name} missing; that part of object removal stays on ORT.");
-            enc_dec = false;
         }
+        if enc_dec {
+            return true;
+        }
+        // the UNet chain alone still qualifies (encoder/decoder then stay on ORT)
+        return crate::ai::unet_chain::UnetChain::from_dir(models_dir).is_some();
     }
-    if enc_dec {
-        return true;
-    }
-    // the UNet chain alone still qualifies (encoder/decoder then stay on ORT)
-    crate::ai::unet_chain::UnetChain::from_dir(models_dir).is_some()
+    // XE90 (`.omc` rejected): only the UNet 13-segment `.om` chain can run on
+    // the NPU; the encoder/decoder stay on ORT.
+    crate::ai::unet_chain::UnetChain::from_dir_xe90(models_dir).is_some()
 }
 
 pub async fn with_lama<T>(
