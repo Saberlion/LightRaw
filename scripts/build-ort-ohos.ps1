@@ -177,6 +177,56 @@ if (Test-Path $halfgemm) {
   }
 }
 
+# ---------- patch: POSIX device discovery must expose the CPU device ----------
+# ORT 1.22's POSIX DeviceDiscovery is a stub that returns an empty set, so the
+# environment has no OrtEpDevice entries and the ort crate 2.0.0-rc.15
+# auto-device policy (`with_auto_device(PreferCPU)`, used since the 2026-11-26
+# upstream merge) fails every session creation with
+#   PreferCpuEpPolicy ... "No CPU based execution providers were found."
+# (docs/npu/APP_LEVEL_VALIDATION_2026-12-26.md). Windows discovery adds the CPU
+# device via SetupAPI; mirror just that on POSIX. Idempotent.
+$discovery = Join-Path $ortDir 'onnxruntime\core\platform\posix\device_discovery.cc'
+if (Test-Path $discovery) {
+  $src = Get-Content $discovery -Raw
+  if ($src -notmatch 'LightRaw OHOS patch') {
+    Write-Host '==> patching posix/device_discovery.cc: expose the CPU hardware device'
+    $patched = @'
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License.
+
+#include "core/platform/device_discovery.h"
+
+#include "core/session/abi_devices.h"
+
+namespace onnxruntime {
+std::unordered_set<OrtHardwareDevice> DeviceDiscovery::DiscoverDevicesForPlatform() {
+  std::unordered_set<OrtHardwareDevice> devices;
+
+  // LightRaw OHOS patch (2026-12-26): expose the default CPU hardware device.
+  // ORT 1.22's POSIX discovery is a stub that returns an empty set, so the
+  // environment has no OrtEpDevice entries at all. The ort crate 2.0.0-rc.15
+  // `with_auto_device(AutoDevicePolicy::PreferCPU)` policy then cannot find a
+  // CPU device and every session creation fails with
+  //   "No CPU based execution providers were found."
+  // (see docs/npu/APP_LEVEL_VALIDATION_2026-12-26.md). On Windows the setup API
+  // discovery adds the CPU device; mirror just that here.
+  OrtHardwareDevice cpu{};
+  cpu.type = OrtHardwareDeviceType_CPU;
+  cpu.vendor_id = 0;
+  cpu.device_id = 0;
+  cpu.vendor = "unknown";
+  devices.emplace(std::move(cpu));
+
+  return devices;
+}
+}  // namespace onnxruntime
+'@
+    [System.IO.File]::WriteAllText($discovery, $patched)
+  } else {
+    Write-Host '==> posix device discovery patch already applied (skipping)'
+  }
+}
+
 # ---------- CMake configure ----------
 # Minimal, OHOS-friendly feature set: shared ONNX Runtime, CPU EP only
 # (DirectML/CUDA/QNN/NNAPI/XNNPACK/... are desktop/Android-specific), no
