@@ -16,4 +16,6 @@ pub mod separation;
 pub mod shake_reduction;
 pub mod speech;
 pub mod tiling;
+#[cfg(target_env = "ohos")]
+pub mod unet_chain;
 pub mod upscale;

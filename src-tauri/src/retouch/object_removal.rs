@@ -547,30 +547,47 @@ fn infer(session: &mut ModelSession, input: &Array4<f32>, stop: &Stop) -> Result
     #[cfg(target_env = "ohos")]
     {
         let result = session.cann_run("object removal", |cann| {
-            let crate::ai::models::CannModel::Plain(model) = cann else {
-                anyhow::bail!("unexpected CANN graph for the object-removal model")
-            };
-            let values = input
-                .as_slice()
-                .ok_or_else(|| anyhow!("object-removal input tensor is not contiguous"))?;
-            model.write_input_f32(0, values)?;
-            model.run()?;
-            let output = model.read_output_f32(0)?;
-            let dims: Vec<usize> = model
-                .output_info(0)
-                .ok_or_else(|| anyhow!("object-removal output has no tensor descriptor"))?
-                .dims
-                .iter()
-                .map(|&d| d as usize)
-                .collect();
-            ensure!(
-                dims.len() == 4,
-                "object-removal NPU output is not 4-D: {dims:?}"
-            );
-            let output = Array4::from_shape_vec((dims[0], dims[1], dims[2], dims[3]), output)
-                .map_err(|e| anyhow!("object-removal NPU output reshape failed: {e}"))?;
-            ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
-            Ok(output)
+            match cann {
+                crate::ai::models::CannModel::Plain(model) => {
+                    let values = input
+                        .as_slice()
+                        .ok_or_else(|| anyhow!("object-removal input tensor is not contiguous"))?;
+                    model.write_input_f32(0, values)?;
+                    model.run()?;
+                    let output = model.read_output_f32(0)?;
+                    let dims: Vec<usize> = model
+                        .output_info(0)
+                        .ok_or_else(|| anyhow!("object-removal output has no tensor descriptor"))?
+                        .dims
+                        .iter()
+                        .map(|&d| d as usize)
+                        .collect();
+                    ensure!(
+                        dims.len() == 4,
+                        "object-removal NPU output is not 4-D: {dims:?}"
+                    );
+                    let output =
+                        Array4::from_shape_vec((dims[0], dims[1], dims[2], dims[3]), output)
+                            .map_err(|e| {
+                                anyhow!("object-removal NPU output reshape failed: {e}")
+                            })?;
+                    ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+                    Ok(output)
+                }
+                // X90: the UNet is a 7-segment `.omc` chain (the encoder and
+                // decoder above are single `.omc` graphs).
+                crate::ai::models::CannModel::UnetChain(chain) => {
+                    let values = input
+                        .as_slice()
+                        .ok_or_else(|| anyhow!("object-removal input tensor is not contiguous"))?;
+                    let output = chain.run(values)?;
+                    let output = Array4::from_shape_vec((1, 5, LATENT, LATENT), output)
+                        .map_err(|e| anyhow!("unet chain output reshape failed: {e}"))?;
+                    ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+                    Ok(output)
+                }
+                _ => anyhow::bail!("unexpected CANN graph for the object-removal model"),
+            }
         })?;
         if let Some(output) = result {
             return Ok(output);

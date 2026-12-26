@@ -2467,6 +2467,33 @@ pub mod om {
             Ok(())
         }
 
+        /// Copy raw bytes into input `idx`'s ION buffer — for graphs whose
+        /// input dtype is fp16 (the OSOR UNet chain boundary tensors) or any
+        /// other dtype the typed writers do not cover.
+        pub fn write_input_bytes(&self, idx: usize, bytes: &[u8]) -> Result<()> {
+            let Some(slot) = self.input_slots.get(idx) else {
+                anyhow::bail!(
+                    "no input tensor {idx} (model has {})",
+                    self.input_slots.len()
+                );
+            };
+            if bytes.len() != slot.byte_size {
+                anyhow::bail!(
+                    "input {idx} ('{}'): got {} bytes, expected {}",
+                    slot.name,
+                    bytes.len(),
+                    slot.byte_size
+                );
+            }
+            // SAFETY: slot.data points at the buffer's writable data region of
+            // byte_size bytes (validated at init); the caller's slice has
+            // exactly that length.
+            unsafe {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), slot.data, bytes.len());
+            };
+            Ok(())
+        }
+
         /// Execute the model. Inputs must have been filled via
         /// `write_input_f32`; afterwards outputs are read with
         /// `read_output_f32`.
@@ -2505,6 +2532,24 @@ pub mod om {
             unsafe {
                 std::ptr::copy_nonoverlapping(slot.data.cast::<f32>(), out.as_mut_ptr(), n);
             };
+            Ok(out)
+        }
+
+        /// Copy the raw bytes of output `idx`'s ION buffer — for fp16 outputs
+        /// (e.g. the OSOR UNet chain boundary tensors).
+        pub fn read_output_bytes(&self, idx: usize) -> Result<Vec<u8>> {
+            let Some(slot) = self.output_slots.get(idx) else {
+                anyhow::bail!(
+                    "no output tensor {idx} (model has {})",
+                    self.output_slots.len()
+                );
+            };
+            let mut out = vec![0u8; slot.byte_size];
+            // SAFETY: slot.data points at the buffer's readable data region
+            // filled by the last successful run().
+            unsafe {
+                std::ptr::copy_nonoverlapping(slot.data, out.as_mut_ptr(), slot.byte_size);
+            }
             Ok(out)
         }
     }

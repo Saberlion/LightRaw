@@ -154,7 +154,8 @@ fn sam_encoder_npu(
             out
         }
         crate::ai::models::CannModel::Esam3Encoder(_)
-        | crate::ai::models::CannModel::Esam3Decoder(_) => {
+        | crate::ai::models::CannModel::Esam3Decoder(_)
+        | crate::ai::models::CannModel::UnetChain(_) => {
             anyhow::bail!("unexpected CANN graph for the SAM ViT-b encoder")
         }
     };

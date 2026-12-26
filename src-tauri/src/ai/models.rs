@@ -1099,6 +1099,8 @@ pub enum CannModel {
     Esam3Decoder(Box<Esam3DecoderOm>),
     /// XE90 SAM ViT-b encoder — 29-segment `.om` chain.
     SamChain(crate::ai::sam_chain::SamChain),
+    /// X90 OSOR-SDXL UNet — 7-segment `.omc` chain (docs/npu/OSOR_UNET_NPU.md).
+    UnetChain(crate::ai::unet_chain::UnetChain),
 }
 
 /// OHOS: the two halves of the NPU ESAM3 decoder.
@@ -1280,6 +1282,17 @@ impl ModelSession {
                 model,
                 geometry,
             }))),
+            ort_fallback: Some(fallback),
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn unet_chain(chain: crate::ai::unet_chain::UnetChain, fallback: OrtFallback) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            cann: Some(CannModel::UnetChain(chain)),
             ort_fallback: Some(fallback),
         }
     }
@@ -2348,9 +2361,24 @@ impl RemovalModels {
                 session(ParkedModel::RemovalDecoder, "osor_sdxl_decoder_fp16.onnx")?,
             )
         };
+        // OHOS/X90: the UNet can run as a 7-segment `.omc` chain when all 7
+        // segments + 3 constant inputs are side-loaded in the models dir
+        // (docs/npu/OSOR_UNET_NPU.md); any miss keeps it on ORT.
+        #[cfg(target_env = "ohos")]
+        let unet_cann = if npu {
+            cann_unet_chain_session(dir)
+        } else {
+            None
+        };
+        #[cfg(not(target_env = "ohos"))]
+        let unet_cann: Option<ModelSession> = None;
+        let unet = match unet_cann {
+            Some(chain) => chain,
+            None => session(ParkedModel::RemovalUnet, "osor_sdxl_unet_q8.onnx")?,
+        };
         Ok(Self {
             encoder,
-            unet: session(ParkedModel::RemovalUnet, "osor_sdxl_unet_q8.onnx")?,
+            unet,
             decoder,
         })
     }
@@ -3262,6 +3290,25 @@ fn cann_object_removal_session(
     }
 }
 
+/// OHOS: open the X90 OSOR-SDXL UNet as its 7-segment `.omc` chain. `None`
+/// (missing file, constant size mismatch) → the caller builds the ORT session.
+/// `ort_filename` is the path relative to the models dir used if a run-time
+/// NPU failure demotes the session to ORT.
+#[cfg(target_env = "ohos")]
+fn cann_unet_chain_session(dir: &Path) -> Option<ModelSession> {
+    let models_dir = dir.parent().unwrap_or(dir);
+    let chain = crate::ai::unet_chain::UnetChain::from_dir(models_dir)?;
+    log::info!("NPU mode: using CANN .omc object-removal UNet chain (7 segments).");
+    crate::register_exit_handler();
+    Some(ModelSession::unet_chain(
+        chain,
+        OrtFallback {
+            models_dir: models_dir.to_path_buf(),
+            filename: "osor-sdxl/osor_sdxl_unet_q8.onnx",
+        },
+    ))
+}
+
 /// OHOS: whether this object-removal run should take the CANN path for the
 /// encoder/decoder. Needs the shared NPU backend toggle, an X90-class device
 /// (`.omc` is form-16 — XE90 rejects it) and both `.omc` artefacts (bundled
@@ -3281,6 +3328,7 @@ pub fn object_removal_npu_available(app_handle: &tauri::AppHandle, dir: &Path) -
     if !device_takes_omc(app_handle, models_dir) {
         return false;
     }
+    let mut enc_dec = true;
     for name in [OSOR_ENCODER_OMC_FILENAME, OSOR_DECODER_OMC_FILENAME] {
         let present = match provision_bundled_model(app_handle, name) {
             Ok(Some(path)) => path.exists(),
@@ -3291,11 +3339,15 @@ pub fn object_removal_npu_available(app_handle: &tauri::AppHandle, dir: &Path) -
             }
         };
         if !present {
-            log::info!("NPU mode: {name} missing; object removal stays on ORT.");
-            return false;
+            log::info!("NPU mode: {name} missing; that part of object removal stays on ORT.");
+            enc_dec = false;
         }
     }
-    true
+    if enc_dec {
+        return true;
+    }
+    // the UNet chain alone still qualifies (encoder/decoder then stay on ORT)
+    crate::ai::unet_chain::UnetChain::from_dir(models_dir).is_some()
 }
 
 pub async fn with_lama<T>(
