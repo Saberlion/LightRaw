@@ -2,31 +2,52 @@
 
 目标：让防抖修复模型在 XE90 的 NPU 上运行，取代 CPU（XE90 上 ONNX Runtime 每块 384² 约 13.7 秒）。
 
-**现状：模型已经能在 NPU 上完整运行（不再回退到 CPU），每块约 9.4 秒，比 CPU 快约 1.45 倍；
-但输出与参考结果有明显偏差（自然图像块：余弦相似度 0.993–0.9996，PSNR 28–36 dB），还不能接入应用。**
+**结果：模型在 XE90 的 NPU 上运行并通过 golden——每块 9.4 秒，比 CPU 快 1.45 倍；输出与参考相比余弦相似度 ≥ 0.999999。**
+已接入应用（`shake_reduction_npu.om`，仅 XE90；X90 继续用 ONNX Runtime）。应用内的验证还没做，因为 v1.7.4 目前在两台设备上启动时崩溃。
+测试记录：`docs/testing/reports/TEST_REPORT_2026-12-26-shake-xe90-npu.md`（TC-AI-44）。
 
 ## 流程
 
 ```bash
 PY=/home/w/cann92/venv310/bin/python
 S=/mnt/c/workspace/LightRaw/scripts/npu/shake_xe90
+E=/mnt/c/workspace/LightRaw/scripts/npu/esam3_decoder
 D=/home/w/cann92/work/shake; mkdir -p $D/fix && cd $D
 cp /mnt/c/workspace/LightRaw/npu-models/onnx/fftformer_realblur_j_rapidraw.onnx shake.onnx
-$PY $S/1_fix.py shake.onnx shake_fix.onnx fix          # ① FFN 重写 + 5 维转置改 4 维
+$PY $S/1_fix.py shake.onnx shake_fix.onnx fix          # ① FFN 重写 + 5 维转置改 4 维（顺带生成固定输入和参考输出）
 $PY -c "import sys,onnx,onnxsim; sys.setrecursionlimit(200000); m,_=onnxsim.simplify(onnx.load('shake_fix.onnx')); onnx.save(m,'shake_fix_sim.onnx')"
 $PY $S/3_layernorm.py shake_fix_sim.onnx shake_4d.onnx fix   # ③ 手写 LayerNorm 改成 LayerNormalization 算子
-bash /mnt/c/workspace/LightRaw/scripts/npu/esam3_decoder/4_omg_compile.sh $D/shake_4d.onnx shake_4d om
+$PY $E/6_unshare_inits.py shake_4d.onnx shake_np.onnx        # ④ 每个使用点一份独立的权重副本
+bash $E/4_omg_compile.sh $D/shake_np.onnx shake_np om        #    编译成 .om（FP32 权重）
+cp shake_np.om /mnt/c/workspace/LightRaw/src-tauri/libs/ohos/models/shake_reduction_npu.om
 ```
 
-| 脚本 | 作用 | 为什么 |
-|---|---|---|
-| `1_fix.py` | 每个 FFN 块里的 `fwd80 * (gain * scalar)`（两个操作数都要广播的乘法）连同后面两个矩阵乘，改写成 `scalar * (((x @ fwd80) * gain) @ inv80)`；5 维转置 `[0,1,3,2,4]` 改成「形状重排 → 4 维转置 → 形状重排」 | XE90 设备编译器不支持双向广播的乘法；5 维张量的重排和转置会被放到主机上执行 |
-| onnxsim | 折叠运行时计算切片边界的 `Shape/Gather/Div` 链，并把重排链里剩余的 5 维张量合并掉 | 这些主机端的小算子会把计算图切成很多段 |
-| `3_layernorm.py` | 110 处手写的 LayerNorm（沿通道轴的 ReduceMean 链）改成 `Transpose → LayerNormalization → Transpose` | 整图 `.om` 里手写 LayerNorm 算错（改之前输出与参考的余弦相似度只有 0.008） |
-| `2_ffn_4d.py` | 把 FFN 的分窗重排全部改成 4 维（把位置顺序的置换吸收进 FFN 的常量矩阵） | 在本流程里用不到：onnxsim 已经把 5 维张量合并掉了；保留作备选 |
-| `natural_input.py` | 从一张图片生成 4 个 384² 的自然图像测试块和 ORT 参考输出 | 应用输入的是 [0, 1] 范围内做过伽马编码的像素；用随机噪声或 [-1, 1] 输入测不出问题 |
+改过模型后要重新生成清单：`powershell -File scripts\npu-models-manifest.ps1 -Write`。
 
-注意 `1_fix.py` 必须在 onnxsim **之前**运行：如果先简化，onnxsim 会把 FFN 里逐窗口的常量折叠成一个巨大的常量（模型从 74 MB 涨到 895 MB）。
+| 步骤 | 作用 | 为什么 |
+|---|---|---|
+| ① `1_fix.py` | 每个 FFN 块里的 `fwd80 * (gain * scalar)`（两个操作数都要广播的乘法）连同后面两个矩阵乘，改写成 `scalar * (((x @ fwd80) * gain) @ inv80)`；5 维转置 `[0,1,3,2,4]` 改成「形状重排 → 4 维转置 → 形状重排」 | XE90 设备编译器不支持双向广播的乘法；带 5 维张量的重排和转置会被放到主机上执行 |
+| ② onnxsim | 折叠运行时计算切片边界的 `Shape/Gather/Div` 链，并把重排链里剩下的 5 维张量合并掉 | 这些主机端的小算子会把计算图切成很多段 |
+| ③ `3_layernorm.py` | 110 处手写的 LayerNorm（沿通道轴的 ReduceMean 链）改成 `Transpose → LayerNormalization → Transpose` | 整图 `.om` 里手写 LayerNorm 算错：改之前输出与参考的余弦相似度只有 0.008 |
+| ④ `6_unshare_inits.py` | 被多个节点共用的常量，每个使用点各给一份副本（共 1585 处） | **精度问题的根因**：同一个权重被两个矩阵乘共用时，设备上第二个使用点的结果算错。见下文 |
+| `2_ffn_4d.py` | 把 FFN 的分窗重排全部改成 4 维（把位置顺序的置换吸收进 FFN 的常量矩阵） | 本流程用不到：onnxsim 已经把 5 维张量合并掉了；保留作备选 |
+| `natural_input.py`、`attn_micro.py`、`dump_nodes.py` | 生成自然图像测试块和参考输出；生成注意力部分各算子的小测试模型；按名字前缀打印节点 | 测试与诊断工具 |
+
+两个顺序上的注意点：
+
+- ① 必须在 onnxsim **之前**运行。如果先简化，onnxsim 会把 FFN 里逐窗口的常量折叠成一个巨大的常量，模型从 74 MB 涨到 895 MB。
+- ④ 必须在最后做。共用的常量包括注意力里的 `forward_re`、`forward_im`（各被两个矩阵乘使用）。
+
+## 精度问题的定位过程
+
+1. ① + ③ 之后模型不再回退，但自然图像块上的输出偏差明显（余弦相似度 0.993–0.9996）。
+2. 按阶段探测：编码器各级输出都与参考一致（≥ 0.999998），第一个明显偏差在第一个解码器块 `decoder_level3.0`。
+3. 在整图里探测解码器块内部的张量会改变计算结果（块内的 LayerNorm 输出本身就是错的），不能用来定位。
+   改为把 `decoder_level3.0` 的注意力部分单独取出成一个模型（`attn_micro.py` 的 `block`），用它在整图里的真实输入来跑：块输出余弦相似度 0.9337，复现了问题。
+4. 在这个小模型里逐步探测：到 `Reshape_3` 为止都正确，`MatMul_2 = Reshape_3 · forward_re` 开始出错；而使用同一个 `forward_re` 的第一个矩阵乘 `MatMul` 是对的。
+5. 给每个使用点一份独立的权重副本后，块输出余弦相似度 1.000000；整图做同样处理后全部 golden 通过。
+
+单算子的小测试（`mm3d`、`mm4d`、`mulbig`、`window`）在设备上都精确，说明问题不在算子本身，而在共用权重。
 
 ## 设备上的检查方法
 
@@ -38,24 +59,19 @@ partitioner_strategy.cpp ToPartitionerList: "Partition of type: NPUCL is more th
 
 出现它就说明整个模型被回退到 CPU 了。日志缓冲区很小，一次 30 秒的运行会把这一行冲掉，所以要先 `hilog -G 64M`，运行后立刻把日志存到文件里再查找（`scripts/npu/device/rollback_sweep.sh`）。被设备标记为不支持的节点在日志里是 `check support succ[0]`。
 
+中间张量的探测工具：`scripts/npu/device/omg_probe_om.sh`（带额外输出编译成 `.om`）、`probe_ref2.py`（ONNX Runtime 参考值）、`probe_cmp.sh`（逐项比对）。探测整图里靠后的张量会改变设备上的计算结果，优先把出问题的那一块单独取出来测。
+
 ## 结果
 
-| 版本 | 设备日志 | 每块耗时 | 与参考相比 |
+| 版本 | 设备日志 | 每块耗时 | 与参考相比（自然图像块） |
 |---|---|---|---|
 | 原始模型 `.om` | 回退到 CPU；54 个 Mul、17 个 Reshape、8 个 Permute 不支持 | 30.8 秒 | — |
-| ① + onnxsim | 回退到 CPU；117 个 Reshape 不支持 | 35.5 秒 | — |
-| ① + onnxsim + ③ | **不回退，无不支持节点** | 8.7–9.5 秒 | 随机输入：cos 0.9993；自然图像块：cos 0.993–0.9996，PSNR 28–36 dB |
+| ① + ② | 回退到 CPU；117 个 Reshape 不支持 | 35.5 秒 | — |
+| ① + ② + ③ | 在 NPU 上运行，不回退 | 8.7–9.5 秒 | 余弦相似度 0.993–0.9996，PSNR 28–36 dB |
+| ① + ② + ③ + ④（`shake_reduction_npu.om`） | 在 NPU 上运行，不回退、无不支持节点 | 9.42–9.47 秒 | 余弦相似度 ≥ 0.999999，平均绝对偏差 ≤ 0.00022，PSNR 67–73 dB，NaN/Inf 0 |
 
 CPU 基线（XE90，ONNX Runtime 4 线程）：每块 13.7 秒。
 
-## 未解决：精度
+## X90
 
-- 按阶段探测（`scripts/npu/device/omg_probe_om.sh`、`probe_ref2.py`、`probe_cmp.sh`）：编码器各级的输出都与参考一致（cos ≥ 0.999998），
-  **第一个明显偏差出现在第一个解码器块** `decoder_level3.0`（cos 0.9925，平均偏差 85，数值范围 ±3500）。解码器块比编码器块多了注意力部分。
-- 解码器块内部的探测不可靠：把块内的张量暴露成输出后，该块的 LayerNorm 输出本身就是错的（cos 0.18），
-  最终输出的偏差也变得比不探测时大得多，所以不能用这种探测方法定位到具体算子。
-- 待查的算子：注意力里的 4 维批量矩阵乘 `[1,384,144,40]`、两个大张量相乘的 `Mul_3`（数值到 ±5800）、`Erf`。
-- 下一步可以尝试的做法：把注意力里的矩阵乘改成三维等批次的形式（SAM 的相对位置乘法就是这样解决的）；
-  或者把数值很大的残差流缩放到 fp16 的舒适范围再送进注意力。
-
-在精度问题解决之前，防抖修复继续使用 CPU。
+同一个模型在 X90 上不可用：OMG 编译 `.omc` 时有 136 个节点放到 NPU 上（82 个 LayerNorm、54 个 FFN 里的增益乘法），`.om` 在 X90 上一块要 96 秒。X90 的 CPU 本身比 XE90 快，继续用 ONNX Runtime。

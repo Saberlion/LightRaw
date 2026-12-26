@@ -214,6 +214,15 @@ pub const DENOISE_OM_FILENAME: &str = "nind_v2.om";
 #[cfg(target_env = "ohos")]
 pub const LAMA_OM_FILENAME: &str = "lama_fp32w.om";
 
+/// CANN (.om) Shake Reduction (FFTformer) build for XE90 only: fp32 weights,
+/// static 384x384 NCHW tile, rewritten for the XE90 device compiler (FFN
+/// broadcast Mul, 5-D windowing, LayerNorm operator, unshared weights —
+/// scripts/npu/shake_xe90/README.md). X90 must stay on ORT: its compiler has
+/// no kernel for this graph's LayerNorm/gain shapes and the `.om` runs on the
+/// CPU there (96 s per tile).
+#[cfg(target_env = "ohos")]
+pub const SHAKE_REDUCTION_OM_FILENAME: &str = "shake_reduction_npu.om";
+
 /// CANN/HIAI RapidRes `.om` — same provisioning channel as `nind_v2.om`:
 /// bundled into release HAPs by build-ohos.ps1 ($releaseNpuModels) since
 /// 2026-11-27, always SoC-specific, built with `omg --platform=<soc>` per
@@ -829,6 +838,17 @@ pub(crate) fn registry() -> &'static [RegistryEntry] {
             mask_models: &[],
             gpu_variant: Some(GpuVariant::Fp32),
             disk_required: false,
+        },
+        #[cfg(target_env = "ohos")]
+        RegistryEntry {
+            id: "shake_reduction_om",
+            name: "Shake Reduction Model (.om)",
+            asset: None,
+            filename: SHAKE_REDUCTION_OM_FILENAME,
+            feature: AiFeature::Denoise,
+            mask_models: &[],
+            gpu_variant: None,
+            disk_required: true,
         },
         // nind_denoise_ms (.ms) removed from the registry (2026-11-27): the
         // pinned URL 404s upstream, release HAPs do not bundle it

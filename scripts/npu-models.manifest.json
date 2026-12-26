@@ -102,6 +102,13 @@
                    },
                    {
                        "list":  "npu",
+                       "file":  "shake_reduction_npu.om",
+                       "note":  "74.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)",
+                       "bytes":  78093523,
+                       "sha256":  "fe0a14c2b2dc33dff6e3f21333f4365f46dd1b19bafed1eab3b6658de2b336cb"
+                   },
+                   {
+                       "list":  "npu",
                        "file":  "2xBHI_small_span_rapidraw.om",
                        "note":  "CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)",
                        "bytes":  1675040,

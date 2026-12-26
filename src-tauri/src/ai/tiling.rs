@@ -99,6 +99,27 @@ fn tile_blend_weights(params: TileParams) -> Vec<f32> {
         .collect()
 }
 
+/// OHOS: run one RGB tile through a plain CANN graph (input 0 = the tile as
+/// f32 NCHW, output 0 = the result tile `[1, 3, side, side]`).
+#[cfg(target_env = "ohos")]
+fn cann_rgb_tile(
+    cann: &mut crate::ai::models::CannModel,
+    input: &[f32],
+    side: usize,
+) -> Result<Array4<f32>> {
+    let crate::ai::models::CannModel::Plain(model) = cann else {
+        return Err(anyhow::anyhow!(
+            "this CANN session is not a plain .om graph"
+        ));
+    };
+    model.write_input_f32(0, input)?;
+    model.run()?;
+    let output = model.read_output_f32(0)?;
+    ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+    Array4::from_shape_vec((1, 3, side, side), output)
+        .map_err(|e| anyhow::anyhow!("Unexpected NPU output shape: {}", e))
+}
+
 fn run_tiled(
     img: &Rgb32FImage,
     session: &Mutex<ModelSession>,
@@ -138,6 +159,43 @@ fn run_tiled(
                         return Err(anyhow::anyhow!("Generation was cancelled"));
                     }
                     let crop = extract_tile_mirror(img, x0, y0, params.cs);
+                    // OHOS NPU: a session that carries a CANN graph (today
+                    // Shake Reduction on XE90) runs the tile there first. `None`
+                    // means no graph, or a run-time failure after which the
+                    // session has been switched to ORT — then the ORT path
+                    // below runs the same tile on the CPU. The graph returns
+                    // the tile scaled by `scale`, like the ORT path does.
+                    #[cfg(target_env = "ohos")]
+                    {
+                        let input_slice = crop.as_slice().ok_or_else(|| {
+                            anyhow::anyhow!("tile extraction produced non-contiguous data")
+                        })?;
+                        let npu_tile = session
+                            .lock()
+                            .unwrap()
+                            .cann_run("Shake Reduction tile", |model| {
+                                cann_rgb_tile(model, input_slice, params.cs * s)
+                            })?;
+                        if let Some(tile) = npu_tile {
+                            // Golden-test hook: the first NPU tile's output
+                            // statistics are read from app.log (TC-AI-44).
+                            if i == 0 {
+                                let (mut lo, mut hi, mut sum) =
+                                    (f32::INFINITY, f32::NEG_INFINITY, 0.0f32);
+                                for v in tile.iter() {
+                                    lo = lo.min(*v);
+                                    hi = hi.max(*v);
+                                    sum += *v;
+                                }
+                                log::info!(
+                                    "[tile:om] first NPU tile output stats: {} values, min {lo:.4}, max {hi:.4}, mean {:.4}",
+                                    tile.len(),
+                                    sum / tile.len() as f32
+                                );
+                            }
+                            return Ok(tile);
+                        }
+                    }
                     let t_input = Tensor::from_array(crop)?;
                     let run_options = RunOptions::new()?
                         .with_outputs(OutputSelector::no_default().with(params.output));

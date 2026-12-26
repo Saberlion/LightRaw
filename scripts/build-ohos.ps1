@@ -593,6 +593,7 @@ try {
   $releaseNpuModels = @(
     'nind_v2.om',                    #  59.2 MB  CANN/HIAI denoise (ai_denoise_backend=npu)
     'lama_fp32w.om',                 # 219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25)
+    'shake_reduction_npu.om',        #  78.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)
     '2xBHI_small_span_rapidraw.om',  # CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
     'depth_anything_v2_vits.om',     #  50.9 MB  CANN/HIAI DepthAnything V2 ViT-S (518x518, docs/npu/DEPTH_ANYTHING_CANN92.md)
     'efficientsam3_ev_m_image_encoder.om', #  42.8 MB  CANN/HIAI ESAM3 image encoder (1008x1008 → fpn_0/1/2, docs/npu/ESAM3_IMAGE_TEXT_CANN92.md)

@@ -19,7 +19,8 @@ use crate::ai::model_registry::{
     ESAM3_DECODER_GEO_FILENAME, ESAM3_DECODER_TF_OM_FILENAME, ESAM3_DECODER_TF_OMC_FILENAME,
     ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
     FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, NORMAL_OM_FILENAME,
-    SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, UPSCALE_OM_FILENAME,
+    SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, SHAKE_REDUCTION_OM_FILENAME,
+    UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -339,6 +340,40 @@ fn load_once<T>(
     Ok(loaded)
 }
 
+/// OHOS: probe once whether this device loads `.omc` files at all. XE90
+/// firmware (platform form 10) rejects every `.omc`; `probe` is the smallest
+/// bundled one, and `None` means "no probe file available", in which case the
+/// usual `.omc` → `.om` order still applies.
+#[cfg(target_env = "ohos")]
+fn omc_probe_supported(probe: Option<PathBuf>) -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        let Some(probe) = probe else {
+            return true;
+        };
+        match crate::ohos_integration::om::OmModel::new(&probe, OM_PERF_MODE_CNN) {
+            Ok(_) => true,
+            Err(e) => {
+                log::info!(
+                    "NPU mode: this device rejects .omc models ({e}); using .om builds only."
+                );
+                false
+            }
+        }
+    })
+}
+
+/// OHOS: the `.omc` probe for loaders that have no `AiModels` yet (the Shake
+/// Reduction loader). The result is shared with `AiModels::omc_supported`.
+#[cfg(target_env = "ohos")]
+fn device_takes_omc(app_handle: &tauri::AppHandle, models_dir: &Path) -> bool {
+    let probe = provision_bundled_model(app_handle, FACE_LANDMARKS_OMC_FILENAME)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| models_dir.join(FACE_LANDMARKS_OMC_FILENAME));
+    omc_probe_supported(probe.exists().then_some(probe))
+}
+
 impl AiModels {
     /// OHOS: resolve a CANN model file. A copy in the models dir (download /
     /// side-load) wins; otherwise materialise the copy bundled in the HAP
@@ -462,21 +497,7 @@ impl AiModels {
     /// usual `.omc` → `.om` order still applies.
     #[cfg(target_env = "ohos")]
     fn omc_supported(&self) -> bool {
-        static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *SUPPORTED.get_or_init(|| {
-            let Some(probe) = self.cann_model_path(FACE_LANDMARKS_OMC_FILENAME) else {
-                return true;
-            };
-            match crate::ohos_integration::om::OmModel::new(&probe, OM_PERF_MODE_CNN) {
-                Ok(_) => true,
-                Err(e) => {
-                    log::info!(
-                        "NPU mode: this device rejects .omc models ({e}); using .om builds only."
-                    );
-                    false
-                }
-            }
-        })
+        omc_probe_supported(self.cann_model_path(FACE_LANDMARKS_OMC_FILENAME))
     }
 
     /// OHOS: the per-chip candidate order for a model that ships both an
@@ -3029,6 +3050,62 @@ pub async fn load_shake_reduction_model(
     ai_init_lock: &TokioMutex<()>,
 ) -> Result<ModelSession> {
     let models_dir = get_models_dir(app_handle)?;
+
+    // OpenHarmony NPU path (XE90 only), gated by the shared NPU backend
+    // setting like denoise/LaMa/upscale. The bundled `shake_reduction_npu.om`
+    // runs one 384x384 tile in 9.4 s against 13.7 s for ORT on the XE90;
+    // X90 keeps ORT because its compiler cannot place this graph on the NPU
+    // (scripts/npu/shake_xe90/README.md). Any problem falls back to ORT.
+    #[cfg(target_env = "ohos")]
+    {
+        let npu_selected = crate::app::settings::load_settings(app_handle.clone())
+            .unwrap_or_default()
+            .ai_denoise_backend
+            .as_deref()
+            .is_some_and(|backend| backend == "npu");
+        if npu_selected && !device_takes_omc(app_handle, &models_dir) {
+            let om_path = match provision_bundled_model(app_handle, SHAKE_REDUCTION_OM_FILENAME) {
+                Ok(Some(path)) => path,
+                Ok(None) => models_dir.join(SHAKE_REDUCTION_OM_FILENAME),
+                Err(e) => {
+                    log::warn!(
+                        "NPU mode: bundled {} extraction failed ({e}), trying ORT fallback.",
+                        SHAKE_REDUCTION_OM_FILENAME
+                    );
+                    models_dir.join(SHAKE_REDUCTION_OM_FILENAME)
+                }
+            };
+            if om_path.exists() {
+                match crate::ohos_integration::om::OmModel::new(&om_path, OM_PERF_MODE_CNN) {
+                    Ok(model) if shake_om_contract_matches(&model) => {
+                        log::info!("NPU mode: using CANN .om Shake Reduction model.");
+                        crate::register_exit_handler();
+                        return Ok(ModelSession::cann(
+                            model,
+                            OrtFallback {
+                                models_dir: models_dir.clone(),
+                                filename: SHAKE_REDUCTION_FP32_ASSET.filename,
+                            },
+                        ));
+                    }
+                    Ok(_) => log::warn!(
+                        "NPU mode: {} IO contract mismatch, falling back to ORT Shake Reduction.",
+                        SHAKE_REDUCTION_OM_FILENAME
+                    ),
+                    Err(e) => log::warn!(
+                        "NPU mode: {} could not be loaded ({e}), falling back to ORT Shake Reduction.",
+                        SHAKE_REDUCTION_OM_FILENAME
+                    ),
+                }
+            } else {
+                log::info!(
+                    "NPU mode: {} is not available; using ORT Shake Reduction.",
+                    SHAKE_REDUCTION_OM_FILENAME
+                );
+            }
+        }
+    }
+
     let gpu = gpu_acceleration_enabled(app_handle)
         && gpu_provider_available()
         && !gpu_failed(&models_dir.join(SHAKE_REDUCTION_FP16_FILENAME));
@@ -3047,6 +3124,22 @@ pub async fn load_shake_reduction_model(
         gpu,
         None,
     )
+}
+
+/// The Shake Reduction `.om` takes one f32 NCHW tile `[1,3,384,384]` and
+/// returns the steadied tile with the same shape (the tile size of
+/// `SHAKE_REDUCTION_TILE`).
+#[cfg(target_env = "ohos")]
+fn shake_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let bytes = 3 * 384 * 384 * std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 384, 384] && i.byte_size == bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 3, 384, 384] && o.byte_size == bytes)
 }
 
 pub async fn with_lama<T>(
