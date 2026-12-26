@@ -2266,6 +2266,18 @@ const REMOVAL_ASSETS: [ModelAsset; 4] = [
 
 static REMOVAL_DOWNLOAD: TokioMutex<()> = TokioMutex::const_new(());
 
+/// CANN `.omc` (X90 only — XE90 rejects form-16) OSOR-SDXL object-removal
+/// encoder/decoder. Built from the fp16 ONNX converted to fp32 with a scalar
+/// x1 `Mul` inserted after every InstanceNormalization: without it OMG's
+/// `instancenorm_mul_add` fusion miscomputes (cos 0.434 → 0.999999). X90
+/// PerfMode 4: encoder 1.15 s vs 11.8 s ORT CPU (cos 0.999499), decoder
+/// 2.36 s vs 25.6 s (cos 0.999949); docs/npu/OBJECT_REMOVAL_OSOR.md §7.6.
+/// The UNet (2.57 GB q8, 5464 nodes) has no NPU build and stays on ORT.
+#[cfg(target_env = "ohos")]
+pub const OSOR_ENCODER_OMC_FILENAME: &str = "osor_sdxl_encoder_x90.omc";
+#[cfg(target_env = "ohos")]
+pub const OSOR_DECODER_OMC_FILENAME: &str = "osor_sdxl_decoder_x90.omc";
+
 pub struct RemovalModels {
     pub encoder: ModelSession,
     pub unet: ModelSession,
@@ -2287,7 +2299,10 @@ impl RemovalModels {
         .await
     }
 
-    pub fn open(dir: &Path) -> Result<Self> {
+    /// Build the three object-removal sessions. `npu` (OHOS only, decided by
+    /// `object_removal_npu_available`) makes the encoder and decoder run on the
+    /// CANN `.omc` graph; the UNet and every failure fall back to ORT.
+    pub fn open(dir: &Path, npu: bool) -> Result<Self> {
         let session = |model: ParkedModel, filename: &str| match take_parked_session(model) {
             Some(session) => Ok(session),
             None => build_session(
@@ -2297,10 +2312,46 @@ impl RemovalModels {
                 None,
             ),
         };
+        #[cfg(target_env = "ohos")]
+        let (encoder, decoder) = {
+            let (mut enc_cann, mut dec_cann) = (None, None);
+            if npu {
+                enc_cann = cann_object_removal_session(
+                    dir,
+                    OSOR_ENCODER_OMC_FILENAME,
+                    osor_encoder_omc_contract_matches,
+                    "osor-sdxl/osor_sdxl_encoder_fp16.onnx",
+                );
+                dec_cann = cann_object_removal_session(
+                    dir,
+                    OSOR_DECODER_OMC_FILENAME,
+                    osor_decoder_omc_contract_matches,
+                    "osor-sdxl/osor_sdxl_decoder_fp16.onnx",
+                );
+            }
+            (
+                match enc_cann {
+                    Some(s) => s,
+                    None => session(ParkedModel::RemovalEncoder, "osor_sdxl_encoder_fp16.onnx")?,
+                },
+                match dec_cann {
+                    Some(s) => s,
+                    None => session(ParkedModel::RemovalDecoder, "osor_sdxl_decoder_fp16.onnx")?,
+                },
+            )
+        };
+        #[cfg(not(target_env = "ohos"))]
+        let (encoder, decoder) = {
+            let _ = npu;
+            (
+                session(ParkedModel::RemovalEncoder, "osor_sdxl_encoder_fp16.onnx")?,
+                session(ParkedModel::RemovalDecoder, "osor_sdxl_decoder_fp16.onnx")?,
+            )
+        };
         Ok(Self {
-            encoder: session(ParkedModel::RemovalEncoder, "osor_sdxl_encoder_fp16.onnx")?,
+            encoder,
             unet: session(ParkedModel::RemovalUnet, "osor_sdxl_unet_q8.onnx")?,
-            decoder: session(ParkedModel::RemovalDecoder, "osor_sdxl_decoder_fp16.onnx")?,
+            decoder,
         })
     }
 
@@ -3140,6 +3191,111 @@ fn shake_om_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bo
         && model
             .output_info(0)
             .is_some_and(|o| o.dims == [1, 3, 384, 384] && o.byte_size == bytes)
+}
+
+/// OSOR-SDXL encoder `.omc`: one f32 NCHW image `[1,3,768,768]` → the
+/// `[1,4,96,96]` latent.
+#[cfg(target_env = "ohos")]
+fn osor_encoder_omc_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let in_bytes = 3 * 768 * 768 * std::mem::size_of::<f32>();
+    let out_bytes = 4 * 96 * 96 * std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 3, 768, 768] && i.byte_size == in_bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 4, 96, 96] && o.byte_size == out_bytes)
+}
+
+/// OSOR-SDXL decoder `.omc`: the `[1,4,96,96]` cleaned latent → `[1,3,768,768]`.
+#[cfg(target_env = "ohos")]
+fn osor_decoder_omc_contract_matches(model: &crate::ohos_integration::om::OmModel) -> bool {
+    let in_bytes = 4 * 96 * 96 * std::mem::size_of::<f32>();
+    let out_bytes = 3 * 768 * 768 * std::mem::size_of::<f32>();
+    model.input_count() == 1
+        && model.output_count() == 1
+        && model
+            .input_info(0)
+            .is_some_and(|i| i.dims == [1, 4, 96, 96] && i.byte_size == in_bytes)
+        && model
+            .output_info(0)
+            .is_some_and(|o| o.dims == [1, 3, 768, 768] && o.byte_size == out_bytes)
+}
+
+/// OHOS: open one OSOR-SDXL `.omc` (X90, PerfMode 4). `None` → the caller
+/// builds the ORT session instead. `ort_filename` is the path relative to the
+/// models dir used if a run-time NPU failure demotes the session to ORT.
+#[cfg(target_env = "ohos")]
+fn cann_object_removal_session(
+    dir: &Path,
+    filename: &str,
+    contract: fn(&crate::ohos_integration::om::OmModel) -> bool,
+    ort_filename: &'static str,
+) -> Option<ModelSession> {
+    let models_dir = dir.parent().unwrap_or(dir);
+    let path = models_dir.join(filename);
+    if !path.exists() {
+        return None;
+    }
+    match crate::ohos_integration::om::OmModel::new(&path, OM_PERF_MODE_CNN) {
+        Ok(model) if contract(&model) => {
+            log::info!("NPU mode: using CANN .omc object-removal model ({filename})");
+            crate::register_exit_handler();
+            Some(ModelSession::cann(
+                model,
+                OrtFallback {
+                    models_dir: models_dir.to_path_buf(),
+                    filename: ort_filename,
+                },
+            ))
+        }
+        Ok(_) => {
+            log::warn!("NPU mode: {filename} IO contract mismatch; falling back to ORT.");
+            None
+        }
+        Err(e) => {
+            log::warn!("NPU mode: {filename} init failed ({e}); falling back to ORT.");
+            None
+        }
+    }
+}
+
+/// OHOS: whether this object-removal run should take the CANN path for the
+/// encoder/decoder. Needs the shared NPU backend toggle, an X90-class device
+/// (`.omc` is form-16 — XE90 rejects it) and both `.omc` artefacts (bundled
+/// in a release HAP or side-loaded into the models dir). Any miss keeps the
+/// whole pipeline on ORT.
+#[cfg(target_env = "ohos")]
+pub fn object_removal_npu_available(app_handle: &tauri::AppHandle, dir: &Path) -> bool {
+    let npu_selected = crate::app::settings::load_settings(app_handle.clone())
+        .unwrap_or_default()
+        .ai_denoise_backend
+        .as_deref()
+        .is_some_and(|backend| backend == "npu");
+    if !npu_selected {
+        return false;
+    }
+    let models_dir = dir.parent().unwrap_or(dir);
+    if !device_takes_omc(app_handle, models_dir) {
+        return false;
+    }
+    for name in [OSOR_ENCODER_OMC_FILENAME, OSOR_DECODER_OMC_FILENAME] {
+        let present = match provision_bundled_model(app_handle, name) {
+            Ok(Some(path)) => path.exists(),
+            Ok(None) => models_dir.join(name).exists(),
+            Err(e) => {
+                log::warn!("NPU mode: bundled {name} extraction failed ({e})");
+                models_dir.join(name).exists()
+            }
+        };
+        if !present {
+            log::info!("NPU mode: {name} missing; object removal stays on ORT.");
+            return false;
+        }
+    }
+    true
 }
 
 pub async fn with_lama<T>(

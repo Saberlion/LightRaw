@@ -540,6 +540,42 @@ pub struct Stop<'a> {
 }
 
 fn infer(session: &mut ModelSession, input: &Array4<f32>, stop: &Stop) -> Result<Array4<f32>> {
+    // OHOS: the encoder/decoder may carry a CANN `.omc` graph (X90 NPU).
+    // `cann_run` yields `Ok(None)` when there is no CANN graph or when a
+    // run-time failure already demoted the session to ORT — both fall through
+    // to the ORT path below.
+    #[cfg(target_env = "ohos")]
+    {
+        let result = session.cann_run("object removal", |cann| {
+            let crate::ai::models::CannModel::Plain(model) = cann else {
+                anyhow::bail!("unexpected CANN graph for the object-removal model")
+            };
+            let values = input
+                .as_slice()
+                .ok_or_else(|| anyhow!("object-removal input tensor is not contiguous"))?;
+            model.write_input_f32(0, values)?;
+            model.run()?;
+            let output = model.read_output_f32(0)?;
+            let dims: Vec<usize> = model
+                .output_info(0)
+                .ok_or_else(|| anyhow!("object-removal output has no tensor descriptor"))?
+                .dims
+                .iter()
+                .map(|&d| d as usize)
+                .collect();
+            ensure!(
+                dims.len() == 4,
+                "object-removal NPU output is not 4-D: {dims:?}"
+            );
+            let output = Array4::from_shape_vec((dims[0], dims[1], dims[2], dims[3]), output)
+                .map_err(|e| anyhow!("object-removal NPU output reshape failed: {e}"))?;
+            ensure!(output.iter().all(|v| v.is_finite()), INVALID_OUTPUT);
+            Ok(output)
+        })?;
+        if let Some(output) = result {
+            return Ok(output);
+        }
+    }
     session.run(|session| {
         let inputs = ort::inputs!["input" => TensorRef::from_array_view(input)?];
         let outputs = session

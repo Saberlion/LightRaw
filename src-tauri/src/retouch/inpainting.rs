@@ -463,12 +463,19 @@ async fn remove_object(
         true => RandomState::new().build_hasher().finish() as u16,
         false => 0,
     };
+    // OHOS: the OSOR-SDXL encoder/decoder can run on the X90 NPU (CANN .omc);
+    // the UNet stays on ORT. Needs the NPU backend toggle and both .omc
+    // artefacts — any miss falls back to ORT inside RemovalModels::open.
+    #[cfg(target_env = "ohos")]
+    let npu_removal = models::object_removal_npu_available(app_handle, &dir);
+    #[cfg(not(target_env = "ohos"))]
+    let npu_removal = false;
     let options = Arc::new(RunOptions::new().map_err(|e| e.to_string())?);
     let token = cancel.cloned();
     let mut removal = tauri::async_runtime::spawn_blocking({
         let options = Arc::clone(&options);
         move || {
-            let mut models = models::RemovalModels::open(&dir)?;
+            let mut models = models::RemovalModels::open(&dir, npu_removal)?;
             let requested = || token.as_ref().is_some_and(|t| t.is_cancelled());
             let stop = Stop {
                 options: &options,
