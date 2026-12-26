@@ -970,6 +970,7 @@ pub fn run() {
             ai::jobs::retry_failed_ai_jobs,
             ai::commands::cancel_ai_task,
             retouch::inpainting::invoke_generative_replace_with_mask_def,
+            retouch::inpainting::prewarm_object_removal,
             retouch::inpainting::find_clone_source,
             decode::image_loader::load_image,
             decode::image_loader::is_image_cached,

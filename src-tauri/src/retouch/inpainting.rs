@@ -435,6 +435,11 @@ pub async fn find_clone_source(
         .search(source_variant, &current_adjustments)
 }
 
+/// Serialises object-removal runs and the UI prewarm: only one heavy run at a
+/// time (a Generate clicked during prewarm waits for it, then reuses the
+/// parked sessions).
+static REMOVAL_RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn remove_object(
     source_image: &DynamicImage,
     mask: &GrayImage,
@@ -453,13 +458,12 @@ async fn remove_object(
         return Ok(None);
     }
     let cancelled = || cancel.is_some_and(|t| t.is_cancelled());
-    static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _running = match cancel {
         Some(token) => tokio::select! {
-            running = RUNNING.lock() => running,
+            running = REMOVAL_RUNNING.lock() => running,
             _ = token.wait_for_cancel() => return Err(models::CANCELLED.to_string()),
         },
-        None => RUNNING.lock().await,
+        None => REMOVAL_RUNNING.lock().await,
     };
     let t_download = std::time::Instant::now();
     let dir = models::RemovalModels::download(app_handle, &cancelled)
@@ -516,6 +520,15 @@ async fn remove_object(
     removal
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
+}
+
+/// OHOS: prewarm the object-removal NPU chain when the AI panel opens so the
+/// first Generate does not pay the ~47 s XE90 13-segment `.om` restore.
+/// Serialised with `remove_object` through `REMOVAL_RUNNING`.
+#[tauri::command]
+pub async fn prewarm_object_removal(app_handle: tauri::AppHandle) -> Result<bool, String> {
+    let _running = REMOVAL_RUNNING.lock().await;
+    models::prewarm_object_removal(&app_handle).await
 }
 
 #[allow(clippy::too_many_arguments)]

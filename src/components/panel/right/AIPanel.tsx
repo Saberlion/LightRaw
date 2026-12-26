@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { invoke } from '@tauri-apps/api/core';
+import { Invokes } from '../../../types/invokes';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -382,6 +384,17 @@ export default function AIPanel() {
   // desktop-only (docs/porting/HARMONYOS_PORTING.md §6.32). isGenerativeAvailable=false
   // forces the local LaMa fast-inpaint path and hides the prompt input.
   const isGenerativeAvailable = !isOhos && aiProvider === 'ai-connector' && isAIConnectorConnected;
+
+  // OHOS: warm the object-removal NPU chain when the AI panel opens so the
+  // first Quick Erase does not pay the ~47 s XE90 13-segment .om chain load.
+  // prewarm_object_removal is a no-op on other platforms / without the NPU path.
+  useEffect(() => {
+    if (!isOhos) return;
+    const timer = window.setTimeout(() => {
+      invoke(Invokes.PrewarmObjectRemoval).catch(() => {});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [isOhos]);
 
   // OHOS: the generative edit section offers Quick Erase only; the remaining
   // creation tools (Subject / Foreground / Brush / ...) belong to the connector

@@ -89,6 +89,7 @@ export enum Invokes {
   MoveFiles = 'move_files',
   MoveFolder = 'move_folder',
   PreloadImages = 'preload_images',
+  PrewarmObjectRemoval = 'prewarm_object_removal',
   ReadExifForPaths = 'read_exif_for_paths',
   ReadSortValues = 'read_sort_values',
   RemoveKeywordsForPaths = 'remove_keywords_for_paths',

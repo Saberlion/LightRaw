@@ -69,6 +69,11 @@ const EFFECT_MAP_IDLE: Duration = Duration::from_secs(30);
 
 const INTERACTIVE_IDLE: Duration = Duration::from_secs(120);
 
+/// Object removal (the XE90 13-segment `.om` chain especially) is expensive to
+/// reload (~47 s) while its parked sessions are only ~4.5 GB, so keep them
+/// parked much longer than the interactive models. Still reaped eventually.
+const REMOVAL_IDLE: Duration = Duration::from_secs(1800);
+
 const REAP_INTERVAL: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1180,6 +1185,16 @@ impl ModelSession {
     #[cfg(target_env = "ohos")]
     pub fn has_cann_om(&self) -> bool {
         self.cann.is_some()
+    }
+
+    /// OHOS: load a cached CANN chain now (no inference). Returns whether this
+    /// session actually has a cacheable chain and loaded it.
+    #[cfg(target_env = "ohos")]
+    pub fn warm_cann(&self) -> Result<bool> {
+        if let Some(CannModel::UnetChain(chain)) = &self.cann {
+            return chain.warm();
+        }
+        Ok(false)
     }
 
     #[cfg(target_env = "ohos")]
@@ -2457,6 +2472,45 @@ impl RemovalModels {
         park_session(ParkedModel::RemovalUnet, self.unet);
         park_session(ParkedModel::RemovalDecoder, self.decoder);
     }
+
+    /// OHOS: load the object-removal NPU chain ahead of the first call (the
+    /// XE90 `.om` chain restore is ~47 s). No-op when there is no cached chain.
+    pub fn warm(&self) -> Result<bool> {
+        #[cfg(target_env = "ohos")]
+        return self.unet.warm_cann();
+        #[cfg(not(target_env = "ohos"))]
+        return Ok(false);
+    }
+}
+
+/// OHOS: warm the object-removal NPU chain when the AI panel opens so the first
+/// Generate does not pay the ~47 s XE90 13-segment `.om` restore. The models
+/// are parked again afterwards (REMOVAL_IDLE). Returns whether a chain was
+/// loaded by this call.
+pub async fn prewarm_object_removal(app_handle: &tauri::AppHandle) -> Result<bool, String> {
+    #[cfg(not(target_env = "ohos"))]
+    {
+        let _ = app_handle;
+        Ok(false)
+    }
+    #[cfg(target_env = "ohos")]
+    {
+        let dir = RemovalModels::download(app_handle, &|| false)
+            .await
+            .map_err(|e| e.to_string())?;
+        if !object_removal_npu_available(app_handle, &dir) {
+            return Ok(false);
+        }
+        tauri::async_runtime::spawn_blocking(move || -> Result<bool> {
+            let models = RemovalModels::open(&dir, true)?;
+            let warmed = models.warm().unwrap_or(false);
+            models.park();
+            Ok(warmed)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
 }
 
 pub fn speech_model_downloaded(app_handle: &tauri::AppHandle) -> bool {
@@ -3655,6 +3709,9 @@ fn park_session(model: ParkedModel, session: ModelSession) {
     }
     let idle = match model {
         ParkedModel::EffectMap(_) => EFFECT_MAP_IDLE,
+        ParkedModel::RemovalEncoder | ParkedModel::RemovalUnet | ParkedModel::RemovalDecoder => {
+            REMOVAL_IDLE
+        }
         _ => INTERACTIVE_IDLE,
     };
     PARKED_SESSIONS

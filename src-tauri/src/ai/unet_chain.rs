@@ -311,17 +311,8 @@ impl UnetChain {
         anyhow::ensure!(!self.steps.is_empty(), "unet chain: empty");
 
         if self.cache {
-            let mut guard = self.loaded.lock().unwrap();
-            if guard.is_none() {
-                let mut models = Vec::with_capacity(self.steps.len());
-                for step in &self.steps {
-                    let name = step.model.display();
-                    let model = OmModel::new(&step.model, UNET_CHAIN_PERF_MODE)
-                        .map_err(|e| anyhow::anyhow!("unet chain: init {name} failed: {e}"))?;
-                    models.push(model);
-                }
-                *guard = Some(models);
-            }
+            self.warm()?;
+            let guard = self.loaded.lock().unwrap();
             let models = guard.as_ref().expect("loaded");
             let mut blobs = self.initial_blobs(input);
             let mut uses = self.uses_map();
@@ -340,6 +331,35 @@ impl UnetChain {
             step_io(step, &model, &mut blobs, &mut uses)?;
         }
         finish_output(&mut blobs)
+    }
+
+    /// Load the cached `.om` models now instead of on the first `run` (XE90).
+    /// No-op when the chain is not cached or already loaded. The UI prewarm
+    /// path calls this when the AI panel opens so the first Generate does not
+    /// pay the 13-segment restore (~47 s).
+    pub fn warm(&self) -> Result<bool> {
+        if !self.cache {
+            return Ok(false);
+        }
+        let mut guard = self.loaded.lock().unwrap();
+        if guard.is_some() {
+            return Ok(false);
+        }
+        let started = std::time::Instant::now();
+        let mut models = Vec::with_capacity(self.steps.len());
+        for step in &self.steps {
+            let name = step.model.display();
+            let model = OmModel::new(&step.model, UNET_CHAIN_PERF_MODE)
+                .map_err(|e| anyhow::anyhow!("unet chain: init {name} failed: {e}"))?;
+            models.push(model);
+        }
+        *guard = Some(models);
+        log::info!(
+            "UNet chain warmed: {} segments in {} ms",
+            self.steps.len(),
+            started.elapsed().as_millis()
+        );
+        Ok(true)
     }
 
     fn initial_blobs(&self, input: &[f32]) -> HashMap<String, Vec<u8>> {
