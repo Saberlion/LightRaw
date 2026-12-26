@@ -3,8 +3,9 @@
 背景：应用里的 `lama_fp32w.om` 在 X90 和 XE90 上都被设备回退到 CPU 执行（见 `docs/npu/NPU_ROUTING_TABLE.md`）。
 产生那个 `.om` 的改写脚本在 2026-12-25 的清理中丢失，这里从应用使用的 `lama_fp16.onnx` 重新开始。
 
-**结果：XE90 上整图 `.om` 在 NPU 上运行约 0.84 秒（ONNX Runtime 4 线程 10.8 秒，快 12.9 倍），随机输入上输出与参考一致；
-但自然图像的修复区域里有少量像素偏差明显（见「精度」一节），所以还没有接入应用，是否启用需要你来决定。**
+**结果（2026-12-26 用户决定：接受精度误差并记录）：XE90 上整图 `.om` 在 NPU 上运行约 0.84 秒（ONNX Runtime 4 线程 10.8 秒，快 12.9 倍）。
+随机输入上输出与参考一致；自然图像修复区域里有少量像素偏差明显（见「精度」两节）。该误差已被用户接受（`docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md`），
+模型 `lama_xe90.om` 已接入 XE90 的 NPU 路由（X90 不变）。**
 
 ## 流程
 
@@ -66,7 +67,7 @@ bash $E/4_omg_compile.sh $D/lama_xe90.onnx lama_xe90 om        # ⑤ 编译成 .
 
 参考值是 WSL 上的 ONNX Runtime 运行原始 `fftformer_realblur_j_rapidraw.onnx`（fp32）得到的输出。
 
-## 精度：还没有解决
+## 精度：已接受（2026-12-26 用户决定）
 
 同一个自然图像输入的遮罩内结果（36,710 个像素，0–255 刻度）：
 
@@ -156,7 +157,8 @@ logit 误差 mean 0.077、p99 0.48、max 6.57；|logit| 0–1 时 mean 0.030，3
 - XE90 的 NPU 只有 fp16 的矩阵/卷积运算：OMG 没有 precision 选项；运行时的
   `HIAI_HCL_ModelBuildOptions_SetPrecisionModeOption` 在 DDK 头文件里注明「当前对 CPUCL 生效」。
   实测每层误差比 fp16-理想大 2–12 倍，36 个频域块和 3 个转置卷积一路放大，最后在少数像素上变成 10–236 的偏差。
-- 在精度问题解决之前，LaMa 继续使用 CPU。模型文件（218 MB）没有打进安装包。
+- **2026-12-26 用户决定接受上述误差并记录**（`docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md`）：XE90 的 LaMa 快速擦除改用本 `.om`
+  （`lama_xe90.om`，PerfMode 4，已进 `$releaseNpuModels` 与 manifest）；X90 继续 `lama_fp32w.om`（回退 CPU）。
 - 要同时做到快和准，只能靠更精确的自定义算子，或者在「NPU 分区 ≤ 9」的限制下做混合执行；
   上面的块级混合实验收益为 0。
 - 复现的中间文件在 WSL `/home/w/cann92/work/lama/`（`tail/`、`tailmicro/`、`tailmicro2/`、`mmprobe/`、`mmsplit/`、`mmT/`、`mmab/`、`mmconv/`、`mmconv2/`）。

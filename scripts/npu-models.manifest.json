@@ -96,14 +96,21 @@
                    {
                        "list":  "npu",
                        "file":  "lama_fp32w.om",
-                       "note":  "219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25)",
+                       "note":  "219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25), X90 (rolls back to CPU there)",
                        "bytes":  219501887,
                        "sha256":  "899e1c2a721b516dad6be32663da95867587c452e14802d1998a65ff2b731c36"
                    },
                    {
                        "list":  "npu",
+                       "file":  "lama_xe90.om",
+                       "note":  "218.0 MB  CANN/HIAI LaMa quick erase — full FFC rewrite, XE90 NPU only (0.84 s, scripts/npu/lama_npu/README.md)",
+                       "bytes":  218043830,
+                       "sha256":  "1605ec9c81942f7f7701461b3038253a1b1c157e04d67c604ce4a0d330e89ecf"
+                   },
+                   {
+                       "list":  "npu",
                        "file":  "shake_reduction_npu.om",
-                       "note":  "74.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)",
+                       "note":  "78.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)",
                        "bytes":  78093523,
                        "sha256":  "fe0a14c2b2dc33dff6e3f21333f4365f46dd1b19bafed1eab3b6658de2b336cb"
                    },

@@ -18,9 +18,9 @@ use crate::ai::model_registry::{
     DENOISE_MS_FILENAME, DENOISE_MS_SHA256, DENOISE_OM_FILENAME, DEPTH_OM_FILENAME,
     ESAM3_DECODER_GEO_FILENAME, ESAM3_DECODER_TF_OM_FILENAME, ESAM3_DECODER_TF_OMC_FILENAME,
     ESAM3_IMAGE_OM_FILENAME, ESAM3_POS2_FILENAME, ESAM3_TEXT_OM_FILENAME,
-    FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME, NORMAL_OM_FILENAME,
-    SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME, SELFIE_OMC_FILENAME, SHAKE_REDUCTION_OM_FILENAME,
-    UPSCALE_OM_FILENAME,
+    FACE_LANDMARKS_OM_FILENAME, FACE_LANDMARKS_OMC_FILENAME, LAMA_OM_FILENAME,
+    LAMA_XE90_OM_FILENAME, NORMAL_OM_FILENAME, SAM_ENCODER_OMC_FILENAME, SELFIE_OM_FILENAME,
+    SELFIE_OMC_FILENAME, SHAKE_REDUCTION_OM_FILENAME, UPSCALE_OM_FILENAME,
 };
 use crate::ai::processing::{CachedDepthMap, Esam3Features, ImageEmbeddings};
 use crate::app::state::AppState;
@@ -3175,25 +3175,36 @@ async fn lama_session(
             .as_deref()
             .is_some_and(|backend| backend == "npu");
         if npu_selected {
-            let om_path = match provision_bundled_model(app_handle, LAMA_OM_FILENAME) {
+            // XE90 gets the rebuilt graph that runs entirely on the NPU
+            // (0.84 s at PerfMode 4); its accuracy is below the ORT path and
+            // was accepted by the user
+            // (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md). X90 keeps the older
+            // fp32w build, which rolls back to CPU there.
+            let xe90 = !device_takes_omc(app_handle, &models_dir);
+            let (filename, perf_mode) = if xe90 {
+                (LAMA_XE90_OM_FILENAME, OM_PERF_MODE_CNN)
+            } else {
+                (LAMA_OM_FILENAME, -1)
+            };
+            let om_path = match provision_bundled_model(app_handle, filename) {
                 Ok(Some(path)) => path,
-                Ok(None) => models_dir.join(LAMA_OM_FILENAME),
+                Ok(None) => models_dir.join(filename),
                 Err(e) => {
                     log::warn!(
                         "NPU mode: bundled {} extraction failed ({e}), trying ORT fallback.",
-                        LAMA_OM_FILENAME
+                        filename
                     );
-                    models_dir.join(LAMA_OM_FILENAME)
+                    models_dir.join(filename)
                 }
             };
             if om_path.exists() {
-                // FFC-dense graph: keep the vendor default perf mode — mode 4
-                // is the small-op-dense CNN optimum and is NOT validated for
-                // this model; the fp32w .om is device-proven with the default
-                // (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3 chain C).
-                match crate::ohos_integration::om::OmModel::new(&om_path, -1) {
+                // XE90: PerfMode 4 (the small-op-dense CNN optimum) is what the
+                // rewritten graph is tuned for: 0.84 s against 2.6-3.0 s at the
+                // default. X90 keeps the vendor default for the old fp32w
+                // graph (docs/npu/LAMA_CANN_NPU_ANALYSIS.md §3 chain C).
+                match crate::ohos_integration::om::OmModel::new(&om_path, perf_mode) {
                     Ok(model) if lama_om_contract_matches(&model) => {
-                        log::info!("NPU mode: using CANN .om LaMa inpainting model.");
+                        log::info!("NPU mode: using CANN .om LaMa inpainting model ({filename})");
                         crate::register_exit_handler();
                         return Ok(ModelSession::cann(
                             model,
@@ -3205,11 +3216,11 @@ async fn lama_session(
                     }
                     Ok(_) => log::warn!(
                         "NPU mode: {} IO contract mismatch, falling back to ORT LaMa.",
-                        LAMA_OM_FILENAME
+                        filename
                     ),
                     Err(e) => log::warn!(
                         "NPU mode: {} init failed ({e}), falling back to ORT LaMa.",
-                        LAMA_OM_FILENAME
+                        filename
                     ),
                 }
             }

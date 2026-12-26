@@ -589,10 +589,14 @@ try {
   # rung is unreachable on CANN-capable SoCs.
   # LaMa fp16-weight `.om` is NOT bundled on purpose: it fails NPU runtime Init
   # (partition overflow — docs/npu/LAMA_CANN_NPU_ANALYSIS.md §4); fp32w is the only
-  # device-proven variant.
+  # device-proven variant for X90. `lama_xe90.om` is the 2026-12-26 full FFC
+  # rewrite that runs entirely on the XE90 NPU (0.84 s at PerfMode 4); its
+  # accuracy is below ORT and was accepted by the user
+  # (docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md).
   $releaseNpuModels = @(
     'nind_v2.om',                    #  59.2 MB  CANN/HIAI denoise (ai_denoise_backend=npu)
-    'lama_fp32w.om',                 # 219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25)
+    'lama_fp32w.om',                 # 219.5 MB  CANN/HIAI LaMa quick erase — FFC-rewritten 768x768 (2026-12-25), X90 (rolls back to CPU there)
+    'lama_xe90.om',                  # 218.0 MB  CANN/HIAI LaMa quick erase — full FFC rewrite, XE90 NPU only (0.84 s, scripts/npu/lama_npu/README.md)
     'shake_reduction_npu.om',        #  78.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)
     '2xBHI_small_span_rapidraw.om',  # CANN/HIAI RapidRes upscale — v4 weights (tile 544x544, docs/npu/RAPIDRES_NPU_FEASIBILITY.md)
     'depth_anything_v2_vits.om',     #  50.9 MB  CANN/HIAI DepthAnything V2 ViT-S (518x518, docs/npu/DEPTH_ANYTHING_CANN92.md)

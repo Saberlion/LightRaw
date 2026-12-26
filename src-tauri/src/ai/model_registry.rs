@@ -214,6 +214,16 @@ pub const DENOISE_OM_FILENAME: &str = "nind_v2.om";
 #[cfg(target_env = "ohos")]
 pub const LAMA_OM_FILENAME: &str = "lama_fp32w.om";
 
+/// CANN (.om) LaMa inpainting build for XE90 only: the spectral (FFC)
+/// transforms rewritten so the device compiler keeps the whole graph on the
+/// NPU (no BatchMatMul / strided Slice, 1/32 residual rescale, unshared
+/// weights — scripts/npu/lama_npu/README.md). 0.84 s at PerfMode 4 against
+/// 10.8 s ORT CPU. Its accuracy is below the ORT path on natural images
+/// (masked-area PSNR 43.7 dB, 0.6% pixels off by >10) — accepted by the user
+/// and recorded in docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md.
+#[cfg(target_env = "ohos")]
+pub const LAMA_XE90_OM_FILENAME: &str = "lama_xe90.om";
+
 /// CANN (.om) Shake Reduction (FFTformer) build for XE90 only: fp32 weights,
 /// static 384x384 NCHW tile, rewritten for the XE90 device compiler (FFN
 /// broadcast Mul, 5-D windowing, LayerNorm operator, unshared weights —
