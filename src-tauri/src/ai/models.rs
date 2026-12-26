@@ -1316,10 +1316,57 @@ pub fn load_session(path: &Path) -> ort::Result<Session> {
 pub fn session_builder() -> ort::Result<SessionBuilder> {
     let builder =
         Session::builder(environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?;
+    #[cfg(target_env = "ohos")]
+    {
+        let threads = ORT_INTRA_THREADS.with(|c| c.get());
+        if threads > 0 {
+            return Ok(builder.with_intra_threads(threads)?);
+        }
+    }
     Ok(match performance_cores() {
         Some(cores) => builder.with_intra_threads(cores)?,
         None => builder,
     })
+}
+
+/// OHOS: ORT's default on the XE90 is 4 intra-op threads while the device has
+/// 14 cores; the object-removal ORT sessions (encoder/decoder are still CPU
+/// there) were measured at 4thr 20.6 s + 45.4 s vs 14thr 14.9 s + 31.4 s
+/// (ort_bench). `RemovalModels::open` raises the count for the sessions built
+/// in its scope via this thread-local; everywhere else stays on the default.
+#[cfg(target_env = "ohos")]
+thread_local! {
+    static ORT_INTRA_THREADS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// OHOS: RAII scope that makes `session_builder()` build ORT sessions with
+/// `threads` intra-op threads (0 = default) on this thread.
+#[cfg(target_env = "ohos")]
+struct OrtThreadScope;
+
+#[cfg(target_env = "ohos")]
+impl OrtThreadScope {
+    fn enter(threads: usize) -> Self {
+        ORT_INTRA_THREADS.with(|c| c.set(threads));
+        OrtThreadScope
+    }
+}
+
+#[cfg(target_env = "ohos")]
+impl Drop for OrtThreadScope {
+    fn drop(&mut self) {
+        ORT_INTRA_THREADS.with(|c| c.set(0));
+    }
+}
+
+/// OHOS: intra-op threads for the object-removal ORT sessions — the device's
+/// usable cores (capped at 16).
+#[cfg(target_env = "ohos")]
+fn object_removal_ort_threads() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(0)
+        .min(16)
 }
 
 #[cfg(target_os = "macos")]
@@ -2316,6 +2363,16 @@ impl RemovalModels {
     /// `object_removal_npu_available`) makes the encoder and decoder run on the
     /// CANN `.omc` graph; the UNet and every failure fall back to ORT.
     pub fn open(dir: &Path, npu: bool) -> Result<Self> {
+        // OHOS: encoder/decoder are ORT on XE90 (2/3 of the warm call time at
+        // the default 4 threads); build the sessions here with all cores.
+        #[cfg(target_env = "ohos")]
+        let _ort_threads = {
+            let threads = object_removal_ort_threads();
+            if threads > 4 {
+                log::info!("object-removal ORT sessions: intra-op threads = {threads}");
+            }
+            OrtThreadScope::enter(threads)
+        };
         let session = |model: ParkedModel, filename: &str| match take_parked_session(model) {
             Some(session) => Ok(session),
             None => build_session(
