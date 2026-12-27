@@ -13,11 +13,12 @@ export PYTHONPATH="$SDK/python/site-packages:$SDK/omg/tools/tools_ascendc/packag
 export LD_LIBRARY_PATH="/home/w/cann92/python/lib:$SDK/x86_64-linux/devlib/linux/x86_64:$SDK/x86_64-linux/devlib:$LD_LIBRARY_PATH"
 cd "$WORK" || exit 1
 rm -f "$OUT.omc"
+LOG="$WORK/atc_$(basename "$OUT").log"
 "$SDK/bin/atc_orig" --model="$MODEL" --framework=5 --soc_version=KirinX90 --output="$OUT" \
-  --input_shape="$SHAPE" > "atc_$OUT.log" 2>&1
+  --input_shape="$SHAPE" > "$LOG" 2>&1
 rc=$?
 if [ $rc -eq 0 ] && [ -f "$OUT.omc" ]; then
   echo "$OUT.omc $(stat -c %s "$OUT.omc")"
 else
-  echo "$OUT FAILED rc=$rc"; grep -E 'E19999|E13010|E1[0-9]{4}|E40021' "atc_$OUT.log" | tail -n 2 | cut -c1-200
+  echo "$OUT FAILED rc=$rc"; grep -E 'E19999|E13010|E1[0-9]{4}|E40021' "$LOG" | tail -n 2 | cut -c1-200
 fi

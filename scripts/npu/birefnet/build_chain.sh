@@ -14,7 +14,7 @@ m = onnx.load(sys.argv[1], load_external_data=False)
 print(";".join(f"{i.name}:{','.join(str(d.dim_value) for d in i.type.tensor_type.shape.dim)}" for i in m.graph.input))
 EOF
 )
-  bash "$S/compile_kernel_atc.sh" "$CHAIN/$k" "${k%.onnx}" "$shape"
+  bash "$S/compile_kernel_atc.sh" "$CHAIN/$k" "$CHAIN/${k%.onnx}" "$shape"
 done
 echo "== phases"
 for p in phase_0 phase_1 phase_2 phase_3 phase_4 phase_5; do
