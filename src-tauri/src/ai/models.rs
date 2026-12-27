@@ -2356,6 +2356,13 @@ static REMOVAL_DOWNLOAD: TokioMutex<()> = TokioMutex::const_new(());
 pub const OSOR_ENCODER_OMC_FILENAME: &str = "osor_sdxl_encoder_x90.omc";
 #[cfg(target_env = "ohos")]
 pub const OSOR_DECODER_OMC_FILENAME: &str = "osor_sdxl_decoder_x90.omc";
+/// XE90 `.om` builds of the same graphs, after the channel-tiled native
+/// GroupNorm rewrite (and partial-Conv elimination of the largest join).
+/// docs/npu/OSOR_UNET_NPU.md §17: encoder 1.82 s, decoder 3.51 s at PerfMode 4.
+#[cfg(target_env = "ohos")]
+pub const OSOR_ENCODER_XE90_OM_FILENAME: &str = "osor_sdxl_encoder_xe90.om";
+#[cfg(target_env = "ohos")]
+pub const OSOR_DECODER_XE90_OM_FILENAME: &str = "osor_sdxl_decoder_xe90.om";
 
 pub struct RemovalModels {
     pub encoder: ModelSession,
@@ -2380,10 +2387,10 @@ impl RemovalModels {
 
     /// Build the three object-removal sessions. `npu` (OHOS only, decided by
     /// `object_removal_npu_available`) makes the encoder and decoder run on the
-    /// CANN `.omc` graph; the UNet and every failure fall back to ORT.
+    /// CANN graph (X90 `.omc`, XE90 `.om`); every failure falls back to ORT.
     pub fn open(dir: &Path, npu: bool) -> Result<Self> {
-        // OHOS: encoder/decoder are ORT on XE90 (2/3 of the warm call time at
-        // the default 4 threads); build the sessions here with all cores.
+        // OHOS: build any ORT fallback sessions with all cores (the XE90
+        // encoder/decoder were CPU-bound before their `.om` builds existed).
         #[cfg(target_env = "ohos")]
         let _ort_threads = {
             let threads = object_removal_ort_threads();
@@ -2403,14 +2410,13 @@ impl RemovalModels {
         };
         #[cfg(target_env = "ohos")]
         let (encoder, decoder) = {
-            // Reuse the parked sessions (X90: the CANN `.omc` OmModels; XE90:
-            // the ORT encoder/decoder) instead of rebuilding them every call.
+            // Reuse the parked sessions (CANN `.omc`/`.om` OmModels, or the
+            // ORT fallback) instead of rebuilding them every call.
             let mut enc = take_parked_session(ParkedModel::RemovalEncoder);
             let mut dec = take_parked_session(ParkedModel::RemovalDecoder);
             if npu {
                 // X90: rebuild only when the parked session is missing or not a
-                // CANN one. XE90 has no `.omc` files, so this returns None and
-                // the parked ORT session is kept.
+                // CANN one. XE90 then tries its `.om` build below.
                 if !enc.as_ref().is_some_and(|s| s.has_cann_om())
                     && let Some(cann) = cann_object_removal_session(
                         dir,
@@ -2421,10 +2427,30 @@ impl RemovalModels {
                 {
                     enc = Some(cann);
                 }
+                if !enc.as_ref().is_some_and(|s| s.has_cann_om())
+                    && let Some(cann) = cann_object_removal_session(
+                        dir,
+                        OSOR_ENCODER_XE90_OM_FILENAME,
+                        osor_encoder_omc_contract_matches,
+                        "osor-sdxl/osor_sdxl_encoder_fp16.onnx",
+                    )
+                {
+                    enc = Some(cann);
+                }
                 if !dec.as_ref().is_some_and(|s| s.has_cann_om())
                     && let Some(cann) = cann_object_removal_session(
                         dir,
                         OSOR_DECODER_OMC_FILENAME,
+                        osor_decoder_omc_contract_matches,
+                        "osor-sdxl/osor_sdxl_decoder_fp16.onnx",
+                    )
+                {
+                    dec = Some(cann);
+                }
+                if !dec.as_ref().is_some_and(|s| s.has_cann_om())
+                    && let Some(cann) = cann_object_removal_session(
+                        dir,
+                        OSOR_DECODER_XE90_OM_FILENAME,
                         osor_decoder_omc_contract_matches,
                         "osor-sdxl/osor_sdxl_decoder_fp16.onnx",
                     )
@@ -2489,11 +2515,9 @@ impl RemovalModels {
 
     /// OHOS: load the object-removal NPU chain ahead of the first call (the
     /// XE90 `.om` chain restore is ~47 s). No-op when there is no cached chain.
+    #[cfg(target_env = "ohos")]
     pub fn warm(&self) -> Result<bool> {
-        #[cfg(target_env = "ohos")]
-        return self.unet.warm_cann();
-        #[cfg(not(target_env = "ohos"))]
-        return Ok(false);
+        self.unet.warm_cann()
     }
 }
 
@@ -3389,7 +3413,7 @@ fn osor_decoder_omc_contract_matches(model: &crate::ohos_integration::om::OmMode
             .is_some_and(|o| o.dims == [1, 3, 768, 768] && o.byte_size == out_bytes)
 }
 
-/// OHOS: open one OSOR-SDXL `.omc` (X90, PerfMode 4). `None` → the caller
+/// OHOS: open one OSOR-SDXL CANN graph (PerfMode 4). `None` → the caller
 /// builds the ORT session instead. `ort_filename` is the path relative to the
 /// models dir used if a run-time NPU failure demotes the session to ORT.
 #[cfg(target_env = "ohos")]
@@ -3406,7 +3430,7 @@ fn cann_object_removal_session(
     }
     match crate::ohos_integration::om::OmModel::new(&path, OM_PERF_MODE_CNN) {
         Ok(model) if contract(&model) => {
-            log::info!("NPU mode: using CANN .omc object-removal model ({filename})");
+            log::info!("NPU mode: using CANN object-removal model ({filename})");
             crate::register_exit_handler();
             Some(ModelSession::cann(
                 model,
@@ -3466,11 +3490,10 @@ fn cann_unet_chain_session_xe90(dir: &Path) -> Option<ModelSession> {
     ))
 }
 
-/// OHOS: whether this object-removal run should take the CANN path for the
-/// encoder/decoder. Needs the shared NPU backend toggle, an X90-class device
-/// (`.omc` is form-16 — XE90 rejects it) and both `.omc` artefacts (bundled
-/// in a release HAP or side-loaded into the models dir). Any miss keeps the
-/// whole pipeline on ORT.
+/// OHOS: whether this object-removal run should take the CANN path. Needs the
+/// shared NPU backend toggle and the device-specific artefacts: X90 uses
+/// `.omc`; XE90 uses the 13-segment UNet `.om` chain plus the optional
+/// encoder/decoder `.om` builds. Any miss keeps that part on ORT.
 #[cfg(target_env = "ohos")]
 pub fn object_removal_npu_available(app_handle: &tauri::AppHandle, dir: &Path) -> bool {
     let npu_selected = crate::app::settings::load_settings(app_handle.clone())
@@ -3504,8 +3527,8 @@ pub fn object_removal_npu_available(app_handle: &tauri::AppHandle, dir: &Path) -
         // the UNet chain alone still qualifies (encoder/decoder then stay on ORT)
         return crate::ai::unet_chain::UnetChain::from_dir(models_dir).is_some();
     }
-    // XE90 (`.omc` rejected): only the UNet 13-segment `.om` chain can run on
-    // the NPU; the encoder/decoder stay on ORT.
+    // XE90 (`.omc` rejected): the UNet 13-segment `.om` chain is required;
+    // the encoder/decoder additionally use their `.om` builds when present.
     crate::ai::unet_chain::UnetChain::from_dir_xe90(models_dir).is_some()
 }
 
