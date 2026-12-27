@@ -39,6 +39,9 @@
 | `build_deform_kernels.sh` | 一键重建 X90 核链：打核包 → 以 vendor `customize` 安装到 `$SDK/opp` → ATC 编译 12 个 (H,K) 形状并生成测试向量 |
 | `deform_sample_kernel_onnx.py` / `compile_kernel_atc.sh` / `build_kernel_shapes.sh` | 单形状 ONNX 生成 / 纯 `atc_orig` 编译 / 12 形状批量编译 |
 | `deform_sample_kernel_vectors.py` | 核的测试向量与 numpy 参考（f16 feat/mod、f32 loc；采样 y 须在输出行 ±12/±3 行内） |
+| `birefnet_deform_rewrite.py` | 原始 BiRefNet → `birefnet_ds.onnx`：20 个可变形块换成 4 维 `DeformableSample`，pixel-shuffle 折叠为 1×1 Conv，GAP/Resize/Shape/常量修复；需要 WSL 里的 onnxruntime 取静态形状 |
+| `birefnet_split_chain.py` | 按 kernel 依赖深度切成 6 个 phase `.onnx` + 12 个 kernel `.onnx` + `chain.json`（26 步） |
+| `build_chain.sh` / `gen_chain_runner.py` | ATC 编 kernel、OMG 编 phase；生成设备端 `run_chain.sh` |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
