@@ -1,30 +1,31 @@
 #include "kernel_operator.h"
 using namespace AscendC;
 
-// Register-level b32 gather of 4 corners (contiguous dst), ModelCapsule pattern.
+// Sync notes for this kernel on X90 (measured 2026-12-27, see
+// docs/npu/BIREFNET_NPU_OPTIMIZATION.md):
+//  - The full-pipeline barrier after each gather4f is required: without it (or with a
+//    Reg::LocalMemBar / PIPE_V barrier instead) the output is wrong.
+//  - Doing the bilinear multiply-add in registers, or gathering several chunks before
+//    one barrier, also produced wrong output (channel-shifted); both were abandoned.
+//  - No barrier is needed between the strip Cast and the first gather (bit-identical).
+
+// Register-level b32 gather of 4 corners into contiguous UB destinations.
 __simd_vf__ inline void gather4f(__ubuf__ float* strip,
     __ubuf__ uint32_t* i00, __ubuf__ uint32_t* i01, __ubuf__ uint32_t* i10, __ubuf__ uint32_t* i11,
     __ubuf__ float* o00, __ubuf__ float* o01, __ubuf__ float* o10, __ubuf__ float* o11, uint32_t n)
 {
-    uint32_t width = n > 64 ? 64 : n;
-    uint32_t nchunks = (n + 63) / 64;
-    for (uint32_t c = 0; c < nchunks; c++) {
-        auto mask = Reg::UpdateMask<float>(width);
-        Reg::RegTensor<uint32_t> r00, r01, r10, r11;
-        Reg::RegTensor<float> v00, v01, v10, v11;
-        Reg::DataCopy(r00, i00 + c * 64);
-        Reg::DataCopy(r01, i01 + c * 64);
-        Reg::DataCopy(r10, i10 + c * 64);
-        Reg::DataCopy(r11, i11 + c * 64);
-        Reg::Gather(v00, strip, r00, mask);
-        Reg::Gather(v01, strip, r01, mask);
-        Reg::Gather(v10, strip, r10, mask);
-        Reg::Gather(v11, strip, r11, mask);
-        Reg::DataCopy(o00 + c * 64, v00, mask);
-        Reg::DataCopy(o01 + c * 64, v01, mask);
-        Reg::DataCopy(o10 + c * 64, v10, mask);
-        Reg::DataCopy(o11 + c * 64, v11, mask);
-    }
+    auto mask = Reg::UpdateMask<float>(n);
+    Reg::RegTensor<uint32_t> r00, r01, r10, r11;
+    Reg::RegTensor<float> v00, v01, v10, v11;
+    Reg::DataCopy(r00, i00); Reg::DataCopy(r01, i01); Reg::DataCopy(r10, i10); Reg::DataCopy(r11, i11);
+    Reg::Gather(v00, strip, r00, mask);
+    Reg::Gather(v01, strip, r01, mask);
+    Reg::Gather(v10, strip, r10, mask);
+    Reg::Gather(v11, strip, r11, mask);
+    Reg::DataCopy(o00, v00, mask);
+    Reg::DataCopy(o01, v01, mask);
+    Reg::DataCopy(o10, v10, mask);
+    Reg::DataCopy(o11, v11, mask);
 }
 
 namespace AscendC {
@@ -44,16 +45,20 @@ public:
         startRow_ = blockRows * GetBlockIdx();
         uint32_t endRow = startRow_ + blockRows; if (endRow > totalRows_) endRow = totalRows_;
         rowCount_ = endRow > startRow_ ? endRow - startRow_ : 0;
-        // Vector width per instruction. 64 floats (256 B) for wide rows was ~33% faster
-        // than 32 on X90 for the BiRefNet chain kernels; keep >= 2 iterations for W<=64
-        // (a single-iteration loop mis-aligned one output channel, R81b).
+        // Vector width per instruction (64 floats = 256 B for wide rows). Keep at least two
+        // iterations per row for W <= 64 (a single-iteration loop mis-aligned one output
+        // channel, R81b). Measured on X90: 32 vs 64 lanes makes no speed difference here.
         chunk_ = (W_ >= 128) ? 64 : ((W_ >= 64) ? 32 : 16);
         nchunks_ = (W_ + chunk_ - 1) / chunk_;
         featGm_.SetGlobalBuffer((__gm__ half*)feat, C_ * HpWp_);
         locGm_.SetGlobalBuffer((__gm__ float*)loc, K_ * 2 * HW_);
         modGm_.SetGlobalBuffer((__gm__ half*)mod, KHW_);
         outGm_.SetGlobalBuffer((__gm__ half*)out, C_ * KHW_);
-        uint32_t wB = W_ * sizeof(float);
+        // Register loads move 64 lanes; pad every per-row buffer to 64 lanes so
+        // the unmasked loads at the end of a row stay inside their buffer.
+        uint32_t rowLanes = (W_ + 63u) & ~63u;
+        uint32_t wB = rowLanes * sizeof(float);
+        uint32_t iB = rowLanes * sizeof(uint32_t);
         pipe_->InitBuffer(xB_, wB); pipe_->InitBuffer(yB_, wB);
         pipe_->InitBuffer(x0B_, wB); pipe_->InitBuffer(y0B_, wB);
         pipe_->InitBuffer(x1B_, wB); pipe_->InitBuffer(y1B_, wB);
@@ -64,14 +69,14 @@ public:
         pipe_->InitBuffer(modB_, wB); pipe_->InitBuffer(outB_, wB);
         pipe_->InitBuffer(stripB_, 32 * Wp_ * sizeof(float));
         pipe_->InitBuffer(stripHB_, 32 * Wp_ * sizeof(half));
-        pipe_->InitBuffer(xiB_, W_ * sizeof(int32_t)); pipe_->InitBuffer(yiB_, W_ * sizeof(int32_t));
-        pipe_->InitBuffer(y0iB_, W_ * sizeof(int32_t)); pipe_->InitBuffer(y1iB_, W_ * sizeof(int32_t));
-        pipe_->InitBuffer(redIB_, 8 * sizeof(int32_t)); pipe_->InitBuffer(rtmpIB_, W_ * sizeof(int32_t));
-        pipe_->InitBuffer(i00B_, W_ * sizeof(uint32_t)); pipe_->InitBuffer(i01B_, W_ * sizeof(uint32_t));
-        pipe_->InitBuffer(i10B_, W_ * sizeof(uint32_t)); pipe_->InitBuffer(i11B_, W_ * sizeof(uint32_t));
+        pipe_->InitBuffer(xiB_, iB); pipe_->InitBuffer(yiB_, iB);
+        pipe_->InitBuffer(y0iB_, iB); pipe_->InitBuffer(y1iB_, iB);
+        pipe_->InitBuffer(redIB_, 8 * sizeof(int32_t)); pipe_->InitBuffer(rtmpIB_, iB);
+        pipe_->InitBuffer(i00B_, iB); pipe_->InitBuffer(i01B_, iB);
+        pipe_->InitBuffer(i10B_, iB); pipe_->InitBuffer(i11B_, iB);
         pipe_->InitBuffer(g00B_, wB); pipe_->InitBuffer(g01B_, wB);
         pipe_->InitBuffer(g10B_, wB); pipe_->InitBuffer(g11B_, wB);
-        pipe_->InitBuffer(outHB_, W_ * sizeof(half)); pipe_->InitBuffer(modHB_, W_ * sizeof(half));
+        pipe_->InitBuffer(outHB_, rowLanes * sizeof(half)); pipe_->InitBuffer(modHB_, rowLanes * sizeof(half));
     }
     __aicore__ inline void Process()
     {
@@ -140,9 +145,6 @@ public:
                 DataCopyPad(stripLH, featGm_[soff], cpS, padH);
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID3); WaitFlag<HardEvent::MTE2_V>(EVENT_ID3);
                 Cast(strip, stripLH, RoundMode::CAST_NONE, stripH*Wp_);
-                // No barrier here: the strip Cast and the register gather below both
-                // consume UB in program order after the MTE2_V flag (verified bit-identical
-                // on X90; the barrier cost ~6%). The barrier after gather4f is required.
                 for (uint32_t bb=0; bb<W_; bb+=chunk_) {
                     uint32_t n = W_-bb; if (n>chunk_) n=chunk_;
                     gather4f((__ubuf__ float*)strip.GetPhyAddr(),
@@ -150,6 +152,7 @@ public:
                         (__ubuf__ uint32_t*)i10[bb].GetPhyAddr(), (__ubuf__ uint32_t*)i11[bb].GetPhyAddr(),
                         (__ubuf__ float*)g00[bb].GetPhyAddr(), (__ubuf__ float*)g01[bb].GetPhyAddr(),
                         (__ubuf__ float*)g10[bb].GetPhyAddr(), (__ubuf__ float*)g11[bb].GetPhyAddr(), n);
+                    // Required (see the sync notes at the top of this file).
                     PipeBarrier<PIPE_ALL>();
                     Mul(acc[bb], w00[bb], g00[bb], n);
                     Mul(tmp[bb], w01[bb], g01[bb], n); Add(acc[bb], acc[bb], tmp[bb], n);

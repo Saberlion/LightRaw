@@ -45,6 +45,9 @@
 | `build_birefnet_chain.sh` | 一键：重打核包 → 改写（含 host ORT 数值校验，可选传入一张 f32 输入图）→ 切分 → 编译 → 生成 runner；全部 26 个链节 NPU-only |
 | `run_birefnet_chain_x90.ps1` / `compare_tensor_dump.py` | 把 `chain/` 推到 X90 执行 `run_chain.sh`（26 步，任一步 Run≠0 即停），拉回最终输出并与参考 f32 dump 比较 cos/maxdiff/NaN |
 | `bisect_chain.py` | 把设备上拉回的 93 个边界张量逐个与 host 桩模型（`BIREFNET_DUMP_STUB=1` 导出的 `*.stub.onnx`）比对，定位整链里第一个算错的环节；X90 整链实测 94 个张量最低 cos 0.9988 |
+| `../device/om_run_birefnet_chain.c` | 单进程串联 runner：按 `chain_plan.txt`（`gen_chain_runner.py` 生成）加载 18 个模型各一次并执行 26 步，中间张量借用输出缓冲区；X90 每轮 7.32–7.40 s（26 进程版 14.75 s） |
+| `kernel_iso_test.sh` / `kernel_iso_run.sh` / `dump_block_io.py` / `compare_raw.py` | 逐核独立 golden 测试：桩模型为 12 个核各生成精确输入和参考输出，设备上单独运行后逐元素比对。**每次改核后必须先通过这套测试**，整链比对无法区分核错误和上游污染 |
+| `split_by_prefix.py` / `ablate_ops.py` | 按节点名前缀把一段模型切成两段分别计时；把一类算子换成直通做消融计时（结果不正确，只看耗时） |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
