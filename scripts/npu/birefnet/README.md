@@ -34,6 +34,7 @@
 | `birefnet_reshape.py` | 把 `Split` 的切分列表按比例缩放后重新做形状推断（只完成了一半，见上） |
 | `birefnet_splits.py` / `birefnet_pins.py` / `birefnet_shape_consts.py` | 列出写死 1024 输入的常量，用来判断换分辨率的难度 |
 | `lowres_quality.py` / `birefnet_lowres.sh` | 若将来拿到低分辨率导出，用它比较与 1024 模型的蒙版差异（IoU、像素一致率） |
+| `deform_sample_gather_poc.py` | 把单个 DeformableSample 块（H=32, K=49, C=64）改写为纯标准 ONNX 算子（全程 <=4 维），并生成 seeded 输入与 numpy 参考；X90/XE90 真机 cos 0.999959，见 `docs/npu/evidence/birefnet_npu_model_validation_2026-12-27.txt`。仅作可行性验证，性能不可用 |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
