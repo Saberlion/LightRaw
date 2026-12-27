@@ -44,7 +44,10 @@ public:
         startRow_ = blockRows * GetBlockIdx();
         uint32_t endRow = startRow_ + blockRows; if (endRow > totalRows_) endRow = totalRows_;
         rowCount_ = endRow > startRow_ ? endRow - startRow_ : 0;
-        chunk_ = (W_ >= 64) ? 32 : 16;
+        // Vector width per instruction. 64 floats (256 B) for wide rows was ~33% faster
+        // than 32 on X90 for the BiRefNet chain kernels; keep >= 2 iterations for W<=64
+        // (a single-iteration loop mis-aligned one output channel, R81b).
+        chunk_ = (W_ >= 128) ? 64 : ((W_ >= 64) ? 32 : 16);
         nchunks_ = (W_ + chunk_ - 1) / chunk_;
         featGm_.SetGlobalBuffer((__gm__ half*)feat, C_ * HpWp_);
         locGm_.SetGlobalBuffer((__gm__ float*)loc, K_ * 2 * HW_);
@@ -137,7 +140,9 @@ public:
                 DataCopyPad(stripLH, featGm_[soff], cpS, padH);
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID3); WaitFlag<HardEvent::MTE2_V>(EVENT_ID3);
                 Cast(strip, stripLH, RoundMode::CAST_NONE, stripH*Wp_);
-                PipeBarrier<PIPE_ALL>();
+                // No barrier here: the strip Cast and the register gather below both
+                // consume UB in program order after the MTE2_V flag (verified bit-identical
+                // on X90; the barrier cost ~6%). The barrier after gather4f is required.
                 for (uint32_t bb=0; bb<W_; bb+=chunk_) {
                     uint32_t n = W_-bb; if (n>chunk_) n=chunk_;
                     gather4f((__ubuf__ float*)strip.GetPhyAddr(),

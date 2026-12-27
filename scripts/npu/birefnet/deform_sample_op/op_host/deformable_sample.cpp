@@ -51,7 +51,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     tiling.set_fWp(static_cast<float>(wp));
     tiling.set_fWm1(static_cast<float>(wp - 1));
     tiling.set_fHm1(static_cast<float>(hp - 1));
-    const uint32_t used_core = 32;
+    // 16 blocks: on X90 the H=256,K=49 kernel takes ~2.65 s with 12-28 blocks but
+    // ~3.6 s with 32 (measured 2026-12-27); <=8 blocks fail at run time.
+    const uint32_t used_core = 16;
     tiling.set_usedCore(used_core);
     context->SetBlockDim(used_core);
     auto* raw = context->GetRawTilingData();
