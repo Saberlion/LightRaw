@@ -1,0 +1,23 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "default",
+      "hidden": false,
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build_out",
+      "cacheVariables": {
+        "ASCEND_COMPUTE_UNIT": "kirinx90",
+        "ASCEND_PYTHON_EXECUTABLE": "python3",
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CROSS_PLATFORM_COMPILER": "/usr/bin/aarch64-linux-gnu-g++",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build_out",
+        "ENABLE_BINARY_PACKAGE": "True",
+        "ENABLE_CROSS_COMPILE": "False",
+        "ENABLE_SOURCE_PACKAGE": "True",
+        "ENABLE_TEST": "True",
+        "vendor_name": "customize"
+      }
+    }
+  ]
+}

@@ -35,6 +35,10 @@
 | `birefnet_splits.py` / `birefnet_pins.py` / `birefnet_shape_consts.py` | 列出写死 1024 输入的常量，用来判断换分辨率的难度 |
 | `lowres_quality.py` / `birefnet_lowres.sh` | 若将来拿到低分辨率导出，用它比较与 1024 模型的蒙版差异（IoU、像素一致率） |
 | `deform_sample_gather_poc.py` | 把单个 DeformableSample 块（H=32, K=49, C=64）改写为纯标准 ONNX 算子（全程 <=4 维），并生成 seeded 输入与 numpy 参考；X90/XE90 真机 cos 0.999959，见 `docs/npu/evidence/birefnet_npu_model_validation_2026-12-27.txt`。仅作可行性验证，性能不可用 |
+| `deform_sample_op/` | 自定义 DeformableSample 算子包源码（Ascend C 核、OpDef、tiling、ONNX parser 插件）。核内部 fp32 双线性采样，输出 fp16 |
+| `build_deform_kernels.sh` | 一键重建 X90 核链：打核包 → 以 vendor `customize` 安装到 `$SDK/opp` → ATC 编译 12 个 (H,K) 形状并生成测试向量 |
+| `deform_sample_kernel_onnx.py` / `compile_kernel_atc.sh` / `build_kernel_shapes.sh` | 单形状 ONNX 生成 / 纯 `atc_orig` 编译 / 12 形状批量编译 |
+| `deform_sample_kernel_vectors.py` | 核的测试向量与 numpy 参考（f16 feat/mod、f32 loc；采样 y 须在输出行 ±12/±3 行内） |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
