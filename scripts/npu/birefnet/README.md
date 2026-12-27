@@ -48,6 +48,7 @@
 | `../device/om_run_birefnet_chain.c` | 单进程串联 runner：按 `chain_plan.txt`（`gen_chain_runner.py` 生成）加载 18 个模型各一次并执行 26 步，中间张量借用输出缓冲区；X90 每轮 7.32–7.40 s（26 进程版 14.75 s） |
 | `kernel_iso_test.sh` / `kernel_iso_run.sh` / `dump_block_io.py` / `compare_raw.py` | 逐核独立 golden 测试：桩模型为 12 个核各生成精确输入和参考输出，设备上单独运行后逐元素比对。**每次改核后必须先通过这套测试**，整链比对无法区分核错误和上游污染 |
 | `split_by_prefix.py` / `ablate_ops.py` | 按节点名前缀把一段模型切成两段分别计时；把一类算子换成直通做消融计时（结果不正确，只看耗时） |
+| `make_gridsample_micro.py` | 4D GridSample 微模型：验证 K 折进输出高度的可变形采样写法；X90 OMG 实测 `GridSampler2D` 不支持（NPU:0/CPU:1），只作路线排除证据 |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
