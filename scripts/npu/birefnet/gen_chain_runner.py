@@ -22,7 +22,8 @@ lines = [
     "#!/bin/sh",
     "cd /data/local/tmp/birefnet/chain || exit 1",
     "rm -f o_*.bin t*.bin",
-    "start=$(date +%s%N)",
+    "ms() { t=$(cut -d' ' -f1 /proc/uptime); echo $(( ${t%.*} * 1000 + ${t#*.} * 10 )); }",
+    "start=$(ms)",
 ]
 for step in chain["steps"]:
     if step["kind"] == "phase":
@@ -45,8 +46,8 @@ for step in chain["steps"]:
         else:
             ids[t] = str(len(ids))
             lines.append(f"mv {prefix}.{k}.bin t{ids[t]}.bin")
-lines.append("end=$(date +%s%N)")
-lines.append('echo "chain wall ms: $(( (end - start) / 1000000 ))"')
+lines.append("end=$(ms)")
+lines.append('echo "chain wall ms: $((end - start))"')
 lines.append(f"ls -la {final_out}")
 path = os.path.join(chain_dir, "run_chain.sh")
 with open(path, "w") as f:

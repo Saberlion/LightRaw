@@ -44,6 +44,7 @@
 | `build_chain.sh` / `gen_chain_runner.py` | ATC 编 kernel、OMG 编 phase；生成设备端 `run_chain.sh` |
 | `build_birefnet_chain.sh` | 一键：重打核包 → 改写（含 host ORT 数值校验，可选传入一张 f32 输入图）→ 切分 → 编译 → 生成 runner；全部 26 个链节 NPU-only |
 | `run_birefnet_chain_x90.ps1` / `compare_tensor_dump.py` | 把 `chain/` 推到 X90 执行 `run_chain.sh`（26 步，任一步 Run≠0 即停），拉回最终输出并与参考 f32 dump 比较 cos/maxdiff/NaN |
+| `bisect_chain.py` | 把设备上拉回的 93 个边界张量逐个与 host 桩模型（`BIREFNET_DUMP_STUB=1` 导出的 `*.stub.onnx`）比对，定位整链里第一个算错的环节；X90 整链实测 94 个张量最低 cos 0.9988 |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。

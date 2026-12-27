@@ -7,8 +7,8 @@ param(
     [string]$WslChainDir = '/home/w/cann92/work/birefnet/chain',
     [string]$WslDist = 'Ubuntu-24.04',
     [string]$WslPython = '/home/w/cann92/venv310/bin/python',
-    [string]$Runner = 'C:\workspace\LightRaw\tmp-npu\birefnet\poc\om_run_perf',
-    [string]$Input = 'C:\workspace\LightRaw\tmp-npu\birefnet\natural1024.f32',
+    [string]$Runner = 'C:\workspace\LightRaw\tmp-npu\devbin\om_run_perf',
+    [string]$InputFile = 'C:\workspace\LightRaw\tmp-npu\birefnet\natural1024.f32',
     [string]$Ref = 'C:\workspace\LightRaw\tmp-npu\birefnet\x90\out_nat_f32.0.bin',
     [string]$OutDir = 'C:\workspace\LightRaw\tmp-npu\birefnet\x90\chain'
 )
@@ -23,7 +23,10 @@ Copy-Item $Runner $stage -Force
 
 hdc -t $Serial shell "rm -rf /data/local/tmp/birefnet/chain && mkdir -p /data/local/tmp/birefnet/chain" | Out-Null
 foreach ($f in Get-ChildItem $stage -File) { hdc -t $Serial file send $f.FullName "/data/local/tmp/birefnet/chain/$($f.Name)" | Out-Null }
-hdc -t $Serial file send $Input /data/local/tmp/birefnet/chain/input.bin | Out-Null
+# hdc file send keeps the source file name, so rename on the device afterwards.
+hdc -t $Serial file send $InputFile /data/local/tmp/birefnet/chain/ | Out-Null
+$leaf = Split-Path $InputFile -Leaf
+hdc -t $Serial shell "mv /data/local/tmp/birefnet/chain/$leaf /data/local/tmp/birefnet/chain/input.bin" | Out-Null
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
 hdc -t $Serial shell "cd /data/local/tmp/birefnet/chain && chmod +x om_run_perf 2>/dev/null; cp ../poc/om_run_perf . 2>/dev/null; sh run_chain.sh" 2>&1 |
@@ -35,7 +38,7 @@ hdc -t $Serial file recv /data/local/tmp/birefnet/chain/out_final.bin $final 2>&
 if ((Test-Path $final) -and (Test-Path $Ref)) {
     $wslGot = '/mnt/' + $final.Substring(0, 1).ToLower() + $final.Substring(2).Replace('\', '/')
     $wslRef = '/mnt/' + $Ref.Substring(0, 1).ToLower() + $Ref.Substring(2).Replace('\', '/')
-    wsl -d $WslDist -- $WslPython /mnt/c/workspace/LightRaw/scripts/npu/birefnet/compare_tensor_dump.py $wslGot $wslRef 2>&1 |
+    wsl -d $WslDist -- $WslPython /mnt/c/workspace/LightRaw/scripts/npu/birefnet/compare_tensor_dump.py $wslGot $wslRef 2>$null |
         Where-Object { $_ -notmatch 'localhost|NAT|^w s l|^\s*$' } | ForEach-Object { "compare: $_" }
 } else {
     "no final output pulled (device run failed?)"

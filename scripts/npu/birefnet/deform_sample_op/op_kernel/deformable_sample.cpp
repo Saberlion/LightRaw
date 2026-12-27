@@ -1,4 +1,4 @@
-﻿#include "kernel_operator.h"
+#include "kernel_operator.h"
 using namespace AscendC;
 
 // Register-level b32 gather of 4 corners (contiguous dst), ModelCapsule pattern.
@@ -98,8 +98,10 @@ public:
             DataCopyPad(modH, modGm_[k*HW_+hw], cpH, padH);
             SetFlag<HardEvent::MTE2_S>(EVENT_ID0); WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
             Cast(modL, modH, RoundMode::CAST_NONE, W_);
-            int32_t dmn = (K_ >= 25) ? -12 : -3;
-            uint32_t win = (K_ >= 25) ? 28u : 9u;
+            // Row window loaded into UB. Real offsets for K>=49 reach h-14..h+15,
+            // so use the full 32-row buffer; rows are clamped into the window below.
+            int32_t dmn = (K_ >= 25) ? -16 : -3;
+            uint32_t win = (K_ >= 25) ? 32u : 9u;
             int32_t ybase = (int32_t)h + dmn; if (ybase < 0) ybase = 0;
             uint32_t stripH = win; if (ybase + stripH > Hp_) stripH = Hp_ - ybase;
             if (stripH>32) stripH=32;
@@ -114,6 +116,11 @@ public:
                 Maxs(y0[bb], y0[bb], zero, n); Mins(y0[bb], y0[bb], Hm1, n);
                 Adds(x1[bb], x0[bb], one, n); Mins(x1[bb], x1[bb], Wm1, n);
                 Adds(y1[bb], y0[bb], one, n); Mins(y1[bb], y1[bb], Hm1, n);
+                // Keep both sampled rows inside the loaded strip (never read UB garbage).
+                int32_t yLoI = ybase, yHiI = ybase + (int32_t)stripH - 1;
+                float yLo = (float)yLoI, yHi = (float)yHiI;
+                Maxs(y0[bb], y0[bb], yLo, n); Mins(y0[bb], y0[bb], yHi, n);
+                Maxs(y1[bb], y1[bb], yLo, n); Mins(y1[bb], y1[bb], yHi, n);
                 Subs(tmp[bb], one, wx[bb], n); Subs(acc[bb], one, wy[bb], n);
                 Mul(w00[bb], acc[bb], tmp[bb], n); Mul(w01[bb], acc[bb], wx[bb], n);
                 Mul(w10[bb], wy[bb], tmp[bb], n); Mul(w11[bb], wy[bb], wx[bb], n);
