@@ -204,23 +204,34 @@ pub fn generate_foreground_mask(
 
     let session = models.birefnet().map_err(|e| e.to_string())?;
     // A Rust panic inside the ORT/CANN wrapper must not take the app down.
+    let inference_started = std::time::Instant::now();
     let mask = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run_birefnet_model(&work, &session)
     }))
     .map_err(|_| "AI foreground mask aborted (panic inside inference)".to_string())?
     .map_err(|e| e.to_string())?;
+    let inference_ms = inference_started.elapsed().as_millis();
 
+    let resize_started = std::time::Instant::now();
     let mask = if mask.dimensions() != (full_w, full_h) {
         image::imageops::resize(&mask, full_w, full_h, image::imageops::FilterType::Triangle)
     } else {
         mask
     };
+    let resize_ms = resize_started.elapsed().as_millis();
     if mask.iter().all(|&v| v < 128) {
         return Err(NO_FOREGROUND_FOUND.to_string());
     }
 
+    let encode_started = std::time::Instant::now();
+    let encoded = encode_to_base64_png(&mask)?;
+    log::info!(
+        "[ai-fg] timing: run_birefnet_model {inference_ms} ms, final resize {resize_ms} ms, PNG encode {} ms",
+        encode_started.elapsed().as_millis()
+    );
+
     Ok(AiForegroundMaskParameters {
-        mask_data_base64: Some(encode_to_base64_png(&mask)?),
+        mask_data_base64: Some(encoded),
         rotation: Some(transform.rotation),
         flip_horizontal: Some(transform.flip_horizontal),
         flip_vertical: Some(transform.flip_vertical),

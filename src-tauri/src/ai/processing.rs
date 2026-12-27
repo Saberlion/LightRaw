@@ -816,17 +816,31 @@ pub fn run_birefnet_model(
     birefnet_session: &Mutex<ModelSession>,
 ) -> Result<GrayImage> {
     let (width, height) = image.dimensions();
+    let started = std::time::Instant::now();
     let mut session = birefnet_session.lock().unwrap();
     let coarse = run_birefnet_pass(image, &mut session)?;
+    let coarse_ms = started.elapsed().as_millis();
     let mut mask = imageops::resize(&coarse, width, height, FilterType::Triangle);
 
     if let Some((x, y, crop_width, crop_height)) = zoom_region(&coarse, width, height) {
+        let detail_started = std::time::Instant::now();
         let detail =
             run_birefnet_pass(&image.crop_imm(x, y, crop_width, crop_height), &mut session)?;
+        let detail_ms = detail_started.elapsed().as_millis();
         let detail = imageops::resize(&detail, crop_width, crop_height, FilterType::Triangle);
-        if mask_iou(&mask, &detail, x, y) >= BIREFNET_ZOOM_MIN_IOU {
+        let iou = mask_iou(&mask, &detail, x, y);
+        if iou >= BIREFNET_ZOOM_MIN_IOU {
             blend_feathered(&mut mask, &detail, x, y);
         }
+        log::info!(
+            "[ai-fg] passes: coarse {coarse_ms} ms, zoom {crop_width}x{crop_height} detail {detail_ms} ms, iou {iou:.4}, total {} ms",
+            started.elapsed().as_millis()
+        );
+    } else {
+        log::info!(
+            "[ai-fg] passes: coarse {coarse_ms} ms, no zoom, total {} ms",
+            started.elapsed().as_millis()
+        );
     }
 
     Ok(mask)

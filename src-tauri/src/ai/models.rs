@@ -591,6 +591,21 @@ impl AiModels {
         } else {
             BIREFNET_FP32_FILENAME
         };
+        // OHOS: BiRefNet is compute-bound and ORT defaults to 4 threads.
+        // Measured on the production fp32 model: X90 is fastest at 14 threads
+        // (6.29 s vs 11.70 s at 4), XE90 at 8 (8.67 s vs 9.75 s).
+        // available_parallelism is 20 on X90 and 9 on XE90 in these builds.
+        #[cfg(target_env = "ohos")]
+        let _ort_threads = {
+            let cores = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4);
+            let threads = if cores >= 12 { 14 } else { 8 };
+            log::info!(
+                "[ai-fg] ORT intra-op threads = {threads} (available_parallelism = {cores})"
+            );
+            OrtThreadScope::enter(threads)
+        };
         self.session(&self.birefnet, filename, half_precision_gpu())
     }
 
