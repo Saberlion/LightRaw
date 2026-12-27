@@ -42,6 +42,7 @@
 | `birefnet_deform_rewrite.py` | 原始 BiRefNet → `birefnet_ds.onnx`：20 个可变形块换成 4 维 `DeformableSample`，pixel-shuffle 折叠为 1×1 Conv，GAP/Resize/Shape/常量修复；需要 WSL 里的 onnxruntime 取静态形状 |
 | `birefnet_split_chain.py` | 按 kernel 依赖深度切成 6 个 phase `.onnx` + 12 个 kernel `.onnx` + `chain.json`（26 步） |
 | `build_chain.sh` / `gen_chain_runner.py` | ATC 编 kernel、OMG 编 phase；生成设备端 `run_chain.sh` |
+| `build_birefnet_chain.sh` | 一键：重打核包 → 改写（含 host ORT 数值校验，可选传入一张 f32 输入图）→ 切分 → 编译 → 生成 runner；全部 26 个链节 NPU-only |
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
