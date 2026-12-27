@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="960" height="960" viewBox="0 0 960 960"
+     fill="none" role="img" aria-labelledby="title desc"
+     shape-rendering="geometricPrecision">
+  <title id="title">LightRaw 图标</title>
+  <desc id="desc">黑色圆角底板上的白色相机光圈、字母 R 与右上箭头。</desc>
+
+  <defs>
+    <linearGradient id="foreground" x1="260" y1="150" x2="700" y2="810"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F5F5F5"/>
+      <stop offset="0.52" stop-color="#F1F1F1"/>
+      <stop offset="1" stop-color="#EDEDED"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Transparent canvas with the original near-black rounded-square base. -->
+  <rect x="5" y="5" width="950" height="950" rx="190" fill="#1D1D1D"/>
+
+  <!-- Seven curved shutter blades and the small upper blade segment. -->
+  <g fill="url(#foreground)">
+    <path d="M302 182
+             C362 139 439 120 527 139
+             L590 310
+             C562 301 535 291 508 282
+             Z"/>
+
+    <path d="M273 197
+             L436 277
+             L143 401
+             C153 322 199 244 273 197
+             Z"/>
+
+    <path d="M136 433
+             L306 362
+             C281 455 232 568 180 660
+             C145 608 126 521 136 433
+             Z"/>
+
+    <path d="M277 522
+             L380 817
+             C310 800 242 754 197 690
+             Z"/>
+
+    <path d="M352 651
+             L434 682
+             L635 786
+             C574 822 493 840 411 824
+             Z"/>
+
+    <path d="M497 686
+             L800 569
+             C783 649 735 723 663 770
+             Z"/>
+
+    <path d="M765 312
+             C802 374 822 465 807 539
+             L637 604
+             C670 504 713 402 765 312
+             Z"/>
+
+    <path d="M555 143
+             Q594 153 636 178
+             L586 223
+             Z"/>
+  </g>
+
+  <!-- The upper-right blade becomes an outward-pointing arrow. -->
+  <path fill="url(#foreground)"
+        d="M648 133
+           L811 120
+           Q814 120 813 124
+           L809 288
+           Q809 294 805 289
+           L772 256
+           Q752 277 739 303
+           L669 445
+           L595 247
+           L682 169
+           Z"/>
+
+  <!-- Custom outlined R: no font or external resource is required. -->
+  <path fill="url(#foreground)" fill-rule="evenodd" clip-rule="evenodd"
+        d="M371 340
+           H493
+           C552 340 592 372 592 427
+           C592 465 572 491 533 509
+           L593 613
+           H508
+           L454 513
+           H446
+           V613
+           H371
+           Z
+
+           M448 404
+           H485
+           C503 404 514 415 514 432
+           C514 449 503 460 485 460
+           H448
+           Z"/>
+</svg>

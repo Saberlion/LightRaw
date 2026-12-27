@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1024" height="1024" viewBox="0 0 1024 1024"
+     role="img" aria-labelledby="title desc"
+     color-interpolation-filters="sRGB">
+  <title id="title">LightRaw — LR 发光光圈图标</title>
+  <desc id="desc">深蓝色背景上，由八片银色叶片组成的相机光圈，中央为 LR 字母，外圈发出冷白色光晕。</desc>
+
+  <defs>
+    <radialGradient id="background" cx="50%" cy="46%" r="76%">
+      <stop offset="0" stop-color="#10233F"/>
+      <stop offset="0.5" stop-color="#08182F"/>
+      <stop offset="0.82" stop-color="#050F25"/>
+      <stop offset="1" stop-color="#000211"/>
+    </radialGradient>
+
+    <radialGradient id="halo" cx="512" cy="510" r="465"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7298CA" stop-opacity="0.12"/>
+      <stop offset="0.62" stop-color="#7FA9E0" stop-opacity="0.10"/>
+      <stop offset="0.74" stop-color="#D8E9FF" stop-opacity="0.48"/>
+      <stop offset="0.79" stop-color="#A8C9F5" stop-opacity="0.42"/>
+      <stop offset="0.87" stop-color="#5279AA" stop-opacity="0.24"/>
+      <stop offset="0.95" stop-color="#25466F" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#102743" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="disk" cx="420" cy="340" r="570"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.42" stop-color="#F0F3F8"/>
+      <stop offset="0.76" stop-color="#DDE4EE"/>
+      <stop offset="1" stop-color="#AEBCCD"/>
+    </radialGradient>
+
+    <linearGradient id="blade-fill" x1="350" y1="205" x2="650" y2="485"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.38" stop-color="#F2F4F8"/>
+      <stop offset="0.72" stop-color="#E3E8F0"/>
+      <stop offset="1" stop-color="#C6D0DD"/>
+    </linearGradient>
+
+    <radialGradient id="core" cx="465" cy="445" r="255"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00030E"/>
+      <stop offset="0.58" stop-color="#01081C"/>
+      <stop offset="0.84" stop-color="#06142D"/>
+      <stop offset="1" stop-color="#172E4D"/>
+    </radialGradient>
+
+    <linearGradient id="letter-fill" x1="0" y1="412" x2="0" y2="595"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.58" stop-color="#FCFCFD"/>
+      <stop offset="1" stop-color="#F0F2F6"/>
+    </linearGradient>
+
+    <filter id="glow-large" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+    <filter id="glow-medium" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <filter id="glow-small" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.5"/>
+    </filter>
+    <filter id="seam-soft" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="1.1"/>
+    </filter>
+    <filter id="core-soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <filter id="letter-shadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3"
+                    flood-color="#000000" flood-opacity="0.42"/>
+    </filter>
+
+    <clipPath id="core-clip">
+      <circle cx="512" cy="510" r="168"/>
+    </clipPath>
+
+    <!-- One closed blade; eight rotated copies form the complete diaphragm. -->
+    <path id="blade"
+          d="M324.68 251.83
+             C417.96 256.27 549.47 301.39 627.25 404.64
+             A156 156 0 0 1 668 517
+             C686 389 625 264 562 195
+             A319 319 0 0 0 324.68 251.83
+             Z"/>
+
+    <path id="seam" d="M562 195 C625 264 686 389 668 517"/>
+
+    <g id="blade-wheel">
+      <use href="#blade"/>
+      <use href="#blade" transform="rotate(45 512 510)"/>
+      <use href="#blade" transform="rotate(90 512 510)"/>
+      <use href="#blade" transform="rotate(135 512 510)"/>
+      <use href="#blade" transform="rotate(180 512 510)"/>
+      <use href="#blade" transform="rotate(225 512 510)"/>
+      <use href="#blade" transform="rotate(270 512 510)"/>
+      <use href="#blade" transform="rotate(315 512 510)"/>
+    </g>
+
+    <g id="seam-wheel" fill="none" stroke-linecap="round">
+      <use href="#seam"/>
+      <use href="#seam" transform="rotate(45 512 510)"/>
+      <use href="#seam" transform="rotate(90 512 510)"/>
+      <use href="#seam" transform="rotate(135 512 510)"/>
+      <use href="#seam" transform="rotate(180 512 510)"/>
+      <use href="#seam" transform="rotate(225 512 510)"/>
+      <use href="#seam" transform="rotate(270 512 510)"/>
+      <use href="#seam" transform="rotate(315 512 510)"/>
+    </g>
+  </defs>
+
+  <!-- Deep navy field and broad atmospheric halo. -->
+  <rect width="1024" height="1024" fill="url(#background)"/>
+  <circle cx="512" cy="510" r="465" fill="url(#halo)"/>
+
+  <g fill="none">
+    <circle cx="512" cy="510" r="360" stroke="#91B9F2"
+            stroke-width="78" opacity="0.20" filter="url(#glow-large)"/>
+    <circle cx="512" cy="510" r="360" stroke="#C5DFFF"
+            stroke-width="38" opacity="0.38" filter="url(#glow-medium)"/>
+  </g>
+
+  <!-- Silver body and eight individually shaded curved blades. -->
+  <circle cx="512" cy="510" r="337" fill="url(#disk)"
+          stroke="#E7EDF5" stroke-width="2"/>
+  <use href="#blade-wheel" fill="url(#blade-fill)"/>
+
+  <circle cx="512" cy="510" r="329" fill="none"
+          stroke="#FFFFFF" stroke-width="2" opacity="0.38"/>
+
+  <!-- Soft dark grooves plus a fine illuminated edge create blade depth. -->
+  <use href="#seam-wheel" stroke="#536174" stroke-width="5"
+       opacity="0.48" filter="url(#seam-soft)"/>
+  <use href="#seam-wheel" stroke="#FFFFFF" stroke-width="1.4"
+       opacity="0.64"/>
+
+  <!-- Luminous outer ring, from diffuse bloom to the crisp white core. -->
+  <g fill="none">
+    <circle cx="512" cy="510" r="359" stroke="#EAF4FF"
+            stroke-width="28" opacity="0.68" filter="url(#glow-medium)"/>
+    <circle cx="512" cy="510" r="359" stroke="#FFFFFF"
+            stroke-width="18" opacity="0.96" filter="url(#glow-small)"/>
+    <circle cx="512" cy="510" r="359" stroke="#FFFFFF" stroke-width="8"/>
+    <circle cx="512" cy="510" r="345" stroke="#F5F8FF"
+            stroke-width="3" opacity="0.66"/>
+  </g>
+
+  <!-- Central opening with a soft inner shadow. -->
+  <circle cx="512" cy="510" r="173" fill="#020817" opacity="0.55"
+          filter="url(#glow-small)"/>
+  <circle cx="512" cy="510" r="168" fill="url(#core)"/>
+  <g clip-path="url(#core-clip)">
+    <circle cx="512" cy="510" r="162" fill="none" stroke="#000611"
+            stroke-width="20" opacity="0.58" filter="url(#core-soft)"/>
+  </g>
+  <circle cx="512" cy="510" r="168" fill="none"
+          stroke="#8190A6" stroke-width="1.5" opacity="0.38"/>
+
+  <!-- Outlined LR lettering: no font dependency. -->
+  <g fill="url(#letter-fill)" filter="url(#letter-shadow)">
+    <path d="M386 412 H428 V558 H493 V595 H386 Z"/>
+    <path fill-rule="evenodd" clip-rule="evenodd"
+          d="M510 412
+             H575
+             C616 412 641 431 641 466
+             C641 491 629 509 611 519
+             L652 595
+             H604
+             L566 528
+             H552
+             V595
+             H510
+             Z
+             M552 447
+             H574
+             C590 447 598 455 598 470
+             C598 485 590 493 574 493
+             H552
+             Z"/>
+  </g>
+</svg>
