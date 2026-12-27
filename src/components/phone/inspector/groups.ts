@@ -1,5 +1,6 @@
 import {
   Aperture,
+  Box,
   CloudFog,
   Contrast,
   Crop,
@@ -33,7 +34,7 @@ import type { ParseKeys } from 'i18next';
 import { Panel, PhoneSheet, PhoneToolGroup } from '../../../types/ui';
 import { Adjustments } from '../../../utils/adjustments';
 
-// Phone inspector group + tool definitions (docs/HARMONYOS_PHONE_UI_P2.md
+// Phone inspector group + tool definitions (docs/porting/HARMONYOS_PHONE_UI_P2.md
 // §3.3 + PetalClip benchmark §7 A1-A3). Ranges are mirrored from the
 // desktop adjustment components (Basic/Color/Details/Effects) — the shared
 // components stay untouched, so the constants are duplicated here on
@@ -484,8 +485,27 @@ export const PHONE_TOOL_GROUPS: PhoneToolGroupDef[] = [
     id: 'preset',
     labelKey: 'editor.switcher.tooltips.presets',
     icon: SwatchBook,
-    panelHeightRatio: 0.42, // preset grid (empty state is just a + button; full grid at 42% is enough)
+    panelHeightRatio: 0.42, // preset/LUT grids (empty state is just a + button; full grid at 42% is enough)
     tools: [
+      // LUT chip FIRST (user order request 2026-12-05): the phone form of the
+      // 预设/LUT segment from the layout design (docs/porting/HARMONYOS_PHONE_LAYOUT.md
+      // §4, P2 §10 S8). Renders the shared LutPanel UNCHANGED through the
+      // generic panel path (PhoneInspector renderPanel -> App.tsx case
+      // Panel.Lut); the same LUT data/state as the desktop rail panel (one
+      // LUTControl, one store). With two tools the group shows the tool rail
+      // (PhoneInspector renders it when tools.length > 1); being first, the
+      // group also LANDS on LUT (defaultToolFor = first non-auto tool).
+      // Icon: isometric cube per the design note (camraw-ref-3-lut.md —
+      // 等轴测立方体, not the small label icon). Custom-LUT import stays gated
+      // off on OHOS INSIDE LUTControl (canImportLuts = !isOhos,
+      // BUG-2026-11-28-05) — built-in LUTs unaffected.
+      {
+        kind: 'panel',
+        id: 'lut',
+        labelKey: 'ui.lut.label',
+        panel: Panel.Lut,
+        icon: Box,
+      },
       {
         kind: 'panel',
         id: 'presets',

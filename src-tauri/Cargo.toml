@@ -113,7 +113,8 @@ windows-native-keyring-store = "1"
 
 [target.'cfg(any(target_os = "macos", all(target_os = "linux", not(target_env = "ohos"))))'.dependencies]
 gphoto2 = { git = "https://github.com/CyberTimon/libgphoto2-rs", optional = true }
-# OpenHarmony tethering (docs/OHOS_USB_TETHERING_PLAN.md §4.2): same engine,
+
+# OpenHarmony tethering (docs/porting/OHOS_USB_TETHERING_PLAN.md §4.2): same engine,
 # but the whole libgphoto2 stack (2.5.34 + libusb 1.0.29 + libltdl) is
 # cross-compiled from the vendored pins by scripts/build-gphoto-ohos.ps1 and
 # located via GPHOTO2_LIB_DIR (set by scripts/build-ohos.ps1, never committed).
