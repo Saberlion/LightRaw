@@ -148,6 +148,8 @@ Xe90 实测（4 个自然图像块，与原模型交错运行）：
 
 新模型文件 77,905,559 B，sha256 `2EFE9228…3E7CAED`。应用里的模型文件已替换并推送到 XE90 的应用目录。应用内已验证（X90 之外的 XE90 debug HAP + `skip_gpu_init` 降级模式）：用 CDP `import_files`（目标目录必须是应用图库根，如 `/storage/Users/currentUser/Download`，文件名模板用 `{original_filename}`）导入测试照片 → `library_rescan` → `apply_adjustments_to_paths`（`shakeReductionEnabled:true`）→ `queue_ai_jobs`；日志出现 `NPU mode: using CANN .om Shake Reduction model.`、`[tile:om] first NPU tile output stats: 442368 values, min -0.2000, max 0.7432, mean 0.1046`，12 块共 52.1 s，即 **4343 ms/块**（2026-12-26 版本为 9448 ms/块）。日志里这段的标签是 `[upscale-tile:ort]` / `[upscale:ort]`，那是 `run_tiled` 的共用标签，实际是 NPU 分块。尚未做与 CPU 结果的目视对比。
 
+排除的方向：让 LayerNormalization 直接沿第 0 维归一化（把特征图重排成 `[C, N]`，不需要转置）。XE90 的编译器没有这个形状的现成内核，会尝试生成内核，而生成内核在本环境初始化失败（与 fp16 Pad 相同的 `TbeInitialize failed`），不可用。
+
 改写后的逐内核分解（4330 ms）：LayerNorm 三种内核合计约 1030 ms，普通转置 592 ms，矩阵乘 387 ms，
 卷积前后的布局转换 567 ms，剩余的按单行循环的转置 110 次共 464 ms（每个块前向仍需要的一次 4 维转置），
 逐元素运算约 800 ms。接下来最大的是 LayerNorm 及其前后的转置。
