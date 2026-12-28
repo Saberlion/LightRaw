@@ -68,6 +68,12 @@ def main():
                     help="use the 4-D view only for blocks whose H*W is at least this "
                          "(the 5-D InstanceNorm kernel it selects is faster but slightly less "
                          "accurate than the 4-D one; see the docs).")
+    ap.add_argument("--chunk-mib", type=int, default=72,
+                    help="channel-chunk budget per GroupNorm block, counted with 4 bytes per "
+                         "element as the original rewrite did (the device tensors are fp16, so "
+                         "72 means 36 MiB on the device). Larger chunks mean fewer Slice/Concat "
+                         "kernels but more feature-map memory: on the XE90 decoder 96 ran about "
+                         "1% faster and 144 failed at init (AllocateFeatureMapMemory).")
     args = ap.parse_args()
 
     model = onnx.load(args.model)
@@ -177,7 +183,7 @@ def main():
             index += 1
         prefix = f"gnr{rewrite_index}"
         per_group = channels // groups
-        max_chunk = max(per_group, (72 * 2**20 // (height * width * 4) // per_group) * per_group)
+        max_chunk = max(per_group, (args.chunk_mib * 2**20 // (height * width * 4) // per_group) * per_group)
         chunk_channels = min(channels, max_chunk)
         chunk_starts = list(range(0, channels, chunk_channels))
         tiled = len(chunk_starts) > 1
