@@ -26,9 +26,10 @@ $PY $S/2_split_and_fix.py  $W/dec_sim.onnx $W          # 切分 + 四组修复 -
 $PY $S/3_verify_equivalence.py $W                     # ORT 等价性：4 个输出 cos 应为 1.0
 bash $S/4_omg_compile.sh   $W/esam3_dec_tf.onnx tf     # 首次编译，得到 tf.unsupported.txt
 $PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_dec_tf_npu.onnx
-$PY $S/6_unshare_inits.py  $W/esam3_dec_tf_npu.onnx $W/esam3_dec_tf_npu_u.onnx   # 关键步骤，见下
-$PY $S/3_verify_equivalence.py $W $W/esam3_dec_tf_npu_u.onnx
-bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_npu_u omc    # X90：应得到 NPU:2 CPU:1，未支持节点 3 个
+$PY $S/5b_tile_to_concat.py $W/esam3_dec_tf_npu.onnx $W/esam3_dec_tf_npu_t.onnx   # X90：大张量的单轴 Tile 改成拼接（见下文）
+$PY $S/6_unshare_inits.py  $W/esam3_dec_tf_npu_t.onnx $W/esam3_dec_tf_npu_t_u.onnx   # 关键步骤，见下
+$PY $S/3_verify_equivalence.py $W $W/esam3_dec_tf_npu_t_u.onnx
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_t_u.onnx tf_npu_t_u omc  # X90：应得到 NPU:2 CPU:1
 bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_om     om     # XE90（2026-12-29 之前的版本）
 # XE90 现用版本（2026-12-29 起）：在改写步骤里再加 P,P2（见下文），然后同样拆分共用权重并编译
 $PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_dec_tf_xe90.onnx A,B,C,D,P,P2
@@ -38,6 +39,8 @@ bash $S/7_install_models.sh                            # 复制到 src-tauri/lib
 ```
 
 模型文件名不能含逗号等字符（OMG 会以 `CheckInputPathValid` 拒绝）。
+
+X90 的 `.omc`（2026-12-29 起）在拆分共用权重之前多一步 `5b_tile_to_concat.py`：把输出不小于 100 万元素、只沿一个轴重复的 Tile 改成同一张量的多路 Concat（纯数据搬运，结果逐位相同）。解码器里有 5 个把 `[1, 200, 72, 8]` 展开成 `[1, 200, 5184, 8]` 的 Tile，X90 上每个约 100 ms，改成 72 路拼接后只要几毫秒；X90 解码器 1835 ms → 1295 ms，应用内文字蒙版 3.0 s → 2.4 s、天空蒙版 2.8 s → 2.3 s。XE90 的 `.om` 不做这一步（实测耗时不变，见 `docs/npu/ESAM3_DECODER_CANN92.md`）。
 
 XE90 专用的 P/P2：XE90 上解码器最慢的是 6 层编码器自注意力里的「注意力权重 × V」（`[1,8,5184,5184] × [1,8,5184,32]`），每次约 266 ms。把 V 的列数补到 128 后相乘再切回 32 列，同样的计算只要约 40 ms；P2 把这次复制折进生成 V 的投影权重里，不再需要运行时拼接。X90 上原写法更快，所以 `.omc` 不用这两个步骤。设备上新旧 `.om` 的四个输出逐位相同，耗时 3.50 s → 2.17 s。不要在 X90 的构建里加 P/P2。
 
