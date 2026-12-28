@@ -219,6 +219,7 @@ PerfMode 0/2/3/4 = 6345 / 5280 / 2748 / **2413** ms。
 - DepthToSpace 交织（`CT_D2S=1`）：X90 上落 CPU 分区（NPU:4 CPU:3），7884 ms，未用；XE90 上倒是更快（1092 ms 对 1661 ms）。
 
 **2026-12-29：输入端的两个 3 像素反射填充也改掉，2.41 s → 1.59–1.63 s。** 逐内核计时显示整图 2303 ms 里布局操作占 76.6%，其中 `executor_pad_dcache_fp16` 仍有 2 次、合计 708 ms——就是当时认为“占比小”而保留的两个输入端 3 像素反射填充（`[1,4,768,768]→774²` 的一次要 670 ms）。`8_x90_pad_reflect_to_concat.py` 改为支持任意对称的 H/W 填充宽度：p 像素的填充由每侧 p 个单行（或单列）切片按反射顺序拼接而成，不需要负步长。现在 77 个反射填充全部改写；主机 ORT 与 XE90 基础图相比 cos 1.000000、maxdiff 2.2e-4；X90 上 Run 1588–1631 ms，对 ORT 参考的偏差与此前发布的模型完全相同（同一输入下 cos 0.999742、meandiff 0.495，为既有的 fp16 误差）。新文件 218,406,137 B，sha256 `9C41A2E2…E86B661`。
+应用内验证（X90 debug HAP + `skip_gpu_init` 降级模式，CDP `load_image(test_photo2.jpg)` → `invoke_generative_replace_with_mask_def`，矩形 320×220 @1280,800，`useFastInpaint:true`）：日志 `NPU mode: using CANN .om LaMa inpainting model (lama_x90.om)`，两次 `[lama] output stats` 均为 min 0 / max 255 / mean 98.6153 / nan 0；第 1 次（含加载）4.38 s，第 2 次 **1.99 s**（改写前按设备独立计时的差值推算约 2.7 s）。
 **接入**：`LAMA_X90_OM_FILENAME = "lama_x90.om"`；`lama_session` 在 `device_takes_omc`（X90）时优先 `lama_x90.om`（PerfMode 4），失败再试旧的 `lama_fp32w.om`（默认 perf），再失败回退 ORT；XE90 仍 `lama_xe90.om`。
 `build-ohos.ps1` `$releaseNpuModels` 与 `scripts/npu-models.manifest.json`（59 个文件）已含 `lama_x90.om`。
 测试用例：`docs/testing/TEST_CASES.md` TC-AI-46；报告：`docs/testing/reports/TEST_REPORT_2026-12-26-lama-x90-npu.md`。
