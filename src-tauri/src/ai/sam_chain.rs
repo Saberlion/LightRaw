@@ -7,11 +7,27 @@
 //! 11.1s): 8 window segments + 16 global-block query chunks (4 blocks × 4
 //! chunks) + 4 chunk-merge "post" segments + the neck segment.
 //!
-//! Each step is a separate `.om`; we restore → init → run → destroy one at a
-//! time (keeping all 29 loaded is slower and memory-heavy).
+//! Each step is a separate `.om`. Restoring a segment costs ~120 ms plus init
+//! and deinit, so a restore-per-run chain spends ~4.5 s of its 7.2 s wall time
+//! on loading (docs/npu/KIRIN_XE90_SUPPORT.md 晚续 15). The chain therefore
+//! keeps the 29 `OmModel`s resident after the first run, like the OSOR UNet
+//! chain does on XE90: measured in the app on 2026-12-29, an encoder run
+//! costs 8.2-8.5 s when every segment is restored per run and about 2.8 s
+//! from the resident models (process RSS 428 -> 780 MB).
+//!
+//! The first executions after a restore are also numerically unreliable: with
+//! the same box prompt, the mask IoU against the CPU reference was 0.32-0.53
+//! and 0.41-0.67 for the first two chain executions, 0.92-0.99 for the third
+//! and 0.97-0.995 from the fourth on (three application processes), while the
+//! CPU path is bit-identical on every run. A restore-per-run chain therefore
+//! returned an unreliable embedding for every mask. The first call on the
+//! resident models now executes the chain `WARMUP_EXECUTIONS` extra times on
+//! the real input and returns the last result, as the BiRefNet chain does.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 
@@ -278,9 +294,26 @@ pub struct SamStep {
 /// The resolved 29-segment XE90 SAM ViT-b encoder chain.
 pub struct SamChain {
     pub steps: Vec<SamStep>,
+    /// The segments, restored once on the first run and kept resident.
+    loaded: Mutex<Option<Vec<OmModel>>>,
+    /// Set once the resident segments have run `WARMUP_EXECUTIONS` extra
+    /// times on real input (see `run`).
+    primed: AtomicBool,
 }
 
+/// Extra chain executions on the first run of a process; the result of the
+/// last execution is the first one returned (see the module notes).
+const WARMUP_EXECUTIONS: usize = 3;
+
 impl SamChain {
+    pub fn new(steps: Vec<SamStep>) -> SamChain {
+        SamChain {
+            steps,
+            loaded: Mutex::new(None),
+            primed: AtomicBool::new(false),
+        }
+    }
+
     /// Resolve every chain file from `models_dir` (the caller has already
     /// extracted any bundled copies). Returns `None` when one is missing.
     pub fn from_dir(models_dir: &std::path::Path) -> Option<SamChain> {
@@ -299,17 +332,87 @@ impl SamChain {
                 output_bytes: *output_bytes,
             });
         }
-        Some(SamChain { steps })
+        Some(SamChain::new(steps))
+    }
+
+    fn load(&self, step: &SamStep) -> Result<OmModel> {
+        let name = step.model.display();
+        let model = OmModel::new(&step.model, SAM_CHAIN_PERF_MODE)
+            .map_err(|e| anyhow::anyhow!("sam chain: init {name} failed: {e}"))?;
+        anyhow::ensure!(
+            model.input_count() == step.inputs.len() && model.output_count() == 1,
+            "sam chain {name}: IO count mismatch"
+        );
+        for (i, want) in step.input_bytes.iter().enumerate() {
+            anyhow::ensure!(
+                model
+                    .input_info(i)
+                    .is_some_and(|info| info.byte_size == *want),
+                "sam chain {name}: input {i} byte size mismatch"
+            );
+        }
+        anyhow::ensure!(
+            model
+                .output_info(0)
+                .is_some_and(|info| info.byte_size == step.output_bytes),
+            "sam chain {name}: output byte size mismatch"
+        );
+        Ok(model)
+    }
+
+    /// Restore every segment now instead of on the first `run` (no-op when
+    /// they are already loaded). Returns whether the models are resident
+    /// after the call. This does not count as a warm-up execution.
+    pub fn warm(&self) -> Result<bool> {
+        self.models().map(|_| true)
+    }
+
+    /// The resident segments, restored on the first call (~4.1 s). The guard
+    /// stays held for the whole run, so chain runs are serialized. The
+    /// `Option` is always `Some` when this returns.
+    fn models(&self) -> Result<std::sync::MutexGuard<'_, Option<Vec<OmModel>>>> {
+        let mut guard = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            let started = std::time::Instant::now();
+            let models = self
+                .steps
+                .iter()
+                .map(|step| self.load(step))
+                .collect::<Result<Vec<_>>>()?;
+            *guard = Some(models);
+            log::info!(
+                "SAM chain loaded: {} segments in {} ms",
+                self.steps.len(),
+                started.elapsed().as_millis()
+            );
+        }
+        Ok(guard)
     }
 
     /// Run the whole chain for one uint8 `[1,3,1024,1024]` encoder input and
-    /// return the `[1,256,64,64]` f32 embedding (flattened).
+    /// return the `[1,256,64,64]` f32 embedding (flattened). On the first run
+    /// of a process the chain executes `WARMUP_EXECUTIONS` extra times on the
+    /// same input and only the last result is returned, so the first mask is
+    /// not one of the unreliable post-restore executions (module notes).
     pub fn run(&self, input: &[u8]) -> Result<Vec<f32>> {
         anyhow::ensure!(
             input.len() == INPUT_BYTES,
             "sam chain: input is {} bytes, expected {INPUT_BYTES}",
             input.len()
         );
+        let guard = self.models()?;
+        let models = guard.as_ref().expect("SAM chain models loaded");
+        if !self.primed.load(Ordering::Acquire) {
+            for _ in 0..WARMUP_EXECUTIONS {
+                log::info!("SAM chain: warm-up execution (result discarded)");
+                self.run_once(input, &models)?;
+            }
+            self.primed.store(true, Ordering::Release);
+        }
+        self.run_once(input, &models)
+    }
+
+    fn run_once(&self, input: &[u8], models: &[OmModel]) -> Result<Vec<f32>> {
         let mut buffers: HashMap<&'static str, Vec<f32>> = HashMap::new();
         let mut uses: HashMap<&'static str, usize> = HashMap::new();
         for step in &self.steps {
@@ -319,28 +422,8 @@ impl SamChain {
                 }
             }
         }
-        for step in &self.steps {
+        for (step, model) in self.steps.iter().zip(models.iter()) {
             let name = step.model.display();
-            let model = OmModel::new(&step.model, SAM_CHAIN_PERF_MODE)
-                .map_err(|e| anyhow::anyhow!("sam chain: init {name} failed: {e}"))?;
-            anyhow::ensure!(
-                model.input_count() == step.inputs.len() && model.output_count() == 1,
-                "sam chain {name}: IO count mismatch"
-            );
-            for (i, want) in step.input_bytes.iter().enumerate() {
-                anyhow::ensure!(
-                    model
-                        .input_info(i)
-                        .is_some_and(|info| info.byte_size == *want),
-                    "sam chain {name}: input {i} byte size mismatch"
-                );
-            }
-            anyhow::ensure!(
-                model
-                    .output_info(0)
-                    .is_some_and(|info| info.byte_size == step.output_bytes),
-                "sam chain {name}: output byte size mismatch"
-            );
             for (i, key) in step.inputs.iter().enumerate() {
                 if *key == SAM_CHAIN_INPUT {
                     model.write_input_u8(i, input)?;

@@ -560,7 +560,7 @@ impl AiModels {
         }
         log::info!("NPU mode: using CANN SAM ViT-b encoder 29-segment chain.");
         Some(ModelSession::sam_chain(
-            crate::ai::sam_chain::SamChain { steps },
+            crate::ai::sam_chain::SamChain::new(steps),
             self.ort_fallback(ENCODER_FILENAME),
         ))
     }
@@ -1228,10 +1228,11 @@ impl ModelSession {
     /// session actually has a cacheable chain and loaded it.
     #[cfg(target_env = "ohos")]
     pub fn warm_cann(&self) -> Result<bool> {
-        if let Some(CannModel::UnetChain(chain)) = &self.cann {
-            return chain.warm();
+        match &self.cann {
+            Some(CannModel::UnetChain(chain)) => chain.warm(),
+            Some(CannModel::SamChain(chain)) => chain.warm(),
+            _ => Ok(false),
         }
-        Ok(false)
     }
 
     #[cfg(target_env = "ohos")]

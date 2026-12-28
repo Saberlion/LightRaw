@@ -1901,6 +1901,7 @@ pub mod ms_lite {
 //   dims/byte sizes instead of trusting tensor names.
 #[cfg(target_env = "ohos")]
 pub mod om {
+    use std::cell::Cell;
     use std::ffi::{CStr, CString, c_char, c_int, c_void};
     use std::path::Path;
     use std::sync::{Mutex, OnceLock};
@@ -2122,6 +2123,8 @@ pub mod om {
         opts: *mut c_void,
         /// `ModelManager_Init` succeeded — only then is `Deinit` due.
         inited: bool,
+        /// `run_settled` has already discarded the first execution.
+        primed: Cell<bool>,
         input_slots: Vec<IoSlot>,
         output_slots: Vec<IoSlot>,
     }
@@ -2160,6 +2163,7 @@ pub mod om {
                 mgr: std::ptr::null_mut(),
                 opts: std::ptr::null_mut(),
                 inited: false,
+                primed: Cell::new(false),
                 input_slots: Vec::new(),
                 output_slots: Vec::new(),
             };
@@ -2515,6 +2519,25 @@ pub mod om {
                 anyhow::bail!("ModelManager_Run rc={rc}");
             }
             Ok(())
+        }
+
+        /// Execute the model and, on the first call after `new`, execute it
+        /// twice and keep only the second result. The first execution of a
+        /// restored graph deviates from later ones on Kirin X90/XE90 (measured
+        /// in the app 2026-12-29: the SAM ViT-b `.omc` first run gave a
+        /// subject mask with IoU 0.43 against the CPU reference while the
+        /// second and every later run were bit-identical with IoU 0.99; the
+        /// XE90 SAM and X90 BiRefNet chains need more executions and warm up
+        /// at chain level). Inputs are not rewritten between the two
+        /// executions: the slots hold the tensors last written, and a warm-up
+        /// on other input does not count.
+        pub fn run_settled(&self) -> Result<()> {
+            if !self.primed.get() {
+                log::info!("CANN .om: warm-up execution (result discarded)");
+                self.run()?;
+                self.primed.set(true);
+            }
+            self.run()
         }
 
         /// Copy f32 values out of output `idx`'s ION buffer.

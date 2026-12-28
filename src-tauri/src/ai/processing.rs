@@ -137,7 +137,11 @@ fn sam_encoder_npu(
     let out = match cann {
         crate::ai::models::CannModel::Plain(model) => {
             model.write_input_u8(0, input_bytes)?;
-            model.run()?;
+            // The first execution after restore is unreliable (see
+            // `OmModel::run_settled`), and this session is built once per
+            // process: without the warm-up the first photo of every session
+            // got a wrong subject mask on X90.
+            model.run_settled()?;
             let out = model.read_output_f32(0)?;
             anyhow::ensure!(
                 out.len() == 256 * 64 * 64 && out.iter().all(|v| v.is_finite()),
