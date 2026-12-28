@@ -22,6 +22,12 @@ $PY "$HERE/birefnet_deform_rewrite.py" "$MODEL" "$W/birefnet_ds.onnx" $INPUT \
   | grep -E 'flatten|round 2|host rewrite|declared|replaced|remaining|Traceback|Error'
 rm -rf "$W/chain"
 $PY "$HERE/birefnet_split_chain.py" "$W/birefnet_ds.onnx" "$W/chain" | grep -E 'phases|unique|cycle|Error'
+# Replace the six Patch Merging groups in phase_0 with exact identity 2x2
+# stride-2 convolutions. The script checks all 21 phase outputs with ORT when a
+# host input is supplied (pass the same f32 image used for the chain golden).
+$PY "$HERE/birefnet_patch_merging_rewrite.py" "$W/chain/phase_0.onnx" "$W/chain/phase_0_pm.onnx" ${INPUT:+--check "$INPUT"} \
+  | grep -E 'rewrote|ORT |Traceback|Error'
+mv "$W/chain/phase_0_pm.onnx" "$W/chain/phase_0.onnx"
 bash "$HERE/build_chain.sh" "$W/chain" | grep -v -E '^w s l|localhost|NAT|^\s*$|== '
 cd "$W/chain" || exit 1
 for p in phase_0 phase_1 phase_2 phase_3 phase_4 phase_5; do

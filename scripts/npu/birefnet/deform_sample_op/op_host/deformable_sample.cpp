@@ -55,6 +55,17 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     // ~3.6 s with 32 (measured 2026-12-27); <=8 blocks fail at run time.
     const uint32_t used_core = 16;
     tiling.set_usedCore(used_core);
+    {
+        // Per-sample buffers: 2 corner columns + 2 row terms + 4 weights + 1 modulation.
+        uint32_t rowLanes = (w + 63u) / 64u * 64u;
+        uint32_t perSample = 9u * rowLanes * 4u;
+        uint32_t fixed = 32u * wp * 6u + 11u * rowLanes * 4u + 2u * rowLanes * 2u + 2u * rowLanes * 4u + 4096u;
+        // X90 ub_size is 122880 B. Stay just below it: W=256 selects T=6, smaller
+        // shapes select T<=7, and the persistent buffers plus the strip fit in UB.
+        uint32_t t = 7u;
+        while (t > 1u && fixed + t * perSample > 122000u) t--;
+        tiling.set_blkT(t);
+    }
     context->SetBlockDim(used_core);
     auto* raw = context->GetRawTilingData();
     if (raw == nullptr || raw->GetCapacity() < tiling.GetDataSize()) {

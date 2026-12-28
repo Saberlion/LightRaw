@@ -12,6 +12,7 @@ BEGIN_TILING_DATA_DEF(DeformSampleTilingData)
     TILING_DATA_FIELD_DEF(float, fWm1);
     TILING_DATA_FIELD_DEF(float, fHm1);
     TILING_DATA_FIELD_DEF(uint32_t, usedCore);
+    TILING_DATA_FIELD_DEF(uint32_t, blkT);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DeformableSample, DeformSampleTilingData)

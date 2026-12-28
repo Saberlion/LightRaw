@@ -49,12 +49,14 @@
 | `kernel_iso_test.sh` / `kernel_iso_run.sh` / `dump_block_io.py` / `compare_raw.py` | 逐核独立 golden 测试：桩模型为 12 个核各生成精确输入和参考输出，设备上单独运行后逐元素比对。**每次改核后必须先通过这套测试**，整链比对无法区分核错误和上游污染 |
 | `split_by_prefix.py` / `ablate_ops.py` | 按节点名前缀把一段模型切成两段分别计时；把一类算子换成直通做消融计时（结果不正确，只看耗时） |
 | `make_gridsample_micro.py` | 4D GridSample 微模型：验证 K 折进输出高度的可变形采样写法；X90 OMG 实测 `GridSampler2D` 不支持（NPU:0/CPU:1），只作路线排除证据 |
+| `birefnet_patch_merging_rewrite.py` | 把 phase_0 的 6 组 Patch Merging（6 个 Slice + Concat）改写成等价的恒等 2×2 stride-2 卷积；`build_birefnet_chain.sh` 在切分后自动调用。ORT 全部 21 个输出逐位一致，X90 phase_0 从约 1.9 s 降到约 1.36 s |
+| `space_depth_micro.py` | Patch Merging 的隔离微基准：比较切片、恒等卷积和高维视图（高维视图在 X90 回退 CPU，不能用） |
 
-改这个核之前先读 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0B。三条在 X90 真机上确认过的经验：
+改这个核之前先读 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0B 和 §0C。三条在 X90 真机上确认过的经验：
 
 - 向量运算每次不要超过 64 列。更宽的指令在写入按采样点分配的缓冲区时，最后一次重复会写到相邻的缓冲区。
-- 每个 Gather 之前都要用向量运算重新生成索引。直接使用提前算好的索引会让任务超时（`hdc shell dmesg` 里是
-  `AICORE_TIMEOUT`，`om_run_perf` 只报 `errno = 0x56060020`）。
+- 预计算索引可以跨通道复用，不必在每个 Gather 前重算。当前核把它和权重、mod 一起放在 pass 1，
+  并用 `Mul` + 3 次 `MulAddDst` 完成双线性乘加；最大核从约 2.5 s 降到约 2.0 s。
 - 用 `hdc file recv` 取回输出后，先与设备上的 `md5sum` 比对再分析。取回的文件曾经与设备上的不一致。
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
