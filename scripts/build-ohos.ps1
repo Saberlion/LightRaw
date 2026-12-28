@@ -121,11 +121,22 @@ function Invoke-Stage {
 # process unconditionally, which was a workaround for a stale-daemon hang
 # (porting doc 6.3) - keep that available via -ResetHvigor instead of paying the
 # cost on every build.
-if ($ResetHvigor) {
+# A warm daemon keeps the environment of the build that started it, including
+# LIGHTRAW_BUILD_MODE: after a -Release build, the next default build reused the
+# release daemon and silently packaged a release-profile liblightraw.so (no
+# devtools socket; 2026-12-29). Daemons are therefore recycled whenever the
+# build mode changes; the last mode is remembered in a small state file.
+$buildMode = if ($Release) { 'release' } else { 'debug' }
+$modeState = Join-Path $env:TEMP 'opencode\ohos-build-mode.txt'
+$lastMode = if (Test-Path $modeState) { (Get-Content $modeState -Raw).Trim() } else { '' }
+if ($ResetHvigor -or $lastMode -ne $buildMode) {
+  if ($lastMode -ne $buildMode) { Write-Host "hvigor daemon mode '$lastMode' -> '$buildMode': recycling the daemon" }
   Get-CimInstance Win32_Process -Filter "name='node.exe' or name='java.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match 'hvigor' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Host "killed stale hvigor daemon PID $($_.ProcessId)" }
 }
+New-Item -ItemType Directory -Force -Path (Split-Path $modeState) | Out-Null
+Set-Content -Path $modeState -Value $buildMode -NoNewline
 
 # ---------- 1. environment (self-contained; mirrors porting doc section 8) ----------
 # DevEco Studio location: system-wide install first, per-user install
