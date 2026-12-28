@@ -222,3 +222,5 @@ PerfMode 0/2/3/4 = 6345 / 5280 / 2748 / **2413** ms。
 **接入**：`LAMA_X90_OM_FILENAME = "lama_x90.om"`；`lama_session` 在 `device_takes_omc`（X90）时优先 `lama_x90.om`（PerfMode 4），失败再试旧的 `lama_fp32w.om`（默认 perf），再失败回退 ORT；XE90 仍 `lama_xe90.om`。
 `build-ohos.ps1` `$releaseNpuModels` 与 `scripts/npu-models.manifest.json`（59 个文件）已含 `lama_x90.om`。
 测试用例：`docs/testing/TEST_CASES.md` TC-AI-46；报告：`docs/testing/reports/TEST_REPORT_2026-12-26-lama-x90-npu.md`。
+
+XE90 对照（同日逐内核计时，Run 831 ms）：77 个反射填充走的是 `executor_pad_mirror_5d`，合计 17.6 ms，不是问题；布局操作 47% 主要是 109 次 `concat_nd`（244 ms）。XE90 版不需要做填充改写。
