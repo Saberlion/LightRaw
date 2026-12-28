@@ -419,15 +419,15 @@
                        "list":  "npu",
                        "file":  "osor_sdxl_encoder_x90.omc",
                        "note":  "69.3 MB  OSOR-SDXL object-removal encoder — X90 only (.omc); fp32 graph + scalar x1 Mul after each InstanceNorm to defeat the OMG instancenorm_mul_add fusion bug (cos 0.999499, 1.15 s vs 11.8 s CPU; docs/npu/OBJECT_REMOVAL_OSOR.md §7.6)",
-                       "bytes":  69297416,
-                       "sha256":  "76c3b2c4ebec89412f3541d67c391515bac7bc42da54fcd6de3b64f9a61e3758"
+                       "bytes":  76255598,
+                       "sha256":  "b255a5af668a31cb04a11b055848cf463754cf747d6b6ab598c29b657dad6daf"
                    },
                    {
                        "list":  "npu",
                        "file":  "osor_sdxl_decoder_x90.omc",
                        "note":  "100.2 MB  OSOR-SDXL object-removal decoder — X90 only (.omc); same rewrite (cos 0.999949, 2.36 s vs 25.6 s CPU); the UNet stays on ORT",
-                       "bytes":  100223855,
-                       "sha256":  "2c1640f4da8ac5afdfb14754773e2eaeeb9b536712567cac220ca87e0c5b529d"
+                       "bytes":  110108749,
+                       "sha256":  "733a37bfa036d9b9126af0cc9cf97c347064596e3920277d7eb3529f275d2efd"
                    }
                ]
 }
