@@ -8,7 +8,14 @@ LayerNormalization operator is exact. Every chain is replaced by
 
     Transpose(0,2,3,1) -> LayerNormalization(axis=-1) -> Transpose(0,3,1,2)
 
-usage: 3_layernorm.py <in.onnx> <out.onnx> [golden_dir]"""
+usage: 3_layernorm.py <in.onnx> <out.onnx> [golden_dir] [--3d-shapes CxH,CxH | --3d-all]
+
+--3d-shapes / --3d-all use an equivalent form for the listed input shapes (channels x height):
+
+    Reshape -> [1,C,H*W] -> Transpose(0,2,1) -> LayerNormalization(axis=2) -> Transpose -> Reshape
+
+Measured on XE90 (2026-12-28, `permute_micro.py`): faster for C=192,H=96 (3.7 vs 17.7 ms per
+LayerNorm round trip), slower for the other shapes of this model."""
 import collections
 import sys
 
@@ -17,7 +24,13 @@ import onnx
 from onnx import numpy_helper, shape_inference
 
 src, dst = sys.argv[1], sys.argv[2]
-golden = sys.argv[3] if len(sys.argv) > 3 else None
+golden = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else None
+use3d = None  # None: never; "all": every block; otherwise a set of (channels, height)
+for i, a in enumerate(sys.argv):
+    if a == "--3d-all":
+        use3d = "all"
+    elif a == "--3d-shapes":
+        use3d = {tuple(int(v) for v in s.split("x")) for s in sys.argv[i + 1].split(",")}
 model = onnx.load(src)
 inferred = shape_inference.infer_shapes(model, check_type=False, strict_mode=False)
 shapes = {v.name: [d.dim_value or d.dim_param for d in v.type.tensor_type.shape.dim]
@@ -112,9 +125,23 @@ for mean in nodes:
     new_inits.append(numpy_helper.from_array(np.asarray(const(weight), np.float32).reshape(-1), w_name))
     new_inits.append(numpy_helper.from_array(np.asarray(const(bias), np.float32).reshape(-1), b_name))
     t1, y, t2 = out_name + "_ln_t1", out_name + "_ln_y", out_name + "_ln_t2"
-    new_nodes.append(onnx.helper.make_node("Transpose", [x], [t1], perm=[0, 2, 3, 1], name=mean.name + "_ln_t1"))
-    new_nodes.append(onnx.helper.make_node("LayerNormalization", [t1, w_name, b_name], [y], axis=-1, epsilon=eps, name=mean.name + "_ln"))
-    new_nodes.append(onnx.helper.make_node("Transpose", [y], [out_name], perm=[0, 3, 1, 2], name=mean.name + "_ln_t2"))
+    _, c_ch, hh, ww = [int(v) for v in shapes[x]]
+    if use3d == "all" or (isinstance(use3d, set) and (c_ch, hh) in use3d):
+        # [1,C,H,W] -> [1,C,H*W] -> [1,H*W,C] -> LayerNorm over the last axis -> back
+        s_in, s_out = out_name + "_ln_s3", out_name + "_ln_s4"
+        new_inits.append(numpy_helper.from_array(np.array([1, c_ch, hh * ww], np.int64), s_in))
+        new_inits.append(numpy_helper.from_array(np.array([1, c_ch, hh, ww], np.int64), s_out))
+        r_in, r_out = out_name + "_ln_r1", out_name + "_ln_r2"
+        new_nodes.append(onnx.helper.make_node("Reshape", [x, s_in], [r_in], name=mean.name + "_ln_r1"))
+        new_nodes.append(onnx.helper.make_node("Transpose", [r_in], [t1], perm=[0, 2, 1], name=mean.name + "_ln_t1"))
+        new_nodes.append(onnx.helper.make_node("LayerNormalization", [t1, w_name, b_name], [y], axis=-1, epsilon=eps, name=mean.name + "_ln"))
+        new_nodes.append(onnx.helper.make_node("Transpose", [y], [t2], perm=[0, 2, 1], name=mean.name + "_ln_t2"))
+        new_nodes.append(onnx.helper.make_node("Reshape", [t2, s_out], [out_name], name=mean.name + "_ln_r2"))
+        stats["layer_norm_3d"] += 1
+    else:
+        new_nodes.append(onnx.helper.make_node("Transpose", [x], [t1], perm=[0, 2, 3, 1], name=mean.name + "_ln_t1"))
+        new_nodes.append(onnx.helper.make_node("LayerNormalization", [t1, w_name, b_name], [y], axis=-1, epsilon=eps, name=mean.name + "_ln"))
+        new_nodes.append(onnx.helper.make_node("Transpose", [y], [out_name], perm=[0, 3, 1, 2], name=mean.name + "_ln_t2"))
     drop.update({mean.name, sub.name, sq.name, var.name, add.name, sqrt.name, scale_mul.name, bias_add.name})
     stats["layer_norm"] += 1
 

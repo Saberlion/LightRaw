@@ -3,6 +3,7 @@
 目标：让防抖修复模型在 XE90 的 NPU 上运行，取代 CPU（XE90 上 ONNX Runtime 每块 384² 约 13.7 秒）。
 
 **结果：模型在 XE90 的 NPU 上运行并通过 golden——每块 9.4 秒，比 CPU 快 1.45 倍；输出与参考相比余弦相似度 ≥ 0.999999。**
+**2026-12-28 更新：LayerNorm 改用按形状选择的写法后每块 8.9 秒（见文末），数值不变。**
 已接入应用（`shake_reduction_npu.om`，仅 XE90；X90 继续用 ONNX Runtime）。应用内的验证还没做，因为 v1.7.4 目前在两台设备上启动时崩溃。
 测试记录：`docs/testing/reports/TEST_REPORT_2026-12-26-shake-xe90-npu.md`（TC-AI-44）。
 
@@ -16,7 +17,7 @@ D=/home/w/cann92/work/shake; mkdir -p $D/fix && cd $D
 cp /mnt/c/workspace/LightRaw/npu-models/onnx/fftformer_realblur_j_rapidraw.onnx shake.onnx
 $PY $S/1_fix.py shake.onnx shake_fix.onnx fix          # ① FFN 重写 + 5 维转置改 4 维（顺带生成固定输入和参考输出）
 $PY -c "import sys,onnx,onnxsim; sys.setrecursionlimit(200000); m,_=onnxsim.simplify(onnx.load('shake_fix.onnx')); onnx.save(m,'shake_fix_sim.onnx')"
-$PY $S/3_layernorm.py shake_fix_sim.onnx shake_4d.onnx fix   # ③ 手写 LayerNorm 改成 LayerNormalization 算子
+$PY $S/3_layernorm.py shake_fix_sim.onnx shake_4d.onnx fix --3d-shapes 192x96   # ③ 手写 LayerNorm 改成 LayerNormalization 算子
 $PY $E/6_unshare_inits.py shake_4d.onnx shake_np.onnx        # ④ 每个使用点一份独立的权重副本
 bash $E/4_omg_compile.sh $D/shake_np.onnx shake_np om        #    编译成 .om（FP32 权重）
 cp shake_np.om /mnt/c/workspace/LightRaw/src-tauri/libs/ohos/models/shake_reduction_npu.om
@@ -28,7 +29,7 @@ cp shake_np.om /mnt/c/workspace/LightRaw/src-tauri/libs/ohos/models/shake_reduct
 |---|---|---|
 | ① `1_fix.py` | 每个 FFN 块里的 `fwd80 * (gain * scalar)`（两个操作数都要广播的乘法）连同后面两个矩阵乘，改写成 `scalar * (((x @ fwd80) * gain) @ inv80)`；5 维转置 `[0,1,3,2,4]` 改成「形状重排 → 4 维转置 → 形状重排」 | XE90 设备编译器不支持双向广播的乘法；带 5 维张量的重排和转置会被放到主机上执行 |
 | ② onnxsim | 折叠运行时计算切片边界的 `Shape/Gather/Div` 链，并把重排链里剩下的 5 维张量合并掉 | 这些主机端的小算子会把计算图切成很多段 |
-| ③ `3_layernorm.py` | 110 处手写的 LayerNorm（沿通道轴的 ReduceMean 链）改成 `Transpose → LayerNormalization → Transpose` | 整图 `.om` 里手写 LayerNorm 算错：改之前输出与参考的余弦相似度只有 0.008 |
+| ③ `3_layernorm.py` | 110 处手写的 LayerNorm（沿通道轴的 ReduceMean 链）改成 `Transpose → LayerNormalization → Transpose`；`--3d-shapes 192x96` 让 `[1,192,96,96]` 的 36 处改用 `Reshape → Transpose → LayerNormalization → Transpose → Reshape` | 整图 `.om` 里手写 LayerNorm 算错：改之前输出与参考的余弦相似度只有 0.008（2026-12-28 复查：拆开共用权重后仍然算错）。三维写法只对这一种形状更快，见文末 |
 | ④ `6_unshare_inits.py` | 被多个节点共用的常量，每个使用点各给一份副本（共 1585 处） | **精度问题的根因**：同一个权重被两个矩阵乘共用时，设备上第二个使用点的结果算错。见下文 |
 | `2_ffn_4d.py` | 把 FFN 的分窗重排全部改成 4 维（把位置顺序的置换吸收进 FFN 的常量矩阵） | 本流程用不到：onnxsim 已经把 5 维张量合并掉了；保留作备选 |
 | `natural_input.py`、`attn_micro.py`、`dump_nodes.py` | 生成自然图像测试块和参考输出；生成注意力部分各算子的小测试模型；按名字前缀打印节点 | 测试与诊断工具 |
@@ -83,3 +84,33 @@ CPU 基线（XE90，ONNX Runtime 4 线程）：每块 13.7 秒。
 | 同一个 `.om` 文件直接放到 X90 上 | 能运行，但一块要 96 秒 |
 
 也就是说 X90 的编译器既没有这些形状的 LayerNormalization 核，也没有手写链里各步的核（X90 上其他模型的归一化用的是自定义计算核）。要做 X90 版本需要写自定义核并走宿主链，工程量大，没有继续。X90 的 CPU 本身比 XE90 快（一块 9.4 秒），继续用 ONNX Runtime。
+
+## 2026-12-28：按内核分析后的调整
+
+用运行时的逐内核分析（`om_run_perf` 设置 `OM_PROFILE_DIR`，用 `scripts/npu/device/hiai_prof_summary.py` 解码）检查 2026-12-26 的模型：每块 9.4 秒里布局转换占 74%，注意力矩阵乘只占 4%。其中最慢的是 110 次 LayerNorm 之前的转置，平均每次 36 毫秒，合计约 4.0 秒。
+
+对模型里全部 6 种 LayerNorm 张量形状，分别测量了三种等价写法的一次 LayerNorm 往返（`permute_micro.py`，单位毫秒）：
+
+| 通道×边长 | 数量 | 四维转置（原写法） | 先重排成三维 | 先重排成二维 |
+|---|---|---|---|---|
+| 192×96 | 36 | 17.6–18.1 | 3.7–4.1 | 3.6–4.3 |
+| 48×384 | 26 | 10.4–10.5 | 34–39 | 33–34 |
+| 96×192 | 18 | 4.3 | 9.6–9.8 | 9.6–12.7 |
+| 384×96 | 12 | 6.5–7.4 | 7.1–7.5 | 7.0–7.2 |
+| 96×384 | 11 | 15.3–15.6 | 43–45 | 41–43 |
+| 192×192 | 7 | 7.7–7.8 | 15–15.4 | 15–16 |
+
+只有 192×96 换写法有收益，所以 `3_layernorm.py` 用 `--3d-shapes 192x96` 只对这 36 处使用三维写法。整图实测（4 个自然图像块，与原模型交错运行）：
+
+| 模型 | 每块耗时 | 对参考的余弦 |
+|---|---|---|
+| 原写法 | 9351–9408 ms | 0.9999994–0.9999998 |
+| 192×96 用三维写法（采用） | 8910–8946 ms | 0.9999994–0.9999998 |
+| 全部用三维写法 | 9580–9602 ms | 同上 |
+
+其它两项尝试：
+
+- 保留手写 LayerNorm、只拆开共用权重：主机上数值正确，但设备上的输出是错的（余弦约 −0.03）。第 ③ 步的改写仍然必要。
+- 让输入先经过卷积、再被两处使用的更接近真实结构的微基准（`block_micro.py`）显示，残差加法和卷积输出后的布局转换会让同一个 LayerNorm 块再慢 3–25 毫秒。完整模型里这些块的耗时仍高于微基准，其余的差距还没有定位到。
+
+要继续缩短这个模型的时间，需要把 LayerNorm 融合进卷积使用的五维布局，属于更大的改动。
