@@ -4,6 +4,7 @@
 
 **结果：模型在 XE90 的 NPU 上运行并通过 golden——每块 9.4 秒，比 CPU 快 1.45 倍；输出与参考相比余弦相似度 ≥ 0.999999。**
 **2026-12-28 更新：LayerNorm 改用按形状选择的写法后每块 8.9 秒（见文末），数值不变。**
+**2026-12-29 更新：去掉 FFN 的 8×8 块转置（权重按相同顺序重排）后每块 6.44–6.47 秒，golden 不变（见文末）。**
 已接入应用（`shake_reduction_npu.om`，仅 XE90；X90 继续用 ONNX Runtime）。应用内的验证还没做，因为 v1.7.4 目前在两台设备上启动时崩溃。
 测试记录：`docs/testing/reports/TEST_REPORT_2026-12-26-shake-xe90-npu.md`（TC-AI-44）。
 
@@ -19,7 +20,8 @@ $PY $S/1_fix.py shake.onnx shake_fix.onnx fix          # ① FFN 重写 + 5 维�
 $PY -c "import sys,onnx,onnxsim; sys.setrecursionlimit(200000); m,_=onnxsim.simplify(onnx.load('shake_fix.onnx')); onnx.save(m,'shake_fix_sim.onnx')"
 $PY $S/3_layernorm.py shake_fix_sim.onnx shake_4d.onnx fix --3d-shapes 192x96   # ③ 手写 LayerNorm 改成 LayerNormalization 算子
 $PY $E/6_unshare_inits.py shake_4d.onnx shake_np.onnx        # ④ 每个使用点一份独立的权重副本
-bash $E/4_omg_compile.sh $D/shake_np.onnx shake_np om        #    编译成 .om（FP32 权重）
+$PY $S/5_ffn_block_transpose.py shake_np.onnx shake_np_ffn.onnx   # ⑤ 去掉 FFN 的 8×8 块转置（见文末）
+bash $E/4_omg_compile.sh $D/shake_np_ffn.onnx shake_np om     #    编译成 .om（FP32 权重）
 cp shake_np.om /mnt/c/workspace/LightRaw/src-tauri/libs/ohos/models/shake_reduction_npu.om
 ```
 
@@ -31,6 +33,7 @@ cp shake_np.om /mnt/c/workspace/LightRaw/src-tauri/libs/ohos/models/shake_reduct
 | ② onnxsim | 折叠运行时计算切片边界的 `Shape/Gather/Div` 链，并把重排链里剩下的 5 维张量合并掉 | 这些主机端的小算子会把计算图切成很多段 |
 | ③ `3_layernorm.py` | 110 处手写的 LayerNorm（沿通道轴的 ReduceMean 链）改成 `Transpose → LayerNormalization → Transpose`；`--3d-shapes 192x96` 让 `[1,192,96,96]` 的 36 处改用 `Reshape → Transpose → LayerNormalization → Transpose → Reshape` | 整图 `.om` 里手写 LayerNorm 算错：改之前输出与参考的余弦相似度只有 0.008（2026-12-28 复查：拆开共用权重后仍然算错）。三维写法只对这一种形状更快，见文末 |
 | ④ `6_unshare_inits.py` | 被多个节点共用的常量，每个使用点各给一份副本（共 1585 处） | **精度问题的根因**：同一个权重被两个矩阵乘共用时，设备上第二个使用点的结果算错。见下文 |
+| ⑤ `5_ffn_block_transpose.py` | 30 个 FFN 块里 `[N,8,8]` 上的转置和回程的 `[N,8,48]` 转置删掉，`fwd80` 的行、`inv80` 的列按 `(y,x)→(x,y)` 重排 | 这两个小矩阵转置落在按单行循环的慢内核上；token 的 64 个位置以哪种顺序送入矩阵乘只决定权重怎么排。见文末 |
 | `2_ffn_4d.py` | 把 FFN 的分窗重排全部改成 4 维（把位置顺序的置换吸收进 FFN 的常量矩阵） | 本流程用不到：onnxsim 已经把 5 维张量合并掉了；保留作备选 |
 | `natural_input.py`、`attn_micro.py`、`dump_nodes.py` | 生成自然图像测试块和参考输出；生成注意力部分各算子的小测试模型；按名字前缀打印节点 | 测试与诊断工具 |
 
@@ -120,3 +123,25 @@ CPU 基线（XE90，ONNX Runtime 4 线程）：每块 13.7 秒。
 原因是它要在整张特征图上做约 9 次逐元素运算和两次矩阵归约。
 
 要继续缩短这个模型的时间，需要把 LayerNorm 融合进卷积使用的五维布局，属于更大的改动。
+
+## 2026-12-29：去掉 FFN 的 8×8 块转置
+
+对 2026-12-28 的版本重新做逐内核分析（`hiai_prof_summary.py`，新增 `hiai_prof_seq.py` 可按顺序打印内核）：
+`executor_permute_single_row_loop_twobyte` 357 次共 5755 ms，占 64.8%。按顺序看，LayerNorm 前后的转置并不慢
+（第一层每块 1.2 + 0.6 ms）；慢的是 FFN 块：它把特征图切成 8×8 块，先做一次 4 维转置（11.9 ms），
+再对 530 万个 `[8,8]` 小矩阵做转置（**96.9 ms**），回程还有 7.0 + 18.4 ms，而两次矩阵乘本身只有 14 ms。
+
+token 的 64 个位置以 `(y,x)` 还是 `(x,y)` 的顺序送入 `fwd80`，只决定权重各行乘的是哪个位置。所以：
+
+- 删掉前向的 `[N,8,8]` 转置和回程的 `[N,8,48]` 转置，直接重排成 `[B,M,64]` / `[B,48,8W,8]`；
+- `fwd80` 的行、`inv80` 的列按同一规则 `(y,x)→(x,y)` 重排；
+- 主机 ORT 与改写前相比 cos 1.000000、maxdiff 8e-6。
+
+Xe90 实测（4 个自然图像块，与原模型交错运行）：
+
+| 模型 | 每块耗时 | 对 golden 的余弦 | 平均绝对偏差 |
+|---|---:|---|---:|
+| 2026-12-28 版本 | 8886–8926 ms | 0.9999994–0.9999998 | ≤ 0.000227 |
+| 去掉 FFN 小转置（采用） | **6442–6469 ms** | 0.9999994–0.9999998 | ≤ 0.000234 |
+
+新模型文件 78,035,213 B。应用里的模型文件已替换；应用内尚未验证（原因同上）。
