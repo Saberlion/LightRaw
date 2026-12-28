@@ -15,19 +15,16 @@
 //! costs 8.2-8.5 s when every segment is restored per run and about 2.8 s
 //! from the resident models (process RSS 428 -> 780 MB).
 //!
-//! The first executions after a restore are also numerically unreliable: with
-//! the same box prompt, the mask IoU against the CPU reference was 0.32-0.53
-//! and 0.41-0.67 for the first two chain executions, 0.92-0.99 for the third
-//! and 0.97-0.995 from the fourth on (three application processes), while the
-//! CPU path is bit-identical on every run. A restore-per-run chain therefore
-//! returned an unreliable embedding for every mask. The first call on the
-//! resident models now executes the chain `WARMUP_EXECUTIONS` extra times on
-//! the real input and returns the last result, as the BiRefNet chain does.
+//! The "unreliable first executions after a restore" seen while measuring this
+//! chain (mask IoU 0.16-0.53 against the CPU reference) were not a property of
+//! the models: the CPU's input copies stayed in the CPU cache while the NPU
+//! read memory, so each segment computed on the previous content of its input
+//! buffers. `OmModel` now syncs the caches around every input write and output
+//! read (see `dma_buf_sync`), and the chain is correct from its first run.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 
@@ -296,21 +293,13 @@ pub struct SamChain {
     pub steps: Vec<SamStep>,
     /// The segments, restored once on the first run and kept resident.
     loaded: Mutex<Option<Vec<OmModel>>>,
-    /// Set once the resident segments have run `WARMUP_EXECUTIONS` extra
-    /// times on real input (see `run`).
-    primed: AtomicBool,
 }
-
-/// Extra chain executions on the first run of a process; the result of the
-/// last execution is the first one returned (see the module notes).
-const WARMUP_EXECUTIONS: usize = 3;
 
 impl SamChain {
     pub fn new(steps: Vec<SamStep>) -> SamChain {
         SamChain {
             steps,
             loaded: Mutex::new(None),
-            primed: AtomicBool::new(false),
         }
     }
 
@@ -362,7 +351,7 @@ impl SamChain {
 
     /// Restore every segment now instead of on the first `run` (no-op when
     /// they are already loaded). Returns whether the models are resident
-    /// after the call. This does not count as a warm-up execution.
+    /// after the call. The models are not executed.
     pub fn warm(&self) -> Result<bool> {
         self.models().map(|_| true)
     }
@@ -390,10 +379,7 @@ impl SamChain {
     }
 
     /// Run the whole chain for one uint8 `[1,3,1024,1024]` encoder input and
-    /// return the `[1,256,64,64]` f32 embedding (flattened). On the first run
-    /// of a process the chain executes `WARMUP_EXECUTIONS` extra times on the
-    /// same input and only the last result is returned, so the first mask is
-    /// not one of the unreliable post-restore executions (module notes).
+    /// return the `[1,256,64,64]` f32 embedding (flattened).
     pub fn run(&self, input: &[u8]) -> Result<Vec<f32>> {
         anyhow::ensure!(
             input.len() == INPUT_BYTES,
@@ -402,13 +388,6 @@ impl SamChain {
         );
         let guard = self.models()?;
         let models = guard.as_ref().expect("SAM chain models loaded");
-        if !self.primed.load(Ordering::Acquire) {
-            for _ in 0..WARMUP_EXECUTIONS {
-                log::info!("SAM chain: warm-up execution (result discarded)");
-                self.run_once(input, &models)?;
-            }
-            self.primed.store(true, Ordering::Release);
-        }
         self.run_once(input, &models)
     }
 

@@ -1901,7 +1901,6 @@ pub mod ms_lite {
 //   dims/byte sizes instead of trusting tensor names.
 #[cfg(target_env = "ohos")]
 pub mod om {
-    use std::cell::Cell;
     use std::ffi::{CStr, CString, c_char, c_int, c_void};
     use std::path::Path;
     use std::sync::{Mutex, OnceLock};
@@ -2092,6 +2091,8 @@ pub mod om {
     /// data pointer, and the declared shape.
     struct IoSlot {
         buf: *mut c_void,
+        /// The buffer's dma-buf fd, for cache maintenance (`dma_buf_sync`).
+        fd: c_int,
         data: *mut u8,
         byte_size: usize,
         dims: Vec<i32>,
@@ -2123,10 +2124,43 @@ pub mod om {
         opts: *mut c_void,
         /// `ModelManager_Init` succeeded — only then is `Deinit` due.
         inited: bool,
-        /// `run_settled` has already discarded the first execution.
-        primed: Cell<bool>,
         input_slots: Vec<IoSlot>,
         output_slots: Vec<IoSlot>,
+    }
+
+    /// Cache maintenance between the CPU and the NPU for one ION buffer.
+    ///
+    /// The NPU reads inputs by DMA straight from memory while the CPU's
+    /// `write_input_*` copies stay in the CPU cache until they are written
+    /// back. Measured in the app (2026-12-29): a run issued right after the
+    /// write saw the buffer's previous content (a fresh buffer reads as all
+    /// zeros) and the write became visible only after a pause of 100-200 ms;
+    /// a dma-buf sync before the run made the very first execution correct.
+    /// Inputs that repeat between calls hid this after the first call, which
+    /// is why the first execution of the SAM, BiRefNet and ESAM3 text
+    /// encoder graphs looked unreliable. The ioctl makes the buffer's
+    /// exporter clean the cache lines after a CPU write and invalidate them
+    /// before a CPU read, so the NPU sees every input and the CPU sees every
+    /// output. Failures are logged and ignored (behaviour as before).
+    fn dma_buf_sync(slot: &IoSlot, what: &str) {
+        // _IOW('b', 0, struct dma_buf_sync), one u64 of flags.
+        const DMA_BUF_IOCTL_SYNC: libc::c_ulong = 0x4008_6200;
+        // DMA_BUF_SYNC_READ | DMA_BUF_SYNC_WRITE, and DMA_BUF_SYNC_END.
+        const SYNC_RW: u64 = 1 | 2;
+        const SYNC_END: u64 = 4;
+        for flags in [SYNC_RW, SYNC_RW | SYNC_END] {
+            let sync: u64 = flags;
+            // SAFETY: the fd is a live dma-buf owned by the slot's buffer and
+            // the argument points at one `struct dma_buf_sync` (a u64).
+            if unsafe { libc::ioctl(slot.fd, DMA_BUF_IOCTL_SYNC as _, &sync as *const u64) } != 0 {
+                log::warn!(
+                    "CANN .om {what} '{}': dma-buf cache sync failed: {}",
+                    slot.name,
+                    std::io::Error::last_os_error()
+                );
+                return;
+            }
+        }
     }
 
     // SAFETY: OmModel is only accessed behind `Mutex<OmModel>` (via
@@ -2163,7 +2197,6 @@ pub mod om {
                 mgr: std::ptr::null_mut(),
                 opts: std::ptr::null_mut(),
                 inited: false,
-                primed: Cell::new(false),
                 input_slots: Vec::new(),
                 output_slots: Vec::new(),
             };
@@ -2359,6 +2392,7 @@ pub mod om {
 
             Ok(IoSlot {
                 buf,
+                fd,
                 data,
                 byte_size,
                 dims,
@@ -2412,6 +2446,7 @@ pub mod om {
             unsafe {
                 std::ptr::copy_nonoverlapping(values.as_ptr(), slot.data.cast::<f32>(), expected);
             };
+            dma_buf_sync(slot, "input");
             Ok(())
         }
 
@@ -2438,6 +2473,7 @@ pub mod om {
             unsafe {
                 std::ptr::copy_nonoverlapping(values.as_ptr(), slot.data.cast::<i32>(), expected);
             };
+            dma_buf_sync(slot, "input");
             Ok(())
         }
 
@@ -2468,6 +2504,7 @@ pub mod om {
                     values.len(),
                 );
             };
+            dma_buf_sync(slot, "input");
             Ok(())
         }
 
@@ -2495,6 +2532,7 @@ pub mod om {
             unsafe {
                 std::ptr::copy_nonoverlapping(bytes.as_ptr(), slot.data, bytes.len());
             };
+            dma_buf_sync(slot, "input");
             Ok(())
         }
 
@@ -2521,25 +2559,6 @@ pub mod om {
             Ok(())
         }
 
-        /// Execute the model and, on the first call after `new`, execute it
-        /// twice and keep only the second result. The first execution of a
-        /// restored graph deviates from later ones on Kirin X90/XE90 (measured
-        /// in the app 2026-12-29: the SAM ViT-b `.omc` first run gave a
-        /// subject mask with IoU 0.43 against the CPU reference while the
-        /// second and every later run were bit-identical with IoU 0.99; the
-        /// XE90 SAM and X90 BiRefNet chains need more executions and warm up
-        /// at chain level). Inputs are not rewritten between the two
-        /// executions: the slots hold the tensors last written, and a warm-up
-        /// on other input does not count.
-        pub fn run_settled(&self) -> Result<()> {
-            if !self.primed.get() {
-                log::info!("CANN .om: warm-up execution (result discarded)");
-                self.run()?;
-                self.primed.set(true);
-            }
-            self.run()
-        }
-
         /// Copy f32 values out of output `idx`'s ION buffer.
         pub fn read_output_f32(&self, idx: usize) -> Result<Vec<f32>> {
             let Some(slot) = self.output_slots.get(idx) else {
@@ -2550,6 +2569,7 @@ pub mod om {
             };
             let n = slot.byte_size / std::mem::size_of::<f32>();
             let mut out = vec![0f32; n];
+            dma_buf_sync(slot, "output");
             // SAFETY: slot.data points at the buffer's readable data region
             // filled by the last successful run().
             unsafe {
@@ -2568,6 +2588,7 @@ pub mod om {
                 );
             };
             let mut out = vec![0u8; slot.byte_size];
+            dma_buf_sync(slot, "output");
             // SAFETY: slot.data points at the buffer's readable data region
             // filled by the last successful run().
             unsafe {
@@ -2587,6 +2608,7 @@ pub mod om {
                     self.output_slots.len()
                 );
             };
+            dma_buf_sync(slot, "output");
             // SAFETY: slot.data points at the buffer's readable data region of
             // byte_size bytes, filled by the last successful run(). The caller
             // guarantees that it does not outlive the next run of this model.

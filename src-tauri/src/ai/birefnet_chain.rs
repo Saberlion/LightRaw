@@ -73,8 +73,6 @@ pub struct BirefnetChain {
     /// Shared Rust references do not serialize the vendor's interior mutation.
     /// Keep concurrent `run(&self)` calls from invalidating borrowed outputs.
     run_lock: Mutex<()>,
-    /// Set once the chain has executed three times on real input (see `run`).
-    primed: std::sync::atomic::AtomicBool,
 }
 
 impl BirefnetChain {
@@ -220,30 +218,12 @@ impl BirefnetChain {
             models,
             consumers,
             run_lock: Mutex::new(()),
-            primed: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
     /// Run all 26 steps and return the final f32 output values, checked finite.
-    ///
-    /// On X90 the first execution after load deviates from later ones at fp16
-    /// level (measured 2026-12-28 in six application processes: the first
-    /// run after every load differs noticeably, the second still differs in
-    /// some pixels or is exact, and the third and later runs are bit-identical
-    /// to the device reference; runs on zero input do not count). The first
-    /// real call therefore executes the chain three times and returns the
-    /// last result, so every mask the user sees is the stable one. This costs
-    /// two extra inferences on the first call only.
     pub fn run(&self, input: &[f32]) -> Result<Vec<f32>> {
         let _run_guard = self.run_lock.lock().unwrap_or_else(|e| e.into_inner());
-        if !self.primed.load(std::sync::atomic::Ordering::Acquire) {
-            for _ in 0..2 {
-                log::info!("BiRefNet chain: warm-up execution (result discarded)");
-                self.run_once(input)?;
-            }
-            self.primed
-                .store(true, std::sync::atomic::Ordering::Release);
-        }
         self.run_once(input)
     }
 
