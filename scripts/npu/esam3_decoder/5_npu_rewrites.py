@@ -15,7 +15,18 @@ The rewrites follow the recipes recorded in docs/npu/ESAM3_DECODER_CANN92.md
      because the NPUCL store rejects such broadcasting.
   X. (optional, not needed) Gemm with a narrow weight -> MatMul + Add.
 
-usage: 5_npu_rewrites.py <esam3_dec_tf.onnx> <unsupported.txt> <out.onnx> [passes=A,B,C,D]
+usage: 5_npu_rewrites.py <esam3_dec_tf.onnx> <unsupported.txt> <out.onnx> [A,B,C,D]
+       The 4th argument is a bare comma-separated list of passes (no "passes="
+       prefix; with the prefix pass A silently does not run).
+  D2  variant of D that tiles only the smaller operand of each binary op and
+      leaves the other one broadcastable.  On X90 (2026-12-29) the result is
+      still rejected for the Sub nodes and the one batch MatMul, so it needs a
+      second D round; the final model runs at the same speed as the plain D
+      build (1820-1835 ms vs 1832 ms) with identical outputs.  Kept for
+      experiments, not used by the production build.
+  A2  trios that A cannot collapse followed by constant-index Gathers become
+      Gathers on the original axis.  Not needed for the ESAM3 decoder once the
+      Constant-fed axes are resolved (A then covers all 13 trios).
 """
 import collections
 import sys
@@ -37,14 +48,23 @@ g = model.graph
 value_info = {v.name: v for v in list(g.value_info) + list(g.input) + list(g.output)}
 inits = {i.name: numpy_helper.to_array(i) for i in g.initializer}
 nodes = list(g.node)
+# Constant producers never change, so axes_of() can resolve them from a
+# snapshot of the original graph.
+by_out = {o: n for n in nodes for o in n.output}
 new_inits = []
 counter = collections.Counter()
 stats = collections.Counter()
 
 
 def fresh(prefix):
-    counter[prefix] += 1
-    return "/npu_rw/%s_%d" % (prefix, counter[prefix])
+    # The script may run twice on the same graph (round 2 after D2); never
+    # reuse a name that an earlier round already created.
+    taken = {n.name for n in nodes} | {o for n in nodes for o in n.output} | set(inits)
+    while True:
+        counter[prefix] += 1
+        name = "/npu_rw/%s_%d" % (prefix, counter[prefix])
+        if name not in taken:
+            return name
 
 
 def add_init(array):
@@ -70,6 +90,12 @@ def consumers_of(name):
 
 def axes_of(node):
     a = inits.get(node.input[1])
+    if a is None and node.input[1] in by_out:
+        # opset >= 13 may feed the axes from a Constant node instead of an
+        # initializer (the ESAM3 export does); resolve it.
+        c = by_out[node.input[1]]
+        if c.op_type == "Constant":
+            a = numpy_helper.to_array(next(at.t for at in c.attribute if at.name == "value"))
     return None if a is None or a.size != 1 else int(a.reshape(-1)[0])
 
 
@@ -96,6 +122,43 @@ def pass_a():
         nodes[nodes.index(users[0])] = t
         drop.update({u_node.name, n.name})
         stats["A trio->Transpose4d"] += 1
+    nodes = [n for n in nodes if n.name not in drop]
+
+
+def pass_a2():
+    """Unsqueeze -> Transpose(5-D) -> Squeeze -> Gather(i, axis 0)  ==>  Gather(x, i, axis k).
+
+    The trios that pass A cannot collapse move the unsqueezed axis somewhere
+    else; here every consumer is a constant-index Gather on the resulting
+    axis 0, which selects one index of a real axis of the 4-D input.  Such a
+    selection does not need the transpose at all."""
+    global nodes
+    drop = set()
+    by_out = {o: n for n in nodes for o in n.output}
+    for n in nodes:
+        if n.op_type != "Transpose":
+            continue
+        perm = list(next(a.ints for a in n.attribute if a.name == "perm"))
+        if len(perm) != 5:
+            continue
+        u_node = by_out.get(n.input[0])
+        users = consumers_of(n.output[0])
+        if (u_node is None or u_node.op_type != "Unsqueeze" or len(users) != 1
+                or users[0].op_type != "Squeeze" or perm.index(0) == 3):
+            continue
+        src_axis = perm[0] - 1 if perm[0] > 0 else perm[0]
+        gathers = consumers_of(users[0].output[0])
+        if not gathers or any(g.op_type != "Gather" or g.input[1] not in inits for g in gathers):
+            continue
+        for g in gathers:
+            axis_attr = [a.i for a in g.attribute if a.name == "axis"]
+            if axis_attr and axis_attr[0] != 0:
+                break
+            new = helper.make_node("Gather", [u_node.input[0], g.input[1]], list(g.output), axis=src_axis,
+                                  name=fresh("pair_gather"))
+            nodes[nodes.index(g)] = new
+            drop.update({u_node.name, n.name, users[0].name})
+            stats["A2 trio+Gather->Gather(axis k)"] += 1
     nodes = [n for n in nodes if n.name not in drop]
 
 
@@ -224,9 +287,35 @@ def pass_d():
             continue
         out_shape = shape_of(n.output[0])
         if out_shape is None:
+            # Round 2 after D2: shape inference no longer crosses the inserted
+            # Tile nodes, so take the full output shape from the operand that
+            # D2 already tiled.
+            by_out_now = {o: m for m in nodes for o in m.output}
+            for k in (0, 1):
+                prod = by_out_now.get(n.input[k])
+                if prod is not None and prod.op_type == "Tile" and prod.input[0] in value_info:
+                    base = shape_of(prod.input[0])
+                    reps = inits.get(prod.input[1])
+                    if base is not None and reps is not None:
+                        out_shape = [b * int(r) for b, r in zip(base, reps.reshape(-1))]
+        if out_shape is None:
             print("D: no static output shape for", n.name)
             continue
-        for k in (0, 1):
+        # D2: tile only the smaller operand and leave the other one in its
+        # broadcastable shape.  The device has add/mul/div kernels for
+        # NHW/HW and C broadcasts; tiling both operands (the original D) was
+        # only needed because the store rejects the double-broadcast case.
+        single = "D2" in enabled and n.name in unsupported
+        order = (0, 1)
+        if single:
+            def elems(k):
+                s = inits[n.input[k]].shape if n.input[k] in inits else shape_of(n.input[k])
+                return int(np.prod(s)) if s is not None else 0
+            if elems(0) and elems(1):
+                order = (0,) if elems(0) <= elems(1) else (1,)
+            else:
+                single = False
+        for k in order:
             name = n.input[k]
             arr = inits.get(name)
             s = list(arr.shape) if arr is not None else shape_of(name)
@@ -247,10 +336,10 @@ def pass_d():
                 else:
                     op_name = fresh("bc_reshape")
                     nodes.insert(nodes.index(n), helper.make_node("Reshape", [name, add_init(np.array(aligned, np.int64))], [op_name], name=fresh("bc_reshape_node")))
-            t = fresh("bc_tile")
+            t = fresh("bc2_tile" if single else "bc_tile")
             nodes.insert(nodes.index(n), helper.make_node("Tile", [op_name, add_init(np.array(reps, np.int64))], [t], name=fresh("bc_tile_node")))
             n.input[k] = t
-            stats["D operand Tile" + (" (const)" if arr is not None else "")] += 1
+            stats["D2 single Tile" if single else "D operand Tile" + (" (const)" if arr is not None else "")] += 1
 
 
 def pass_x():
@@ -280,7 +369,7 @@ def pass_x():
     nodes = [n for n in nodes if n.name not in drop]
 
 
-for name, fn in (("A", pass_a), ("B", pass_b), ("C", pass_c), ("D", pass_d), ("X", pass_x)):
+for name, fn in (("A", pass_a), ("A2", pass_a2), ("B", pass_b), ("C", pass_c), ("D", pass_d), ("D2", pass_d), ("X", pass_x)):
     if name in enabled:
         fn()
 
