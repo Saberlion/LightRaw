@@ -118,8 +118,8 @@
                        "list":  "npu",
                        "file":  "shake_reduction_npu.om",
                        "note":  "78.1 MB  CANN/HIAI Shake Reduction 384x384 — XE90 NPU only, X90 stays on ORT (scripts/npu/shake_xe90/README.md)",
-                       "bytes":  78035213,
-                       "sha256":  "dedf8e25bd52f4b331f90d053e11afbcce76fd5103a3c0d26502f8876f0ec58d"
+                       "bytes":  77905559,
+                       "sha256":  "2efe92280a4a79f766565f3dbf02eba3c3e3a2c314b0b8076ccf77c983e7caed"
                    },
                    {
                        "list":  "npu",

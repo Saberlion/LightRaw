@@ -1,25 +1,25 @@
-"""Drop the 8x8 block transposes of the Shake Reduction FFN by reordering its weights.
+"""Drop the 8x8 block transposes of the Shake Reduction FFN and attention blocks by
+reordering the weights of the token matmuls instead.
 
-Each FFN block of FFTformer cuts the feature map into 8x8 blocks and applies the
-same 64->80->64 linear map to every block:
+FFTformer cuts every feature map into 8x8 blocks and applies the same 64 -> k -> 64
+linear maps to every block (FFN: one pair of matmuls; attention: a real and an
+imaginary pair, combined elementwise).  The export feeds the 64 block positions
+in (y, x) order, which needs a transpose of millions of [8,8] matrices:
 
-    [B,48,8,W] -T(0,1,3,2)-> [B,48,W,8] -reshape-> [N,8,8] -T(1,2)-> [N,8,8]
-    -reshape-> [B,M,64] -MatMul(fwd80 [64,80])-> -Mul(gain)-> -MatMul(inv80 [80,64])-> ...
-    -reshape-> [B,48,48,64] -T(0,1,3,2)-> [B,48,64,48] -reshape-> [N,8,48] -T(1,2)-> ...
+    [B,d,8,W] -T(0,1,3,2)-> [B,d,W,8] -reshape-> [N,8,8] -T(0,2,1)-> [N,8,8]
+    -reshape-> [B,M,64] -MatMul(fwd [64,k]) ... elementwise ... MatMul(inv [k,64]) ...
+    -reshape-> [B,d,d,64] -T(0,1,3,2)-> [B,d,64,d] -reshape-> [N,8,d] -T(0,2,1)->
     -reshape-> [1,C,H,W]
 
-The `T(1,2)` on [N,8,8] (5.3 million 8x8 matrices at the first level) runs on the
-device's single-row permute kernel and is the slowest kernel of the model (97 ms
-per block at level 1, 64.8% of the whole run is such permutes).  The token order
-only decides which row of `fwd80` (and column of `inv80`) multiplies which of the
-64 block positions, so the same values come out of:
+On XE90 those two small transposes run on the single-row permute kernel (97 ms
+and 18 ms per level-1 FFN block; 64.8% of the whole model was such permutes).
+The position order only decides which row of a [64,k] weight (and which column of
+a [k,64] weight) multiplies which block position, so the same values come out of:
 
-    [B,48,8,W] -T(0,1,3,2)-> [B,48,W,8] -reshape-> [B,M,64]      (token = (x, y))
-    ... same MatMuls with fwd80 rows / inv80 columns reordered ...
-    -reshape-> [B,48,8W,8] -T(0,1,3,2)-> [B,48,8,8W] -reshape-> [1,C,H,W]
-
-Both small transposes disappear; the two remaining permutes have long rows and
-run on the fast kernel.
+    [B,d,8,W] -T(0,1,3,2)-> [B,d,W,8] -reshape-> [B,M,64]        (token = (x, y))
+    ... the same matmuls, every [64,k] weight's rows and [k,64] weight's columns
+        reordered by (y,x) -> (x,y) ...
+    -reshape-> [B,d,8d,8] -T(0,1,3,2)-> [B,d,8,8d] -reshape-> [1,C,H,W]
 
 usage: 5_ffn_block_transpose.py <src.onnx> <dst.onnx> [--check <input.f32>]
 """
@@ -31,6 +31,7 @@ import onnx
 from onnx import numpy_helper, shape_inference
 
 T0132, T021 = [0, 1, 3, 2], [0, 2, 1]
+ORDER = np.array([y * 8 + x for x in range(8) for y in range(8)])  # new index -> old index
 
 
 def main():
@@ -49,69 +50,99 @@ def main():
         for x in n.input:
             consumers[x].append(n)
     shapes = {v.name: [d.dim_value for d in v.type.tensor_type.shape.dim] for v in g.value_info}
-    const = lambda name: [int(v) for v in numpy_helper.to_array(inits[name]).reshape(-1)] if name in inits else None  # noqa: E731
+    order_of = {n.name: i for i, n in enumerate(g.node)}
+
     def perm_of(n):
         for a in n.attribute:
             if a.name == "perm":
                 return [int(v) for v in a.ints] if len(a.ints) else [int(a.i)]
-        if len(n.input) > 1 and n.input[1] in inits:
-            return [int(v) for v in numpy_helper.to_array(inits[n.input[1]]).reshape(-1)]
         return list(range(len(shapes.get(n.input[0], []))))
 
+    def one_consumer(node):
+        cs = consumers[node.output[0]]
+        return cs[0] if len(cs) == 1 else None
+
     drop = set()
+    permuted = set()
     rewritten = 0
     for t2 in list(g.node):
         if t2.op_type != "Transpose" or perm_of(t2) != T021:
             continue
+        shape = shapes.get(t2.input[0], [])
+        if len(shape) != 3 or shape[1:] != [8, 8]:
+            continue
         r1 = producers.get(t2.input[0])
-        r2 = consumers[t2.output[0]][0] if len(consumers[t2.output[0]]) == 1 else None
+        r2 = one_consumer(t2)
         t1 = producers.get(r1.input[0]) if r1 is not None and r1.op_type == "Reshape" else None
         if (r2 is None or r2.op_type != "Reshape" or t1 is None or t1.op_type != "Transpose"
-                or perm_of(t1) != T0132 or len(consumers[r1.output[0]]) != 1):
+                or perm_of(t1) != T0132 or one_consumer(r1) is not t2
+                or shapes.get(r2.output[0], [0])[-1] != 64):
             continue
-        mm_fwd = consumers[r2.output[0]][0] if len(consumers[r2.output[0]]) == 1 else None
-        if mm_fwd is None or mm_fwd.op_type != "MatMul" or shapes.get(t2.input[0]) != shapes.get(t2.output[0]):
+        # Find the reshape that hands the 64-wide tokens to the way back: the tokens
+        # may feed several matmuls (real and imaginary branches), so search by node
+        # order instead of following a single consumer chain.
+        r3 = t3 = r4 = t4 = r5 = None
+        for nxt in g.node[order_of[r2.name] + 1: order_of[r2.name] + 40]:
+            cand_t3 = one_consumer(nxt) if nxt.op_type == "Reshape" and shapes.get(nxt.input[0], [0])[-1] == 64 else None
+            if cand_t3 is not None and cand_t3.op_type == "Transpose" and perm_of(cand_t3) == T0132:
+                cand_r4 = one_consumer(cand_t3)
+                cand_t4 = one_consumer(cand_r4) if cand_r4 is not None and cand_r4.op_type == "Reshape" else None
+                cand_r5 = one_consumer(cand_t4) if cand_t4 is not None and cand_t4.op_type == "Transpose" and perm_of(cand_t4) == T021 else None
+                if cand_r5 is not None and cand_r5.op_type == "Reshape":
+                    r3, t3, r4, t4, r5 = nxt, cand_t3, cand_r4, cand_t4, cand_r5
+                break
+        if r5 is None:
             continue
-        fwd_name = mm_fwd.input[1] if mm_fwd.input[0] == r2.output[0] else mm_fwd.input[0]
-        if fwd_name not in inits or list(inits[fwd_name].dims) != [64, 80]:
-            continue
-        # gain Mul -> inv MatMul
-        mul = consumers[mm_fwd.output[0]][0] if len(consumers[mm_fwd.output[0]]) == 1 else None
-        mm_inv = consumers[mul.output[0]][0] if mul is not None and mul.op_type == "Mul" and len(consumers[mul.output[0]]) == 1 else None
-        if mm_inv is None or mm_inv.op_type != "MatMul":
-            continue
-        inv_name = mm_inv.input[1] if mm_inv.input[0] == mul.output[0] else mm_inv.input[0]
-        if inv_name not in inits or list(inits[inv_name].dims) != [80, 64]:
-            continue
-        tail = consumers[mm_inv.output[0]][0] if len(consumers[mm_inv.output[0]]) == 1 else None
-        if tail is not None and tail.op_type == "Mul":  # the scalar gain rewritten by 1_fix.py
-            tail = consumers[tail.output[0]][0] if len(consumers[tail.output[0]]) == 1 else None
-        r3 = tail
-        r3 = tail if tail is not None and tail.op_type == "Reshape" else None
-        t3 = consumers[r3.output[0]][0] if r3 is not None and len(consumers[r3.output[0]]) == 1 else None
-        r4 = consumers[t3.output[0]][0] if t3 is not None and t3.op_type == "Transpose" and perm_of(t3) == T0132 and len(consumers[t3.output[0]]) == 1 else None
-        t4 = consumers[r4.output[0]][0] if r4 is not None and r4.op_type == "Reshape" and len(consumers[r4.output[0]]) == 1 else None
-        r5 = consumers[t4.output[0]][0] if t4 is not None and t4.op_type == "Transpose" and perm_of(t4) == T021 and len(consumers[t4.output[0]]) == 1 else None
-        if r5 is None or r5.op_type != "Reshape":
-            continue
-
-        r3_dims = const(r3.input[1])
-        if r3_dims is None or len(r3_dims) != 4 or r3_dims[3] != 64 or r3_dims[2] % 8:
+        # A block whose way back was already rewritten by its sibling token
+        # stream carries the [B,d,8d,8] shape; recover [B,d,d,64] from it.
+        live_inits = {i.name: i for i in g.initializer}
+        if r3.input[1] in live_inits:
+            r3_dims = [int(v) for v in numpy_helper.to_array(live_inits[r3.input[1]]).reshape(-1)]
+            if r3.input[1].endswith("_xy_shape"):
+                r3_dims = [r3_dims[0], r3_dims[1], r3_dims[2] // 8, 64]
+        else:
+            r3_dims = None
+        if r3_dims is None or len(r3_dims) != 4 or r3_dims[3] != 64:
             print(f"skip {t2.name}: return reshape {r3_dims}")
             continue
-        # (y, x) -> (x, y): row y*8+x of fwd80 becomes row x*8+y, same for inv80 columns.
-        order = np.array([y * 8 + x for x in range(8) for y in range(8)])
-        fwd = numpy_helper.to_array(inits[fwd_name]).astype(np.float32)
-        inv = numpy_helper.to_array(inits[inv_name]).astype(np.float32)
-        inits[fwd_name].CopyFrom(numpy_helper.from_array(fwd[order], fwd_name))
-        inits[inv_name].CopyFrom(numpy_helper.from_array(inv[:, order], inv_name))
-        # forward: T1 -> R1 with the MatMul's shape; R2 and T2 go away
+
+        # Every token matmul of the block: [64,k] weights get reordered rows, [k,64] columns.
+        lo, hi = order_of[r1.name], order_of[r5.name]
+        touched = 0
+        for nd in g.node[lo:hi + 1]:
+            if nd.op_type != "MatMul":
+                continue
+            for i, x in enumerate(nd.input):
+                if x not in inits or x in permuted:
+                    continue
+                dims = list(inits[x].dims)
+                if len(dims) == 2 and dims[0] == 64:
+                    w = numpy_helper.to_array(inits[x]).astype(np.float32)
+                    inits[x].CopyFrom(numpy_helper.from_array(w[ORDER], x))
+                    permuted.add(x)
+                    touched += 1
+                elif len(dims) == 2 and dims[1] == 64:
+                    w = numpy_helper.to_array(inits[x]).astype(np.float32)
+                    inits[x].CopyFrom(numpy_helper.from_array(w[:, ORDER], x))
+                    permuted.add(x)
+                    touched += 1
+        if not touched and not any(x in permuted for nd in g.node[lo:hi + 1] if nd.op_type == "MatMul" for x in nd.input):
+            print(f"skip {t2.name}: no token matmul weights in the block")
+            continue
+
+        # forward: T1 -> R1 with the token shape; R2 and T2 go away
         r1.input[0] = t1.output[0]
         r1.input[1] = r2.input[1]
-        mm_fwd.input[:] = [r1.output[0] if x == r2.output[0] else x for x in mm_fwd.input]
-        # back: MatMul -> R3 as [B,d1,8*d2,8] -> T3 -> R5; R4 and T4 go away
-        g.initializer.append(numpy_helper.from_array(np.array([r3_dims[0], r3_dims[1], r3_dims[2] * 8, 8], np.int64), r3.name + "_xy_shape"))
-        r3.input[1] = r3.name + "_xy_shape"
+        for nd in g.node:
+            for i, x in enumerate(nd.input):
+                if x == r2.output[0] and nd is not t2:
+                    nd.input[i] = r1.output[0]
+        # back: tokens -> R3 as [B,d,8d,8] -> T3 -> R5; R4 and T4 go away
+        new_shape = np.array([r3_dims[0], r3_dims[1], r3_dims[2] * 8, 8], np.int64)
+        xy_name = r3.name + "_xy_shape"
+        if xy_name not in live_inits:
+            g.initializer.append(numpy_helper.from_array(new_shape, xy_name))
+        r3.input[1] = xy_name
         r5.input[0] = t3.output[0]
         drop.update({t2.name, r2.name, r4.name, t4.name})
         rewritten += 1
@@ -121,7 +152,7 @@ def main():
     g.node.extend(nodes)
     onnx.checker.check_model(model)
     onnx.save(model, args.dst)
-    print(f"rewrote {rewritten} FFN blocks, dropped {len(drop)} nodes")
+    print(f"rewrote {rewritten} blocks ({len(drop)} nodes dropped)")
 
     if args.check:
         import onnxruntime as ort
