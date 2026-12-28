@@ -27,6 +27,12 @@ usage: 5_npu_rewrites.py <esam3_dec_tf.onnx> <unsupported.txt> <out.onnx> [A,B,C
   A2  trios that A cannot collapse followed by constant-index Gathers become
       Gathers on the original axis.  Not needed for the ESAM3 decoder once the
       Constant-fed axes are resolved (A then covers all 13 trios).
+  P   XE90 only: the encoder self-attention MatMul A x V with V of 32 columns
+      computes with V repeated to 128 columns and slices the result (the N = 32
+      kernel reads the huge A inefficiently on XE90).  Run P2 after it.
+  P2  XE90 only: folds the 4x repetition of pass P into the Gemm that produces
+      V, so no runtime Concat is needed.  XE90 decoder 3.50 s -> 2.17 s with
+      bit-identical outputs (2026-12-29).
 """
 import collections
 import sys
@@ -196,11 +202,14 @@ def pass_b():
         onehot = np.repeat(np.eye(n_i, dtype=np.float32), n_j, axis=1)  # row i selects p with p // n_j == i
         mm_a, ta, t2 = fresh("outer_a_mm"), fresh("outer_a_t"), fresh("outer_a_out")
         tiled_b = fresh("outer_b_tile")
+        b_nodes = [
+            helper.make_node("Tile", [b_ups.input[0], add_init(np.array([1, 1, n_i, 1], np.int64))], [tiled_b], name=fresh("outer_b_tile_node")),
+        ]
         block = [
             helper.make_node("Transpose", [a_ups.input[0]], [ta], perm=[0, 1, 3, 2], name=fresh("outer_a_t1")),
             helper.make_node("MatMul", [ta, add_init(onehot)], [mm_a], name=fresh("outer_a_matmul")),
             helper.make_node("Transpose", [mm_a], [t2], perm=[0, 1, 3, 2], name=fresh("outer_a_t2")),
-            helper.make_node("Tile", [b_ups.input[0], add_init(np.array([1, 1, n_i, 1], np.int64))], [tiled_b], name=fresh("outer_b_tile_node")),
+            *b_nodes,
             helper.make_node("Add", [t2, tiled_b], list(reshape.output), name=fresh("outer_add")),
         ]
         pos = nodes.index(reshape)
@@ -369,7 +378,91 @@ def pass_x():
     nodes = [n for n in nodes if n.name not in drop]
 
 
-for name, fn in (("A", pass_a), ("A2", pass_a2), ("B", pass_b), ("C", pass_c), ("D", pass_d), ("D2", pass_d), ("X", pass_x)):
+def pass_p():
+    """MatMul(A[..., M, K], V[..., K, 32]) with a huge A -> V repeated to 128
+    columns, MatMul, Slice back to 32 (XE90 build only).
+
+    On XE90 the BatchMatMul kernel for N = 32 reads A inefficiently: measured
+    2026-12-29 with one attention head, [5184, 5184] x [5184, 32] takes 37 ms
+    against 14 ms with N = 128; on X90 the plain form is faster (12 ms vs
+    17 ms), so the pass is not applied to the `.omc`. The first 32 output
+    columns do not depend on the extra columns, so the result is unchanged
+    (device outputs identical to the plain form in the micro test)."""
+    global nodes
+    for n in list(nodes):
+        if n.op_type != "MatMul":
+            continue
+        a_shape, v_shape = shape_of(n.input[0]), shape_of(n.input[1])
+        if not a_shape or not v_shape or len(a_shape) < 3 or len(v_shape) != len(a_shape):
+            continue
+        m, k, nv = a_shape[-2], a_shape[-1], v_shape[-1]
+        if nv != 32 or k < 4096 or m < 1024:
+            continue
+        v = n.input[1]
+        concat = helper.make_node("Concat", [v, v, v, v], [fresh("padv_concat")], axis=-1, name=fresh("padv_concat_node"))
+        mm = helper.make_node("MatMul", [n.input[0], concat.output[0]], [fresh("padv_mm")], name=fresh("padv_mm_node"))
+        sl = helper.make_node(
+            "Slice", [mm.output[0], add_init(np.array([0], np.int64)), add_init(np.array([32], np.int64)), add_init(np.array([-1], np.int64))],
+            list(n.output), name=n.name,
+        )
+        # Earlier replacements changed the list length, so look the node up.
+        index = next(i for i, x in enumerate(nodes) if x is n)
+        nodes[index:index + 1] = [concat, mm, sl]
+        stats["P narrow-V MatMul pad128"] += 1
+
+
+def pass_p2():
+    """Like P, but the 4x repetition of V is folded into the Gemm that produces
+    V (XE90 build only): its weight columns are repeated per head, so the
+    runtime Concat of pass P (about 30 ms per layer) disappears.
+
+    V[b, h, n, c] comes from Gemm(x[n, in], W[in, h * 32 + c]) reshaped to
+    [n, 8, 32] and transposed to [8, n, 32].  With W'[:, h * 128 + j] =
+    W[:, h * 32 + (j % 32)] the same chain yields [8, n, 128] whose columns
+    j and j % 32 are equal; the MatMul result is sliced back to 32."""
+    global nodes
+    by_out = {o: n for n in nodes for o in n.output}
+    for n in list(nodes):
+        if n.op_type != "MatMul" or "padv_mm" not in n.name:
+            continue
+        v = n.input[1]
+        concat = by_out.get(v)
+        if concat is None or concat.op_type != "Concat" or len(concat.input) != 4:
+            continue
+        v = concat.input[0]
+        r2, t, r1, gemm = by_out.get(v), None, None, None
+        if r2 is None or r2.op_type != "Reshape":
+            continue
+        t = by_out.get(r2.input[0])
+        if t is None or t.op_type != "Transpose" or list(next(a.ints for a in t.attribute if a.name == "perm")) != [1, 0, 2]:
+            continue
+        r1 = by_out.get(t.input[0])
+        if r1 is None or r1.op_type != "Reshape":
+            continue
+        gemm = by_out.get(r1.input[0])
+        if (gemm is None or gemm.op_type != "Gemm" or gemm.input[1] not in inits or gemm.input[2] not in inits
+                or any(a.name in ("transA", "transB", "alpha", "beta") and a.i != 0 and a.name.startswith("trans") for a in gemm.attribute)):
+            continue
+        w, b = inits[gemm.input[1]], inits[gemm.input[2]]
+        if w.ndim != 2 or w.shape[1] != b.size or w.shape[1] % 8:
+            continue
+        heads = w.shape[1] // 32
+        w3 = w.reshape(w.shape[0], heads, 32)
+        b3 = b.reshape(heads, 32)
+        w2 = np.tile(w3, (1, 1, 4)).reshape(w.shape[0], heads * 128)
+        b2 = np.tile(b3, (1, 4)).reshape(heads * 128)
+        n_dim, in_dim = shape_of(gemm.input[0])[-2:]
+        gemm.input[1] = add_init(np.ascontiguousarray(w2))
+        gemm.input[2] = add_init(np.ascontiguousarray(b2))
+        r1.input[1] = add_init(np.array([n_dim, heads, 128], np.int64))
+        r2.input[1] = add_init(np.array([1, heads, n_dim, 128], np.int64))
+        # Drop the Concat: the MatMul reads the padded V directly.
+        n.input[1] = v
+        nodes = [x for x in nodes if x is not concat]
+        stats["P2 V repetition folded into the projection"] += 1
+
+
+for name, fn in (("A", pass_a), ("A2", pass_a2), ("B", pass_b), ("C", pass_c), ("D", pass_d), ("D2", pass_d), ("X", pass_x), ("P", pass_p), ("P2", pass_p2)):
     if name in enabled:
         fn()
 

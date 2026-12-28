@@ -412,8 +412,8 @@
                        "list":  "npu",
                        "file":  "efficientsam3_ev_m_decoder_tf.om",
                        "note":  "148.3 MB ESAM3 decoder transformer — XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)",
-                       "bytes":  148290196,
-                       "sha256":  "f849b0f72288324080b01eb5c28deec8abfbf1eb125d85d16c4ae1585ab07f22"
+                       "bytes":  153032434,
+                       "sha256":  "06f70a8e291ba418c20d2c2ba2a48298532319666b8571b75062af42984948e8"
                    },
                    {
                        "list":  "npu",

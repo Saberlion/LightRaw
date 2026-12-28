@@ -29,11 +29,17 @@ $PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_d
 $PY $S/6_unshare_inits.py  $W/esam3_dec_tf_npu.onnx $W/esam3_dec_tf_npu_u.onnx   # 关键步骤，见下
 $PY $S/3_verify_equivalence.py $W $W/esam3_dec_tf_npu_u.onnx
 bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_npu_u omc    # X90：应得到 NPU:2 CPU:1，未支持节点 3 个
-bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_om     om     # XE90：FP32 权重的 .om
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_om     om     # XE90（2026-12-29 之前的版本）
+# XE90 现用版本（2026-12-29 起）：在改写步骤里再加 P,P2（见下文），然后同样拆分共用权重并编译
+$PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_dec_tf_xe90.onnx A,B,C,D,P,P2
+$PY $S/6_unshare_inits.py  $W/esam3_dec_tf_xe90.onnx $W/esam3_dec_tf_xe90_u.onnx
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf_xe90_u.onnx tf_om_xe90 om
 bash $S/7_install_models.sh                            # 复制到 src-tauri/libs/ohos/models/
 ```
 
 模型文件名不能含逗号等字符（OMG 会以 `CheckInputPathValid` 拒绝）。
+
+XE90 专用的 P/P2：XE90 上解码器最慢的是 6 层编码器自注意力里的「注意力权重 × V」（`[1,8,5184,5184] × [1,8,5184,32]`），每次约 266 ms。把 V 的列数补到 128 后相乘再切回 32 列，同样的计算只要约 40 ms；P2 把这次复制折进生成 V 的投影权重里，不再需要运行时拼接。X90 上原写法更快，所以 `.omc` 不用这两个步骤。设备上新旧 `.om` 的四个输出逐位相同，耗时 3.50 s → 2.17 s。不要在 X90 的构建里加 P/P2。
 
 ## 步骤说明
 
