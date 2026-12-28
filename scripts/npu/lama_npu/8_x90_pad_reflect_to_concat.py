@@ -8,6 +8,14 @@ Replace each with the equivalent contiguous Slice + Concat construction:
   left = xh[:, :, :, 1:2], right = xh[:, :, :, -2:-1] -> concat cols
 (reflect padding by 1 duplicates the adjacent row/column.)
 
+The same kernel is even slower on the graph inputs: the two 3 px reflect pads
+([1,4,768,768] -> 774^2 and [1,64,768,768]) cost 670 ms and 38 ms of the 2.3 s
+run (2026-12-29 per-kernel profile).  A pad of p pixels is built from p one-row
+(or one-column) slices per side, in reflect order:
+  top rows    x[p], x[p-1], ..., x[1]
+  bottom rows x[H-2], x[H-3], ..., x[H-1-p]
+so every Pad with symmetric H/W padding becomes Slice + Concat.
+
 usage: 8_x90_pad_reflect_to_concat.py <in.onnx> <out.onnx>"""
 import sys
 
@@ -19,15 +27,14 @@ src, dst = sys.argv[1], sys.argv[2]
 m = onnx.load(src)
 inits = {i.name: i for i in m.graph.initializer}
 
+new_nodes, new_inits = [], []
+
 
 def const(name, arr):
     return numpy_helper.from_array(np.array(arr, np.int64), name)
 
 
-new_nodes, new_inits = [], []
-# shared slice constants
-for nm, val in (("x90pad_s1", [1]), ("x90pad_e2", [2]), ("x90pad_sm2", [-2]), ("x90pad_em1", [-1]),
-                ("x90pad_axh", [2]), ("x90pad_axw", [3])):
+for nm, val in (("x90pad_axh", [2]), ("x90pad_axw", [3])):
     new_inits.append(const(nm, val))
 
 padcount = 0
@@ -40,20 +47,54 @@ for n in m.graph.node:
     pads = a.get("pads")
     if pads is None and len(n.input) > 1 and n.input[1] in inits:
         pads = [int(v) for v in numpy_helper.to_array(inits[n.input[1]]).reshape(-1)]
-    if str(mode).lower() not in ("b'reflect'", "reflect") or pads != [0, 0, 1, 1, 0, 0, 1, 1]:
+    pads = list(pads) if pads is not None else None
+    symmetric = (pads is not None and len(pads) == 8 and pads[0] == pads[1] == pads[4] == pads[5] == 0
+                 and 0 < pads[2] == pads[6] and 0 < pads[3] == pads[7])
+    if str(mode).lower() not in ("b'reflect'", "reflect") or not symmetric:
         new_nodes.append(n)
         continue
     padcount += 1
     tag = "x90pad_%d" % padcount
     x, y = n.input[0], n.output[0]
-    # rows: top, x, bottom
-    new_nodes.append(helper.make_node("Slice", [x, "x90pad_s1", "x90pad_e2", "x90pad_axh"], [tag + "_top"], name=tag + "_top"))
-    new_nodes.append(helper.make_node("Slice", [x, "x90pad_sm2", "x90pad_em1", "x90pad_axh"], [tag + "_bot"], name=tag + "_bot"))
-    new_nodes.append(helper.make_node("Concat", [tag + "_top", x, tag + "_bot"], [tag + "_xh"], name=tag + "_xh", axis=2))
-    # cols: left, xh, right
-    new_nodes.append(helper.make_node("Slice", [tag + "_xh", "x90pad_s1", "x90pad_e2", "x90pad_axw"], [tag + "_left"], name=tag + "_left"))
-    new_nodes.append(helper.make_node("Slice", [tag + "_xh", "x90pad_sm2", "x90pad_em1", "x90pad_axw"], [tag + "_right"], name=tag + "_right"))
-    new_nodes.append(helper.make_node("Concat", [tag + "_left", tag + "_xh", tag + "_right"], [y], name=tag + "_out", axis=3))
+    # rows: top slices x[p], x[p-1], .. x[1]; bottom slices x[H-2], x[H-3], ..
+    parts = []
+    ph = pads[2]
+    for k in range(ph):
+        s, e = "x90pad_s_%d_%d" % (ph, k), "x90pad_e_%d_%d" % (ph, k)
+        if s not in inits and not any(i.name == s for i in new_inits):
+            new_inits.extend([const(s, [ph - k]), const(e, [ph - k + 1])])
+        out = tag + "_t%d" % k
+        new_nodes.append(helper.make_node("Slice", [x, s, e, "x90pad_axh"], [out], name=out))
+        parts.append(out)
+    parts.append(x)
+    for k in range(ph):
+        s, e = "x90pad_bs_%d_%d" % (ph, k), "x90pad_be_%d_%d" % (ph, k)
+        if not any(i.name == s for i in new_inits):
+            new_inits.extend([const(s, [-(k + 2)]), const(e, [-(k + 1)])])
+        out = tag + "_b%d" % k
+        new_nodes.append(helper.make_node("Slice", [x, s, e, "x90pad_axh"], [out], name=out))
+        parts.append(out)
+    xh = tag + "_xh"
+    new_nodes.append(helper.make_node("Concat", parts, [xh], name=xh, axis=2))
+    # cols: left slices xh[:, :, :, p], ..; right slices xh[:, :, :, W-2], ..
+    parts = []
+    pw = pads[3]
+    for k in range(pw):
+        s, e = "x90pad_s_%d_%d" % (pw, k), "x90pad_e_%d_%d" % (pw, k)
+        if not any(i.name == s for i in new_inits):
+            new_inits.extend([const(s, [pw - k]), const(e, [pw - k + 1])])
+        out = tag + "_l%d" % k
+        new_nodes.append(helper.make_node("Slice", [xh, s, e, "x90pad_axw"], [out], name=out))
+        parts.append(out)
+    parts.append(xh)
+    for k in range(pw):
+        s, e = "x90pad_bs_%d_%d" % (pw, k), "x90pad_be_%d_%d" % (pw, k)
+        if not any(i.name == s for i in new_inits):
+            new_inits.extend([const(s, [-(k + 2)]), const(e, [-(k + 1)])])
+        out = tag + "_r%d" % k
+        new_nodes.append(helper.make_node("Slice", [xh, s, e, "x90pad_axw"], [out], name=out))
+        parts.append(out)
+    new_nodes.append(helper.make_node("Concat", parts, [y], name=tag + "_out", axis=3))
 
 m.graph.ClearField("node")
 m.graph.node.extend(new_nodes)
