@@ -61,3 +61,11 @@
 
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
+
+## 应用内使用的是哪一部分
+
+应用（`src-tauri/src/ai/birefnet_chain.rs`）只加载 `chain_plan.txt` 里的 6 个 `phase_*.omc`；
+20 个 `kernel_*.omc` 步骤由 `src-tauri/src/ai/birefnet_deform.rs` 在 CPU 上计算，不加载这些模型。
+原因：自定义 Ascend C 核在 HAP 进程内输出错误（shell 的 runner 因为能打开 `/dev/npu_direct`
+而正常），见 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0D。本目录的 `kernel_*.omc` 只用于
+设备端独立测试和逐核 golden；`chain_plan.txt` 仍按 26 步书写，两种执行方式共用同一份边界张量参考。

@@ -155,7 +155,8 @@ fn sam_encoder_npu(
         }
         crate::ai::models::CannModel::Esam3Encoder(_)
         | crate::ai::models::CannModel::Esam3Decoder(_)
-        | crate::ai::models::CannModel::UnetChain(_) => {
+        | crate::ai::models::CannModel::UnetChain(_)
+        | crate::ai::models::CannModel::BirefnetChain(_) => {
             anyhow::bail!("unexpected CANN graph for the SAM ViT-b encoder")
         }
     };
@@ -952,6 +953,30 @@ pub fn run_birefnet_pass(image: &DynamicImage, session: &mut ModelSession) -> Re
         }
     }
 
+    #[cfg(target_env = "ohos")]
+    if let Some(mask_data) = session.cann_run("BiRefNet", |cann| {
+        let crate::ai::models::CannModel::BirefnetChain(chain) = cann else {
+            anyhow::bail!("unexpected CANN graph for BiRefNet")
+        };
+        let values = chain.run(
+            input_tensor
+                .as_slice()
+                .expect("BiRefNet input must be contiguous"),
+        )?;
+        anyhow::ensure!(
+            values.len() == BIREFNET_INPUT_SIZE as usize * BIREFNET_INPUT_SIZE as usize,
+            "BiRefNet NPU output has {} values, expected {}",
+            values.len(),
+            BIREFNET_INPUT_SIZE as usize * BIREFNET_INPUT_SIZE as usize
+        );
+        Ok(values
+            .iter()
+            .map(|&v| (sigmoid(v) * 255.0).round() as u8)
+            .collect::<Vec<u8>>())
+    })? {
+        return GrayImage::from_raw(BIREFNET_INPUT_SIZE, BIREFNET_INPUT_SIZE, mask_data)
+            .ok_or_else(|| anyhow::anyhow!("Failed to create mask from BiRefNet NPU output"));
+    }
     let input = Tensor::from_array(input_tensor)?;
     let mask_data: Vec<u8> = session.run(|session| {
         Ok(session.run(ort::inputs![&input])?[0]

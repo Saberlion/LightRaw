@@ -1,5 +1,9 @@
 pub mod auto_download;
 pub mod base_cache;
+#[cfg(target_env = "ohos")]
+pub mod birefnet_chain;
+#[cfg(target_env = "ohos")]
+pub mod birefnet_deform;
 pub mod bm3d;
 pub mod commands;
 pub mod connector;

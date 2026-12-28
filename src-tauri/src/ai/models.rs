@@ -409,17 +409,8 @@ impl AiModels {
         }
     }
 
-    fn session(
-        &self,
-        slot: &Mutex<Option<Shared<ModelSession>>>,
-        filename: &str,
-        use_gpu: bool,
-    ) -> Result<Shared<ModelSession>> {
-        load_once(slot, || self.build_model_session(filename, use_gpu))
-    }
-
-    /// Build a fresh ORT `ModelSession` for `filename` (the non-cached half of
-    /// `session()`; also used by the depth `.om` fallback path).
+    /// Build a fresh ORT `ModelSession` for `filename`. Callers own caching;
+    /// the depth `.om` fallback also uses this constructor directly.
     fn build_model_session(&self, filename: &str, use_gpu: bool) -> Result<ModelSession> {
         let source = ModelSource::resolve(filename, &self.models_dir);
         match &source {
@@ -591,22 +582,51 @@ impl AiModels {
         } else {
             BIREFNET_FP32_FILENAME
         };
-        // OHOS: BiRefNet is compute-bound and ORT defaults to 4 threads.
-        // Measured on the production fp32 model: X90 is fastest at 14 threads
-        // (6.29 s vs 11.70 s at 4), XE90 at 8 (8.67 s vs 9.75 s).
-        // available_parallelism is 20 on X90 and 9 on XE90 in these builds.
-        #[cfg(target_env = "ohos")]
-        let _ort_threads = {
-            let cores = std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(4);
-            let threads = if cores >= 12 { 14 } else { 8 };
-            log::info!(
-                "[ai-fg] ORT intra-op threads = {threads} (available_parallelism = {cores})"
-            );
-            OrtThreadScope::enter(threads)
-        };
-        self.session(&self.birefnet, filename, half_precision_gpu())
+        load_once(&self.birefnet, || {
+            #[cfg(target_env = "ohos")]
+            if self.npu_backend && self.omc_supported() {
+                if let Some(session) = self.birefnet_cann_session(filename) {
+                    return Ok(session);
+                }
+            }
+            // OHOS: BiRefNet is compute-bound and ORT defaults to 4 threads.
+            // Measured on the production fp32 model: X90 is fastest at 14 threads
+            // (6.29 s vs 11.70 s at 4), XE90 at 8 (8.67 s vs 9.75 s).
+            // available_parallelism is 20 on X90 and 9 on XE90 in these builds.
+            #[cfg(target_env = "ohos")]
+            let _ort_threads = {
+                let cores = std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(4);
+                let threads = if cores >= 12 { 14 } else { 8 };
+                log::info!(
+                    "[ai-fg] ORT intra-op threads = {threads} (available_parallelism = {cores})"
+                );
+                OrtThreadScope::enter(threads)
+            };
+            self.build_model_session(filename, half_precision_gpu())
+        })
+    }
+
+    /// OHOS: load the BiRefNet chain only when its side-loaded plan and model
+    /// files exist. Any failure falls back to the existing ORT session.
+    #[cfg(target_env = "ohos")]
+    fn birefnet_cann_session(&self, fallback_filename: &'static str) -> Option<ModelSession> {
+        match crate::ai::birefnet_chain::BirefnetChain::from_dir(&self.models_dir) {
+            Ok(chain) => {
+                log::info!(
+                    "NPU mode: using CANN BiRefNet chain (6 NPU phases + 20 host DeformableSample steps)."
+                );
+                Some(ModelSession::birefnet_chain(
+                    chain,
+                    self.ort_fallback(fallback_filename),
+                ))
+            }
+            Err(e) => {
+                log::info!("NPU mode: BiRefNet chain unavailable ({e}); using ORT.");
+                None
+            }
+        }
     }
 
     pub fn esam3_image_encoder(&self) -> Result<Shared<ModelSession>> {
@@ -1121,6 +1141,8 @@ pub enum CannModel {
     SamChain(crate::ai::sam_chain::SamChain),
     /// X90 OSOR-SDXL UNet — 7-segment `.omc` chain (docs/npu/OSOR_UNET_NPU.md).
     UnetChain(crate::ai::unet_chain::UnetChain),
+    /// X90 BiRefNet foreground mask — 6 phase + 20 kernel steps from chain_plan.txt.
+    BirefnetChain(crate::ai::birefnet_chain::BirefnetChain),
 }
 
 /// OHOS: the two halves of the NPU ESAM3 decoder.
@@ -1323,6 +1345,20 @@ impl ModelSession {
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             cann: Some(CannModel::UnetChain(chain)),
+            ort_fallback: Some(fallback),
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn birefnet_chain(
+        chain: crate::ai::birefnet_chain::BirefnetChain,
+        fallback: OrtFallback,
+    ) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            cann: Some(CannModel::BirefnetChain(chain)),
             ort_fallback: Some(fallback),
         }
     }

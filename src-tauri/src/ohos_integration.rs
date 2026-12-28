@@ -2552,6 +2552,28 @@ pub mod om {
             }
             Ok(out)
         }
+
+        /// Borrow the raw bytes of output `idx` without copying them. The view is
+        /// valid only until the next `run()` of this same model. Chain runners
+        /// must use it only when every consumer reads the value before the model
+        /// is executed again (the `own_outputs` rule in `birefnet_chain.rs`).
+        pub fn output_bytes(&self, idx: usize) -> Result<&[u8]> {
+            let Some(slot) = self.output_slots.get(idx) else {
+                anyhow::bail!(
+                    "no output tensor {idx} (model has {})",
+                    self.output_slots.len()
+                );
+            };
+            // SAFETY: slot.data points at the buffer's readable data region of
+            // byte_size bytes, filled by the last successful run(). The caller
+            // guarantees that it does not outlive the next run of this model.
+            unsafe {
+                Ok(std::slice::from_raw_parts(
+                    slot.data.cast::<u8>(),
+                    slot.byte_size,
+                ))
+            }
+        }
     }
 
     impl Drop for OmModel {
