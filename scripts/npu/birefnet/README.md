@@ -69,3 +69,8 @@
 原因：自定义 Ascend C 核在 HAP 进程内输出错误（shell 的 runner 因为能打开 `/dev/npu_direct`
 而正常），见 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0D。本目录的 `kernel_*.omc` 只用于
 设备端独立测试和逐核 golden；`chain_plan.txt` 仍按 26 步书写，两种执行方式共用同一份边界张量参考。
+
+`build_birefnet_chain.sh` 还会在编译前对 `phase_0.onnx` 做两步精确改写（主机 ORT 校验 maxdiff 0）：
+`birefnet_patch_merging_rewrite.py`（Patch Merging 改恒等卷积）和 `birefnet_window_pad_rewrite.py`
+（24 个 Swin 窗口填充从 `[B,H,W,C]` 移到 NCHW 后再做；在 BHWC 上编译器会用很慢的 `pad_dcache`
+内核，占 phase_0 的 51%）。不要把 Pad 改成常量或运行时零块的 Concat——编译器会把它折叠回同一个 Pad。

@@ -28,6 +28,11 @@ $PY "$HERE/birefnet_split_chain.py" "$W/birefnet_ds.onnx" "$W/chain" | grep -E '
 $PY "$HERE/birefnet_patch_merging_rewrite.py" "$W/chain/phase_0.onnx" "$W/chain/phase_0_pm.onnx" ${INPUT:+--check "$INPUT"} \
   | grep -E 'rewrote|ORT |Traceback|Error'
 mv "$W/chain/phase_0_pm.onnx" "$W/chain/phase_0.onnx"
+# Move the 24 Swin window pads to NCHW: in BHWC the compiler maps them to the
+# slow pad_dcache kernel (698.6 ms of phase_0's 1364 ms). Outputs stay identical.
+$PY "$HERE/birefnet_window_pad_rewrite.py" "$W/chain/phase_0.onnx" "$W/chain/phase_0_wp.onnx" ${INPUT:+--check "$INPUT"} \
+  | grep -E 'rewrote|ORT |skip|Traceback|Error|not exact'
+mv "$W/chain/phase_0_wp.onnx" "$W/chain/phase_0.onnx"
 bash "$HERE/build_chain.sh" "$W/chain" | grep -v -E '^w s l|localhost|NAT|^\s*$|== '
 cd "$W/chain" || exit 1
 for p in phase_0 phase_1 phase_2 phase_3 phase_4 phase_5; do
