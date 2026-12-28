@@ -50,5 +50,12 @@
 | `split_by_prefix.py` / `ablate_ops.py` | 按节点名前缀把一段模型切成两段分别计时；把一类算子换成直通做消融计时（结果不正确，只看耗时） |
 | `make_gridsample_micro.py` | 4D GridSample 微模型：验证 K 折进输出高度的可变形采样写法；X90 OMG 实测 `GridSampler2D` 不支持（NPU:0/CPU:1），只作路线排除证据 |
 
+改这个核之前先读 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0B。三条在 X90 真机上确认过的经验：
+
+- 向量运算每次不要超过 64 列。更宽的指令在写入按采样点分配的缓冲区时，最后一次重复会写到相邻的缓冲区。
+- 每个 Gather 之前都要用向量运算重新生成索引。直接使用提前算好的索引会让任务超时（`hdc shell dmesg` 里是
+  `AICORE_TIMEOUT`，`om_run_perf` 只报 `errno = 0x56060020`）。
+- 用 `hdc file recv` 取回输出后，先与设备上的 `md5sum` 比对再分析。取回的文件曾经与设备上的不一致。
+
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
