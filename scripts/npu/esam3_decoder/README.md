@@ -57,6 +57,8 @@ bash $S/7_install_models.sh                            # 复制到 src-tauri/lib
 | `om_run_perf.c` | 加载 `.om`/`.omc` 并运行（PerfMode 4），按顺序读入输入文件，写出每个输出。输入顺序必须用 `om_contract` 打印的顺序 |
 | `om_contract.c` | 打印模型的输入/输出名称、维度、字节数 |
 | `ort_bench.c` | ONNX Runtime CPU 基线（多输入、全部输出、中位/最好/最差耗时） |
+| `om_restore_time.c` / `om_restore_par.c` / `om_restore_mem.c` | 单模型的 restore 与 init 计时；多个模型在多个线程里同时 restore（检查运行时是否允许并行，以及峰值内存）；从文件恢复与从内存恢复的对比 |
+| `hiai_prof_summary.py` | 解码运行时写出的逐内核性能分析文件并按内核类型汇总。先用 `OM_PROFILE_DIR=<目录> ./om_run_perf …` 运行，再从设备的 `/data/vendor/hiai/profiling/` 取回最新的 `.prof`，以 `hiai_prof_summary.py <文件> <运行毫秒数>` 汇总 |
 
 用 OHOS NDK 交叉编译，例如：
 

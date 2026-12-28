@@ -2,6 +2,7 @@
 /* OMC runner with PerfMode=4 (EXTREME). usage: om_run_perf model.omc out_prefix [inputs...] */
 #include <dlfcn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 typedef void *(*RestoreModel)(const char *);
 typedef int (*TensorCount)(void *);
@@ -36,6 +37,17 @@ int main(int argc,char**argv){
   if(ni!=argc-3){fprintf(stderr,"need %d inputs got %d\n",ni,argc-3);return 64;}
   void*mgr=mgrc(); void*opt=optc();
   if(setperf){ int rc=setperf(opt,4); fprintf(stderr,"SetPerfMode(4) rc=%d\n",rc); } else fprintf(stderr,"SetPerfMode symbol absent\n");
+  /* Optional runtime profiling: OM_PROFILE_DIR=<dir> asks the runtime (via its
+   * "operation and maintenance" options, type 1 = profiling) to write profiling data for
+   * this model into <dir>. The files it writes are what the per-kernel analysis uses. */
+  {const char*pdir=getenv("OM_PROFILE_DIR");
+   if(pdir){void*(*omc)(void)=dlsym(lib,"HIAI_MR_ModelInitOmOptions_Create");
+     int(*omtype)(void*,int)=dlsym(lib,"HIAI_MR_ModelInitOmOptions_SetOmType");
+     int(*omdir)(void*,const char*)=dlsym(lib,"HIAI_MR_ModelInitOmOptions_SetOmOutDir");
+     int(*setom)(void*,void*)=dlsym(lib,"HIAI_MR_ModelInitOptions_SetOmOptions");
+     if(omc&&omtype&&omdir&&setom){void*om=omc();int a=omtype(om,1),b=omdir(om,pdir),c=setom(opt,om);
+       fprintf(stderr,"profiling options: type rc=%d dir rc=%d set rc=%d -> %s\n",a,b,c,pdir);}
+     else fprintf(stderr,"profiling options: symbols absent\n");}}
   int st=init(mgr,opt,model,NULL); if(st){fprintf(stderr,"init failed: %d\n",st);return 3;}
   void*in[MAX_TENSORS]={0}; void*out[MAX_TENSORS]={0};
   for(int i=0;i<ni;i++){const void*d=idesc(model,i);in[i]=d?bcreate(d):0;void*p=in[i]?bdata(in[i]):0;size_t s=in[i]?bsize(in[i]):0;if(!p||!s||!read_tensor(argv[3+i],p,s))return 4;}

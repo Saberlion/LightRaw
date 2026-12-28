@@ -27,8 +27,21 @@ Manual ReduceMean / pooling implementations are deliberately not used: large
 spatial reductions on this device overflow or lose precision in fp16.  Every
 initializer is private to one use (the device compiler mishandles shared ones).
 
+The chunk fed to InstanceNormalization is reshaped to the exported flat
+[1, groups, per_group*H*W] by default.  --gn-shape square|image feeds it a 4-D view of
+the same memory instead (a square [1, groups, r, r] when per_group*H*W is a perfect
+square, else the image-shaped [1, groups, per_group*H, W]).  The statistics are the
+same, but the 4-D view makes the compiler keep the data in its 5-D layout and use the
+5-D InstanceNorm kernel, which avoids two slow layout conversions per block.  Measured
+on XE90 (2026-12-28): the full decoder runs 7% faster, while its output is slightly
+less accurate (cos vs ORT 0.9997-0.9999 instead of 0.99996).  That trade-off is why
+the flat shape stays the default.
+Blocks that are split into several channel chunks keep the flat shape in every mode:
+with a 4-D shape the compiler moved their chunk Concat into the 5-D layout and
+the model failed at run time (concat_dcache_5d).
+
 Usage:
-  osor_groupnorm_rewrite.py input.onnx output.onnx
+  osor_groupnorm_rewrite.py input.onnx output.onnx [--gn-shape flat|square|image]
 """
 import argparse
 import copy
@@ -43,6 +56,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model")
     ap.add_argument("output")
+    ap.add_argument("--gn-shape", choices=("flat", "square", "image"), default="flat",
+                    help="shape fed to InstanceNormalization per chunk: 'flat' (default) is "
+                         "the exported [1, groups, per_group*H*W]; 'square' is "
+                         "[1, groups, r, n/r] with r*r = n = per_group*H*W when n is a perfect "
+                         "square (else the 'image' shape); 'image' is [1, groups, per_group*H, W]; "
+                         "All are views of the same memory and give the same statistics, but the "
+                         "4-D views make the compiler use its 5-D InstanceNorm kernel: faster on "
+                         "XE90 and slightly less accurate (see the module docstring).")
+    ap.add_argument("--gn-shape-min-hw", type=int, default=0,
+                    help="use the 4-D view only for blocks whose H*W is at least this "
+                         "(the 5-D InstanceNorm kernel it selects is faster but slightly less "
+                         "accurate than the 4-D one; see the docs).")
     args = ap.parse_args()
 
     model = onnx.load(args.model)
@@ -180,7 +205,21 @@ def main():
                 axis_init = init_i64(f"axis_{chunk_index}", [1])
                 source_chunk = f"{tag}_slice"
                 new_nodes.append(onnx.helper.make_node("Slice", [source, start_init, end_init, axis_init], [source_chunk], name=f"{tag}_slice"))
-            shape_in = init_i64(f"shape_in_{chunk_index}", [1, ng, per_group * height * width])
+            # The chunk is channel-major NCHW, so group g / channel j / pixel (y, x) sits at
+            # linear index (g, j*H*W + y*W + x): every shape below is a plain view of it.
+            # Tiled blocks keep the flat shape: with a 4-D shape the compiler moved their
+            # chunk Concat into the 5-D layout and the run failed (concat_dcache_5d, XE90).
+            n = per_group * height * width
+            root = int(round(n ** 0.5))
+            view = None
+            if args.gn_shape == "square" and root * root == n:
+                view = [1, ng, root, root]
+            elif args.gn_shape in ("square", "image"):
+                view = [1, ng, per_group * height, width]
+            if view is not None and not tiled and height * width >= args.gn_shape_min_hw:
+                shape_in = init_i64(f"shape_in_{chunk_index}", view)
+            else:
+                shape_in = init_i64(f"shape_in_{chunk_index}", [1, ng, per_group * height * width])
             shape_out = init_i64(f"shape_out_{chunk_index}", [1, cc, height, width])
             in_gamma = init_f32(f"in_gamma_{chunk_index}", np.ones(ng, dtype=np.float32))
             in_beta = init_f32(f"in_beta_{chunk_index}", np.zeros(ng, dtype=np.float32))
