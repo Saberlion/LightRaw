@@ -210,6 +210,27 @@ int main(int argc, char **argv) {
         g->mgr = mgrc();
         if (setperf)
             setperf(g->opt, 4);
+        /* Optional per-kernel profiling, as in om_run_perf.c: OM_PROFILE_DIR=<dir> and
+         * OM_PROFILE_SEG=<index> profile that one segment (one server-side .prof).  With
+         * the option on several segments the second init failed on XE90. */
+        {
+            const char *pdir = getenv("OM_PROFILE_DIR");
+            const char *pseg = getenv("OM_PROFILE_SEG");
+            if (pdir && pseg && atoi(pseg) == s) {
+                void *(*omc)(void) = (void *(*)(void))dlsym(lib, "HIAI_MR_ModelInitOmOptions_Create");
+                int (*omtype)(void *, int) = (int (*)(void *, int))dlsym(lib, "HIAI_MR_ModelInitOmOptions_SetOmType");
+                int (*omdir)(void *, const char *) = (int (*)(void *, const char *))dlsym(lib, "HIAI_MR_ModelInitOmOptions_SetOmOutDir");
+                int (*setom)(void *, void *) = (int (*)(void *, void *))dlsym(lib, "HIAI_MR_ModelInitOptions_SetOmOptions");
+                if (omc && omtype && omdir && setom) {
+                    void *om = omc();
+                    omtype(om, 1);
+                    omdir(om, pdir);
+                    setom(g->opt, om);
+                } else {
+                    fprintf(stderr, "profiling options: symbols absent\n");
+                }
+            }
+        }
         int st = init(g->mgr, g->opt, g->model, NULL);
         if (st) {
             fprintf(stderr, "init failed: %d (seg %d)\n", st, s);
