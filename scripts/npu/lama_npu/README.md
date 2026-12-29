@@ -3,7 +3,7 @@
 背景：应用里的 `lama_fp32w.om` 在 X90 和 XE90 上都被设备回退到 CPU 执行（见 `docs/npu/NPU_ROUTING_TABLE.md`）。
 产生那个 `.om` 的改写脚本在 2026-12-25 的清理中丢失，这里从应用使用的 `lama_fp16.onnx` 重新开始。
 
-**结果（2026-12-26 用户决定：接受精度误差并记录）：XE90 上整图 `.om` 在 NPU 上运行约 0.84 秒（ONNX Runtime 4 线程 10.8 秒，快 12.9 倍）。
+**结果（2026-12-26 用户决定：接受精度误差并记录）：XE90 上整图 `.om` 在 NPU 上运行约 0.84 秒（ONNX Runtime 4 线程 10.8 秒，快 12.9 倍）；2026-12-29 起 FFC 的宽度拼接换成转置，降到 0.66 秒（快 16 倍），输出逐字节相同，见文末。
 随机输入上输出与参考一致；自然图像修复区域里有少量像素偏差明显（见「精度」两节）。该误差已被用户接受（`docs/npu/LAMA_XE90_ACCURACY_ACCEPTANCE.md`），
 模型 `lama_xe90.om` 已接入 XE90 的 NPU 路由（X90 不变）。**
 
@@ -20,7 +20,8 @@ $PY $S/2_ffc_rewrite.py lama_s768.onnx lama_ffc.onnx           # ② 36 个频�
 $PY $S/3_rescale.py lama_ffc.onnx lama_rs.onnx                 # ③ 残差网络整体缩小到 1/32
 $PY $S/verify.py lama_s768.onnx lama_rs.onnx 0 fix             #    ONNX Runtime 核对等价（cos 1.0）
 $PY $E/6_unshare_inits.py lama_rs.onnx lama_xe90.onnx          # ④ 每个使用点一份独立的权重副本
-bash $E/4_omg_compile.sh $D/lama_xe90.onnx lama_xe90 om        # ⑤ 编译成 .om（FP32 权重，218 MB）
+$PY $S/11_x90_ffc_concat_to_transpose.py lama_xe90.onnx lama_xe90t.onnx   # ⑤ 36 个 FFC 块里 72 个宽度拼接换成转置（2026-12-29，逐位等价）
+bash $E/4_omg_compile.sh $D/lama_xe90t.onnx lama_xe90 om        # ⑥ 编译成 .om（FP32 权重，218 MB）
 ```
 
 | 脚本 | 作用 | 为什么 |
@@ -261,3 +262,13 @@ bash scripts/npu/lama_npu/build_x90.sh /path/to/lama_xe90.onnx /path/to/lama_x90
 - 第一个卷积（4 通道输入，37 ms）和最后一个卷积（3 通道输出，12.6 ms）把通道补零到 8/16/32：单独计时没有变快。
 
 剩余开销（901 ms）：卷积 427 ms（其中 36 个 3×3 卷积 205 ms，约 4.3 TFLOPS，接近峰值）、矩阵乘 243 ms（含填充与上采样用的矩阵乘）、布局操作 198 ms（转置 72、格式转换 73、拼接 47）、逐元素 33 ms。
+
+**XE90（同日）：`lama_xe90.om` 0.84 s → 0.66 s，输出逐字节相同。** 步骤 11 对 XE90 的图同样适用（主机逐位一致；X90 上为它写的说明同样有效）：XE90 `7QB0126509000017` 上 Run 834–837 ms → **663–665 ms**，两组输出逐字节相同，设备日志没有 rollback、`not supported in npucl store` 或 CPUCL 分区。`lama_xe90.om` = 217,984,786 B，sha256 `abd72cc1e2a7fe08d7e1c075dc9946d05b91286d981d2e93cd96ad10d7f52fcc`（旧版 218,043,830 B，sha `1605ec9c…`）。
+
+步骤 8 + 9（填充改成选择矩阵乘）在 XE90 上也能运行，并把误差同样降到 56.89 dB（遮罩内 mean 0.1666、p99 1.421、max 10.958、1 个像素 >10），但比只做步骤 11 慢：**767 ms**。也就是说 XE90 上有三个选择，精度与速度不能同时得到，待用户决定：
+
+| XE90 模型 | Run | 遮罩内 PSNR |
+|---|---|---|
+| 2026-12-26 的 `lama_xe90.om` | 834–837 ms | 43.70 dB |
+| **现在的 `lama_xe90.om`（步骤 11）** | **663–665 ms** | 43.70 dB（已接受的口径） |
+| 步骤 11 + 8 + 9（`8_x90_pad_reflect_to_concat.py` → `9_x90_pad_w_to_matmul.py … 77`） | 767 ms | 56.89 dB |

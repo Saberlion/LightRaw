@@ -103,9 +103,9 @@
                    {
                        "list":  "npu",
                        "file":  "lama_xe90.om",
-                       "note":  "218.0 MB  CANN/HIAI LaMa quick erase — full FFC rewrite, XE90 NPU only (0.84 s, scripts/npu/lama_npu/README.md)",
-                       "bytes":  218043830,
-                       "sha256":  "1605ec9c81942f7f7701461b3038253a1b1c157e04d67c604ce4a0d330e89ecf"
+                       "note":  "218.0 MB  CANN/HIAI LaMa quick erase — full FFC rewrite + FFC width-Concat transposes, XE90 NPU only (0.66 s, scripts/npu/lama_npu/README.md)",
+                       "bytes":  217984786,
+                       "sha256":  "abd72cc1e2a7fe08d7e1c075dc9946d05b91286d981d2e93cd96ad10d7f52fcc"
                    },
                    {
                        "list":  "npu",
