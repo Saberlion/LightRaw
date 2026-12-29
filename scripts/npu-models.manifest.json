@@ -110,9 +110,9 @@
                    {
                        "list":  "npu",
                        "file":  "lama_x90.om",
-                       "note":  "218.4 MB  CANN/HIAI LaMa quick erase — X90 NPU variant (ConvTranspose/Pad rewritten, 2.41 s at PerfMode 4)",
-                       "bytes":  218406137,
-                       "sha256":  "9c41a2e2407fe6e38f721cc9df06805fb993905e10114ee936b293b92e86b661"
+                       "note":  "234.2 MB  CANN/HIAI LaMa quick erase — X90 NPU variant (upsample/pad/FFC layout rewritten, 0.90 s at PerfMode 4)",
+                       "bytes":  234201688,
+                       "sha256":  "ea834ecfed58d40340b2c3567b5aeaec2a419822f52a78ee2c1851cb05d97870"
                    },
                    {
                        "list":  "npu",
