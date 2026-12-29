@@ -183,3 +183,37 @@ LayerNorm：块开头的 norm1 和注意力之后的 norm2（各 48 通道）各
 结论：这两处暂时没有不改变数值的改写可用。新增的工具：`extract_range.py`（按节点范围取出一
 段，并用整图的真实输入值作为输入）、`scripts/npu/device/prof_one.ps1`（单个模型的逐内核计时，
 只取本次运行写出的文件）。
+
+## 2026-12-29 晚：encoder_level3 的 36 个 LayerNorm 改成 token 优先的 3D 视图，4.33 s → 3.87 s
+
+上一版模型（77,905,559 B，sha256 `2EFE9228…`，4.33 s/块）的逐内核计时里 LayerNorm 三种内核约 1030 ms，其中 `executor_layernorm_w_perf` 35 次各 14.7 ms（515 ms）。XE90 微基准（`om_run_perf`，fp16 模型、FP32 输入）显示同一份 LayerNorm 在不同形状下编译出的内核差别很大：
+
+| 形状 / 写法 | 选到的内核 | 耗时 |
+|---|---|---:|
+| `[1,9216,192]`（3D，token 优先，图输入） | `LayerNormV4` | 1.8–2.0 ms |
+| `[1,96,96,192]`（4D NHWC，图输入） | `executor_layernorm_w_perf` | 15.7 ms |
+| `[1,384,384,96]`、`[1,384,384,48]`、`[1,192,192,192]`、`[1,192,192,96]` | `LayerNormV4` | 3.7–11.2 ms |
+| `Conv → Reshape → Transpose[0,2,1]` 后 LN `(1,9216,192)` | `LayerNormV4` | 4.1–4.3 ms |
+| `Conv → Transpose[0,2,3,1]` 后 LN `(1,96,96,192)` | `layernorm_w_perf` | 19.4 ms |
+
+模型里 `encoder_level3` 的 36 个 LayerNorm 在图里是 NHWC 形式：`Transpose[0,2,3,1] → LayerNormalization → Transpose[0,3,1,2]`，形状 `(1,96,96,192)` → 编译成 `layernorm_w_perf`。
+**改写**：新脚本 `scripts/npu/shake_xe90/6_ln3d_tokens.py`（默认 `e3` 模式）把这 36 个 LN 换成 token 优先的 3D 视图：
+
+```
+Reshape[1,192,96,96 → 1,192,9216] → Transpose[0,2,1] → LN (1,9216,192) → Transpose[0,2,1] → Reshape → [1,192,96,96]
+```
+
+用法（接在 `5_ffn_block_transpose.py` 输出的 `shake_np_ffn.onnx` 上）：
+
+```bash
+$PY $S/6_ln3d_tokens.py shake_np_ffn.onnx shake_np_ffn_ln3d.onnx e3
+bash $E/4_omg_compile.sh $D/shake_np_ffn_ln3d.onnx shake_np_ffn_ln3d om
+```
+
+- `all` 模式会把全部 110 个 LN 都改成 token 视图，实测 4511–4517 ms（更慢），不可用；`e3` 模式正好是 36 个。
+- 主机 ORT：改写图与原图输出逐位相同（maxdiff 0）；节点数 2383 → 2455（每个 LN 前后各加一个 Reshape）。
+- 设备结果（XE90，PerfMode 4，`fix/input.bin`，交错 A/B 3 轮）：改前 4334.9 / 4335.9 / 4338.8 ms，改后 **3869.9 / 3871.6 / 3876.5 ms**；4 个自然图像块改前 4339.5–4342.9 ms，改后 3886.5–3898.1 ms。约快 460 ms（10.6%）。
+- 逐内核：`layernorm_w_perf` 35 次 515 ms 消失；全部 110 个 LN 现在由 64 次 `layernorm_last_dim_nd`（约 402 ms）与 46 次 `LayerNormV4`（约 178 ms）完成；其它类别不变（布局 1880 ms、注意力 387 ms、卷积 225 ms）。
+- 精度（4 个自然图像块对 golden）：改前 cos 0.999999844 / 0.999999763 / 0.999999451 / 0.999999719，平均绝对偏差 1.31 / 1.97 / 1.78 / 2.32e-4；改后 cos 0.999999847 / 0.999999747 / 0.999999446 / 0.999999720，平均绝对偏差 1.30 / 2.00 / 1.78 / 2.31e-4。与 golden 的精度相同，满足既有验收（cos ≥ 0.999999、meanabs ≤ 0.000232）。设备输出与旧模型有很小的舍入差（自然块平均 5.4–7.0e-5，最大 0.0039）。
+- 模型文件 `shake_reduction_npu.om` 77,951,021 B，sha256 `fd0f24c4…b91434`（旧 77,905,559 B，sha `2EFE9228…`）。用脚本重新生成的图（`e3`）编译得到 77,920,363 B，设备 3869–3872 ms，同一结果。
+- 注：OMG 编译不是逐位可复现（同一个 onnx 两次编译 sha 不同），但两次都是 3.87 s。
