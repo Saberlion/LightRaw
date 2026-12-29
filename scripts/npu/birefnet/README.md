@@ -63,6 +63,19 @@
 模型文件：`birefnet_general_lite.onnx`（224 MB，hf-mirror `CyberTimon/RapidRAW-Models`）下载到 WSL 的
 `/home/w/cann92/work/birefnet/`，不入库。
 
+默认输入与参考（不入库）：`run_birefnet_chain_x90.ps1` 和 `kernel_iso_test.sh` 默认读取
+`tmp-npu/birefnet/natural1024.f32` 与 `tmp-npu/birefnet/x90/out_nat_f32.0.bin`。这两个文件由
+`make_natural_fixture.py` 生成（1024×1024 双三次缩放、ImageNet 归一化、NCHW；参考输出是原始
+`birefnet_general_lite.onnx` 在主机 ONNX Runtime 上的输出）：
+
+```
+wsl -d Ubuntu-24.04 -- /home/w/cann92/venv310/bin/python scripts/npu/birefnet/make_natural_fixture.py \
+  /home/w/cann92/work/birefnet/birefnet_general_lite.onnx <photo.jpg> /mnt/c/workspace/LightRaw/tmp-npu/birefnet
+```
+
+2026-12-29 清理临时目录后用 `docs/testing/reports/2026-11-25-evidence/devb/export01-gallery-IMG_1795623119_001.jpg`
+重建；更早文档里的 cos / maxdiff 数字对应的是此前另一张自然照片。
+
 ## 应用内使用的是哪一部分
 
 应用（`src-tauri/src/ai/birefnet_chain.rs`）只加载 `chain_plan.txt` 里的 6 个 `phase_*.omc`；
