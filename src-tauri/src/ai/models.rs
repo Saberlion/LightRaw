@@ -3055,11 +3055,13 @@ fn esam3_decoder_tf_om_contract_matches(model: &crate::ohos_integration::om::OmM
         })
 }
 
-/// OHOS: IO contract of the staged ESAM3 decoder.  Stage 0 takes the same
-/// eight inputs as the single-graph model, stage 5 returns its four outputs,
-/// and every input of a later stage or of a glue graph must be an output of
-/// an earlier stage, of an earlier glue graph or of the geometry part, all
-/// matched by tensor name (the stages exchange tensors by name at run time).
+/// OHOS: IO contract of the staged ESAM3 decoder.  The stages together take
+/// the same eight inputs as the single-graph model (four from the app, four
+/// from the geometry part; any stage may take any of them), the last stage
+/// returns the four model outputs, and every input of a stage or of a glue
+/// graph must be an app input, a geometry output or an output of an earlier
+/// stage or glue graph, all matched by tensor name (the stages exchange
+/// tensors by name at run time).
 #[cfg(target_env = "ohos")]
 fn esam3_decoder_staged_contract_matches(
     stages: &[crate::ohos_integration::om::OmModel],
@@ -3068,16 +3070,6 @@ fn esam3_decoder_staged_contract_matches(
 ) -> Result<(), String> {
     use crate::ohos_integration::om::OmModel;
     let f32sz = std::mem::size_of::<f32>();
-    let stage0_inputs = [
-        256 * 288 * 288 * f32sz,
-        256 * 144 * 144 * f32sz,
-        16 * 256 * f32sz,
-        16 * f32sz,
-        9 * 256 * f32sz,
-        9,
-        5184 * 256 * f32sz,
-        5184 * 256 * f32sz,
-    ];
     let final_outputs = [
         ("pred_logits", 200 * f32sz),
         ("pred_boxes", 200 * 4 * f32sz),
@@ -3114,27 +3106,33 @@ fn esam3_decoder_staged_contract_matches(
     if stages.len() != ESAM3_DECODER_STAGES || glue.len() != ESAM3_DECODER_GLUES {
         return Err("unexpected stage count".into());
     }
-    let first = inputs_of(&stages[0])?;
-    // the stage keeps the ONNX input order, which differs from the single graph's
-    let mut sizes: Vec<usize> = first.iter().map(|(_, bytes)| *bytes).collect();
-    sizes.sort_unstable();
-    let mut wanted = stage0_inputs.to_vec();
-    wanted.sort_unstable();
+    // The four inputs the app provides itself must each be an input of
+    // exactly one stage, with the single-graph byte size.  Which stage that
+    // is follows from the split (the fpn features feed the last stage since
+    // it holds the pixel decoder), and a stage keeps the ONNX input order,
+    // which differs from the single graph's.
     let named = [
         ("fpn_0", 256 * 288 * 288 * f32sz),
         ("fpn_1", 256 * 144 * 144 * f32sz),
         ("language_features", 16 * 256 * f32sz),
         ("language_padding", 16 * f32sz),
     ];
-    if sizes != wanted
-        || named
+    let stage_inputs: Vec<Vec<(String, usize)>> =
+        stages.iter().map(inputs_of).collect::<Result<_, _>>()?;
+    for (name, bytes) in named {
+        let taking = stage_inputs
             .iter()
-            .any(|(name, bytes)| !first.iter().any(|(n, b)| n == name && b == bytes))
-    {
-        return Err(format!(
-            "stage 0 inputs {:?} do not match the single-graph model",
-            first
-        ));
+            .filter(|ins| ins.iter().any(|(n, _)| n == name))
+            .count();
+        if taking != 1
+            || !stage_inputs
+                .iter()
+                .any(|ins| ins.iter().any(|(n, b)| n == name && *b == bytes))
+        {
+            return Err(format!(
+                "app input {name} of {bytes} bytes is not an input of exactly one stage"
+            ));
+        }
     }
     let last = outputs_of(stages.last().expect("non-empty"))?;
     for (name, bytes) in final_outputs {
@@ -3154,13 +3152,19 @@ fn esam3_decoder_staged_contract_matches(
         })
         .map_err(|e| e.to_string())?;
     for name in geometry_outputs {
+        if !stage_inputs
+            .iter()
+            .any(|ins| ins.iter().any(|(n, _)| n == &name))
+        {
+            return Err(format!("geometry output {name} is not a stage input"));
+        }
         produced.insert(name, 0);
     }
     let mut order = 1;
     for (k, stage) in stages.iter().enumerate() {
         for (name, _) in inputs_of(stage)? {
-            // stage 0 also takes the four inputs the app provides itself
-            let app_input = k == 0 && named.iter().any(|(n, _)| *n == name);
+            // the four inputs the app provides itself may enter at any stage
+            let app_input = named.iter().any(|(n, _)| *n == name);
             if !app_input && !produced.contains_key(&name) {
                 return Err(format!(
                     "stage {k} input {name} is produced nowhere before it"

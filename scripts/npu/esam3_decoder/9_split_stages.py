@@ -56,6 +56,55 @@ for n in g.node:
     for i in n.input:
         consumers.setdefault(i, []).append(n)
 LAYERS = 6
+STAGES = LAYERS
+
+
+# 0. the text-padding mask broadcast of the encoder: seven identical Tiles
+#    Tile(mask [1, 8, 1, 25], [1, 1, 5184, 1]) -> [1, 8, 5184, 25], one per
+#    encoder layer and one for the prompt cross-attention.  On XE90 each takes
+#    about 16 ms although the output is 2 MB (2026-12-29 profile).  Compute
+#    the mask once, as a batched MatMul with a ones constant (the constant on
+#    the left; 1 * v is exact), and let every consumer share it.
+tile_groups = {}
+for n in g.node:
+    if n.op_type == "Tile" and len(n.input) > 1 and n.input[1] in inits:
+        tile_groups.setdefault((n.input[0], numpy_helper.to_array(inits[n.input[1]]).tobytes()), []).append(n)
+for (mask_src, reps_bytes), tiles in tile_groups.items():
+    reps = np.frombuffer(reps_bytes, np.int64)
+    if len(tiles) < 2 or mask_src not in shapes or len(reps) != len(shapes[mask_src]):
+        continue
+    s = shapes[mask_src]
+    # only the large broadcasts (the small per-layer masks are cheap as Tiles)
+    if int(np.prod(s)) * int(np.prod(reps)) < 1_000_000:
+        continue
+    # unchanged leading and trailing axes, repeats on the axes in between:
+    # ones[lead, inner, 1] @ x[lead, 1, last] -> [lead, inner, last]
+    if any(r != 1 for r in reps[:-2]) or reps[-1] != 1 or s[-2] != 1 or reps[-2] < 1:
+        continue
+    lead = tuple(int(d) for d in s[:-2])
+    inner = int(reps[-2])
+    out_shape = list(lead) + [inner, int(s[-1])]
+    ones_name = "/npu_rw/mask_ones_" + "_".join(str(d) for d in lead) + f"_{inner}"
+    if ones_name not in inits:
+        inits[ones_name] = numpy_helper.from_array(np.ones(lead + (inner, 1), np.float32), ones_name)
+    keep = tiles[0]
+    mm = helper.make_node("MatMul", [ones_name, mask_src], [keep.output[0] + "_mm"])
+    shapes[mm.output[0]] = out_shape
+    assert out_shape == [int(a * b) for a, b in zip(s, reps)], (out_shape, s, reps)
+    g.node.insert(list(g.node).index(keep), mm)
+    for t in tiles[1:]:
+        for c in consumers.get(t.output[0], []):
+            for i, v in enumerate(c.input):
+                if v == t.output[0]:
+                    c.input[i] = keep.output[0] + "_mm"
+        g.node.remove(t)
+    for c in consumers.get(keep.output[0], []):
+        for i, v in enumerate(c.input):
+            if v == keep.output[0]:
+                c.input[i] = mm.output[0]
+    consumers[mm.output[0]] = consumers.pop(keep.output[0], [])
+    g.node.remove(keep)
+    print(f"mask tiles: {len(tiles)} -> 1 MatMul {shapes[mm.output[0]]}")
 
 # 1. boundary tensors of every decoder layer
 boxes, lays = {}, {}
@@ -111,12 +160,31 @@ for k in range(LAYERS - 1):
             p = producers.get(i)
             if p is not None and i != lays[k]:
                 stack.append(p)
+# the pixel decoder (everything fed by fpn_0 / fpn_1: two convs on 288^2 and
+# 144^2 feature maps) and the mask head behind it run in the LAST stage: in
+# stage 0 they would have to hand two [1, 256, 41472] mask features (81 MB)
+# through the host, while the last stage only needs the 5 MB encoder output
+# they are built from (the fpn inputs are written once either way)
+last_stage_nodes = {n.name for n in g.node if n.name not in glue_nodes and any(i in ("fpn_0", "fpn_1") for i in n.input)}
+# ... and the nodes between the encoder output and those consumers (the
+# token -> feature-map reshapes and the first Resize), so that only the
+# encoder output crosses the boundary
+seg_add = "/segmentation_head/Add_output_0"
+stack = [n for n in g.node if n.name in last_stage_nodes]
+while stack:
+    for i in stack.pop().input:
+        p = producers.get(i)
+        if p is not None and i != seg_add and p.name not in last_stage_nodes and p.name not in glue_nodes:
+            last_stage_nodes.add(p.name)
+            stack.append(p)
 stage = {}
 for n in g.node:
     if n.name in glue_nodes:
         continue
     s = 0
-    if n.name in head_of:
+    if n.name in last_stage_nodes:
+        s = LAYERS - 1
+    elif n.name in head_of:
         s = head_of[n.name]
     else:
         for i in n.input:
@@ -134,9 +202,8 @@ for n in g.node:
             stage[o] = s
 for i in g.input:
     stage[i.name] = 0
-
 # 4. cut
-stage_nodes = {k: [] for k in range(LAYERS)}
+stage_nodes = {k: [] for k in range(STAGES)}
 for n in g.node:
     if n.name not in glue_nodes:
         stage_nodes[max(stage.get(o, 0) for o in n.output if o)].append(n)
@@ -187,7 +254,7 @@ def write(nodes, name, is_glue=False, forced_outputs=()):
 
 def write_stages(report):
     # after the glue rewrite (the "npu" mode may add nodes to a stage)
-    for k in range(LAYERS):
+    for k in range(STAGES):
         ins, outs = write(stage_nodes[k], f"stage{k}")
         report["stages"].append({"stage": k, "nodes": len(stage_nodes[k]), "inputs": ins, "outputs": outs})
         print(f"stage{k}: {len(stage_nodes[k])} nodes")
@@ -278,7 +345,15 @@ for k in range(1, LAYERS):
                     changed = True
             glue_by_k[k] = [n for n in glue_by_k[k] if n not in moved]
             npu_nodes[k] = mask_nodes + moved
+            # moved nodes are stage nodes now: nothing they consume is a
+            # glue input any more (otherwise the 33 MB mask became an output)
+            glue_nodes -= {n.name for n in moved}
+            for n in moved:
+                glue_of.pop(n.name, None)
             stage_nodes[k] = npu_nodes[k] + stage_nodes[k]
+            for n in npu_nodes[k]:
+                for o in n.output:
+                    stage[o] = k
             shapes[a4], shapes[b4] = [heads, queries + 1, n_i, 1], [heads, queries + 1, 1, n_i]
             npu_glue_outputs[k] = {a4, b4}
             moved_names |= {n.name for n in moved}
@@ -351,7 +426,7 @@ for i in g.input:
     feeds[i.name] = arr
 ref = ort.InferenceSession(src, providers=["CPUExecutionProvider"]).run(None, feeds)
 values = dict(feeds)
-for k in range(LAYERS):
+for k in range(STAGES):
     s = ort.InferenceSession(str(out / f"stage{k}.onnx"), providers=["CPUExecutionProvider"])
     for o, v in zip(s.get_outputs(), s.run(None, {i.name: values[i.name] for i in s.get_inputs()})):
         values[o.name] = v
