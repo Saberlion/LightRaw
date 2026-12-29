@@ -155,6 +155,7 @@ fn sam_encoder_npu(
         }
         crate::ai::models::CannModel::Esam3Encoder(_)
         | crate::ai::models::CannModel::Esam3Decoder(_)
+        | crate::ai::models::CannModel::Esam3DecoderStaged(_)
         | crate::ai::models::CannModel::UnetChain(_)
         | crate::ai::models::CannModel::BirefnetChain(_) => {
             anyhow::bail!("unexpected CANN graph for the SAM ViT-b encoder")
@@ -592,8 +593,12 @@ fn esam3_decoder_npu<T>(
     prompt: &Esam3Prompt,
     read: Esam3QueryReader<'_, T>,
 ) -> Result<T> {
-    let crate::ai::models::CannModel::Esam3Decoder(decoder) = cann else {
-        anyhow::bail!("unexpected CANN graph for the ESAM3 decoder")
+    let decoder = match cann {
+        crate::ai::models::CannModel::Esam3Decoder(decoder) => decoder,
+        crate::ai::models::CannModel::Esam3DecoderStaged(staged) => {
+            return esam3_decoder_staged_npu(staged, features, prompt, read);
+        }
+        _ => anyhow::bail!("unexpected CANN graph for the ESAM3 decoder"),
     };
     let exemplar_boxes = Tensor::from_array(Array::<f32, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1, 4)))?;
     let exemplar_labels = Tensor::from_array(Array::<i64, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1)))?;
@@ -662,6 +667,190 @@ fn esam3_decoder_npu<T>(
     ))
 }
 
+/// OHOS: the staged ESAM3 decoder (`Esam3DecoderStaged`): geometry on the
+/// CPU, then NPU stage 0..5 in order, with glue graph k on the CPU between
+/// stage k-1 and stage k.  Stages and glue graphs exchange their tensors by
+/// ONNX name; the contract check at load time guaranteed every input is
+/// produced earlier.  The model outputs are read from the last stage.
+#[cfg(target_env = "ohos")]
+fn esam3_decoder_staged_npu<T>(
+    decoder: &mut crate::ai::models::Esam3DecoderStaged,
+    features: &Esam3Features,
+    prompt: &Esam3Prompt,
+    read: Esam3QueryReader<'_, T>,
+) -> Result<T> {
+    use std::collections::HashMap;
+
+    /// A tensor on a stage boundary, flat (the `.om` files report their own
+    /// layout, so shapes are not taken from them).
+    enum Boundary {
+        F32(Vec<f32>),
+        U8(Vec<u8>),
+    }
+    let mut tensors: HashMap<String, Boundary> = HashMap::new();
+    for (name, values) in [
+        ("fpn_0", &features.fpn[0]),
+        ("fpn_1", &features.fpn[1]),
+        ("language_features", &prompt.features),
+        ("language_padding", &prompt.padding),
+    ] {
+        let flat = values
+            .as_slice()
+            .ok_or_else(|| anyhow::anyhow!("ESAM3 decoder input {name} is not contiguous"))?;
+        tensors.insert(name.to_string(), Boundary::F32(flat.to_vec()));
+    }
+
+    let exemplar_boxes = Tensor::from_array(Array::<f32, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1, 4)))?;
+    let exemplar_labels = Tensor::from_array(Array::<i64, _>::zeros((ESAM3_EXEMPLAR_SLOTS, 1)))?;
+    let exemplar_mask = Tensor::from_array(Array::<f32, _>::ones((1, ESAM3_EXEMPLAR_SLOTS)))?;
+    // The geometry outputs keep their ONNX names, which are the names of
+    // stage 0's last four inputs.
+    let geometry_tensors: Vec<(String, Boundary)> = decoder.geometry.run(|session| {
+        let names: Vec<String> = session
+            .outputs()
+            .iter()
+            .map(|output| output.name().to_string())
+            .collect();
+        let outputs = session.run(ort::inputs![
+            "fpn_2" => TensorRef::from_array_view(&features.fpn[2])?,
+            "pos_2" => TensorRef::from_array_view(&features.pos)?,
+            "exemplar_boxes" => &exemplar_boxes,
+            "exemplar_labels" => &exemplar_labels,
+            "exemplar_mask" => &exemplar_mask,
+        ])?;
+        let mut named = Vec::with_capacity(outputs.len());
+        for (index, name) in names.iter().enumerate() {
+            let tensor = if index == 1 {
+                let flags: Vec<u8> = outputs[index]
+                    .try_extract_array::<bool>()?
+                    .iter()
+                    .map(|&flag| u8::from(flag))
+                    .collect();
+                Boundary::U8(flags)
+            } else {
+                let values = outputs[index]
+                    .try_extract_array::<f32>()?
+                    .iter()
+                    .copied()
+                    .collect();
+                Boundary::F32(values)
+            };
+            named.push((name.clone(), tensor));
+        }
+        Ok(named)
+    })?;
+    tensors.extend(geometry_tensors);
+
+    let started = std::time::Instant::now();
+    let (mut npu_ms, mut glue_ms) = (0u128, 0u128);
+    let mut stage_ms = Vec::with_capacity(decoder.stages.len());
+    for (k, stage) in decoder.stages.iter().enumerate() {
+        let t = std::time::Instant::now();
+        for i in 0..stage.input_count() {
+            let name = stage
+                .input_info(i)
+                .ok_or_else(|| anyhow::anyhow!("ESAM3 decoder stage {k}: no input {i}"))?
+                .name;
+            let values = tensors.get(&name).ok_or_else(|| {
+                anyhow::anyhow!("ESAM3 decoder stage {k}: input {name} was not produced")
+            })?;
+            match values {
+                Boundary::F32(flat) => stage.write_input_f32(i, flat)?,
+                Boundary::U8(flags) => stage.write_input_u8(i, flags)?,
+            }
+        }
+        stage
+            .run()
+            .map_err(|e| anyhow::anyhow!("ESAM3 decoder stage {k}: {e}"))?;
+        for o in 0..stage.output_count() {
+            let info = stage
+                .output_info(o)
+                .ok_or_else(|| anyhow::anyhow!("ESAM3 decoder stage {k}: no output {o}"))?;
+            let values = stage.read_output_f32(o)?;
+            anyhow::ensure!(
+                values.iter().all(|v| v.is_finite()),
+                "ESAM3 decoder stage {k} output {} contains NaN/Inf",
+                info.name
+            );
+            tensors.insert(info.name, Boundary::F32(values));
+        }
+        npu_ms += t.elapsed().as_millis();
+        stage_ms.push(t.elapsed().as_millis());
+
+        if let Some(glue) = decoder.glue.get_mut(k) {
+            let t = std::time::Instant::now();
+            let produced: Vec<(String, Vec<f32>)> = glue.run(|session| {
+                let names: Vec<String> = session
+                    .outputs()
+                    .iter()
+                    .map(|output| output.name().to_string())
+                    .collect();
+                let input_name = session.inputs()[0].name().to_string();
+                let Some(Boundary::F32(boxes)) = tensors.get(&input_name) else {
+                    anyhow::bail!("ESAM3 glue {}: input {input_name} missing", k + 1);
+                };
+                // the glue input is the layer's boxes [200, 1, 4] (9_split_stages.py)
+                let boxes =
+                    ndarray::Array3::from_shape_vec((200, 1, 4), boxes.clone()).map_err(|e| {
+                        anyhow::anyhow!("ESAM3 glue {}: boxes reshape failed: {e}", k + 1)
+                    })?;
+                let outputs = session.run(ort::inputs![Tensor::from_array(boxes)?])?;
+                let mut named = Vec::with_capacity(outputs.len());
+                for (index, name) in names.iter().enumerate() {
+                    named.push((
+                        name.clone(),
+                        outputs[index]
+                            .try_extract_array::<f32>()?
+                            .iter()
+                            .copied()
+                            .collect(),
+                    ));
+                }
+                Ok(named)
+            })?;
+            tensors.extend(
+                produced
+                    .into_iter()
+                    .map(|(name, values)| (name, Boundary::F32(values))),
+            );
+            glue_ms += t.elapsed().as_millis();
+        }
+    }
+    log::info!(
+        "ESAM3 decoder (staged): NPU stages {npu_ms} ms ({stage_ms:?}), host glue {glue_ms} ms, total {} ms",
+        started.elapsed().as_millis()
+    );
+
+    let take = |name: &str| -> Result<Vec<f32>> {
+        match tensors.get(name) {
+            Some(Boundary::F32(values)) => Ok(values.clone()),
+            _ => anyhow::bail!("ESAM3 decoder output {name} missing"),
+        }
+    };
+    let logits = take("pred_logits")?;
+    let boxes = take("pred_boxes")?;
+    let masks = take("pred_masks")?;
+    let presence = take("presence_logit")?;
+    anyhow::ensure!(
+        logits.len() == 200
+            && boxes.len() == 200 * 4
+            && masks.len() == 200 * 288 * 288
+            && presence.len() == 1,
+        "ESAM3 decoder NPU output is invalid"
+    );
+    let presence = sigmoid(presence[0]);
+    let scores = logits
+        .iter()
+        .map(|&logit| sigmoid(logit) * presence)
+        .collect();
+    let boxes = ndarray::Array::from_shape_vec((1, 200, 4), boxes)?;
+    let masks = ndarray::Array::from_shape_vec((1, 200, 288, 288), masks)?;
+    Ok(read(
+        scores,
+        boxes.view().into_dyn(),
+        masks.view().into_dyn(),
+    ))
+}
 pub fn run_esam3_boxes(
     decoder_session: &Mutex<ModelSession>,
     features: &Esam3Features,

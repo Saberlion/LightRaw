@@ -1,4 +1,4 @@
-# ESAM3 decoder → Kirin X90 / XE90 NPU（两段式流水线）
+# ESAM3 decoder → Kirin X90 / XE90 NPU（两段式流水线；XE90 另有分段版）
 
 把 app 的 ESAM3 解码器 `efficientsam3_ev_m_decoder.onnx` 拆成「几何部分（CPU, ORT）」+「Transformer 部分（NPU）」，
 并把 NPU 部分改写成芯片支持的形式。背景见
@@ -44,6 +44,18 @@ X90 的 `.omc`（2026-12-29 起）在拆分共用权重之前多一步 `5b_tile_
 
 XE90 专用的 P/P2：XE90 上解码器最慢的是 6 层编码器自注意力里的「注意力权重 × V」（`[1,8,5184,5184] × [1,8,5184,32]`），每次约 266 ms。把 V 的列数补到 128 后相乘再切回 32 列，同样的计算只要约 40 ms；P2 把这次复制折进生成 V 的投影权重里，不再需要运行时拼接。X90 上原写法更快，所以 `.omc` 不用这两个步骤。设备上新旧 `.om` 的四个输出逐位相同，耗时 3.50 s → 2.17 s。不要在 X90 的构建里加 P/P2。
 
+## XE90 分段版（2026-12-29）：2.17 s → 1.55 s
+
+XE90 的单个 `.om` 里，每个解码器层由预测框派生的「框相对位置编码」链（含 `[200, 72, 2]` 的减法）约 0.14 s，6 层合计约 0.7 s；图内任何等价改写都不更快，而且这个模型在 XE90 上没有多余的节点余量（每层多 2 个节点就整体回退 CPU）。分段版把这段计算移出 NPU 模型：
+
+- `9_split_stages.py <tf_rw_u.onnx> <输出目录> npu` 把 Transformer 切成 6 段：stage0 = 编码器 + 第 0 层（含它的框预测头），stage k = 第 k 层。层与层之间的 5 个「glue」ONNX 在主机的 ORT 上计算（输入是该层预测的框 `[200, 1, 4]`，145 个节点，全是小张量），输出下一层需要的注意力掩码的两个操作数 `[8, 201, 72, 1]`、`[8, 201, 1, 72]` 等约 1.2 MB。stage k 开头用一个广播 Add 在 NPU 上生成 `[8, 201, 5184]` 的掩码（XE90 微测 9.8 ms）。
+- 不带 `npu` 参数时 glue 在主机上用一次矩阵乘算出整个掩码（主机电脑约 16 ms/层，XE90 的 CPU 约 85 ms/层，总耗时 1.73–1.87 s）；`npu` 模式更快，是现用版本。
+- `build_stages.sh` 编译 6 段并把产物复制为 app 的文件名：`efficientsam3_ev_m_decoder_stage{0..5}.om` 与 `efficientsam3_ev_m_decoder_glue{1..5}.onnx`（合计 142.2 MB）。
+- 设备（XE90）：NPU 6 段 1477–1486 ms（stage0 约 1.22 s，stage1–4 各 41–48 ms，stage5 84–92 ms）+ 主机 glue 55–84 ms = 1.54–1.57 s（单模型 2.17 s）。应用内文字蒙版 3.54 s → 2.81 s，天空蒙版 3.35 s → 2.64 s。
+- 数值：与单模型 NPU 版的蒙版最多相差 1 个灰度级（文字蒙版 0.59% 的像素、天空蒙版 0.05%），两者与 CPU fp32 参考的距离相当（1.2% / 0.8% 的像素相差至多 2 级）。
+- 在 XE90 上，常量在右边的 `MatMul`（`[1608, 144] × [144, 5184]`，2 维、3 维、补齐到 16 的倍数、按列拆成两半都不行）运行时返回 `0x560C0808`；常量转置后放在左边可以运行（47 ms），广播 Add 最快。微测脚本见 `docs/npu/ESAM3_DECODER_CANN92.md` 的对应小节。
+- 主机 ORT 校验：`9_split_stages.py` 结束时把 6 段 + 5 个 glue 串联运行，与整图比较 4 个输出（只差浮点舍入，余弦 1.0）。
+
 ## 步骤说明
 
 | 步骤 | 做什么 |
@@ -55,6 +67,8 @@ XE90 专用的 P/P2：XE90 上解码器最慢的是 6 层编码器自注意力�
 | `5_npu_rewrites.py` | 把首次编译报告的不支持节点改写成 4 维 / 同形Broadcast 的形式（A：`Unsqueeze → Transpose(5维) → Squeeze` 合并为一个 4 维 Transpose；B：5 维逐对求和改成 Tile + 常量 one-hot MatMul；C：`dot_prod_scoring` 里的 `Cast(Not())`、`ReduceSum`、`Expand`；D：把靠广播相加/相除的操作数用 Tile 扩成相同形状）。改完必须再跑一次等价性验证 |
 | `6_unshare_inits.py` | **把被多个算子共用的权重各复制一份**。不做这一步，完整模型在设备上会算出错误的数（X90 上 pred_boxes 的余弦相似度只有 0.54）；而且把中间张量暴露成输出的「裁剪图」却是对的，很容易误判成融合问题 |
 | `7_install_models.sh` | 把 `esam3_dec_geo.onnx`、`tf_npu_u.omc`、`tf_om.om` 复制为 app 使用的文件名 |
+| `9_split_stages.py` | XE90 分段版：按层切分 + 生成层间的 glue ONNX，并做主机 ORT 串联校验（见上） |
+| `build_stages.sh` | 编译 6 段（`om` + FP32 权重）并复制为 `efficientsam3_ev_m_decoder_stage{0..5}.om` / `…_glue{1..5}.onnx` |
 
 编译后只剩 3 个很小的节点留在 CPU 分区（第 0 层的一个注意力 MatMul 和 `dot_prod_scoring` 的两个 MatMul），
 所以分区是 `NPU:2, CPU:1`。
@@ -93,3 +107,9 @@ $ndk = "$env:USERPROFILE\ohos-devstudio\sdk\default\openharmony\native"
 
 `AiModels::esam3_decoder()`：NPU 后端开启时，X90 用 `.omc`、XE90 用 `.om`，几何部分用 ORT 在 CPU 上先算；
 模型缺失、IO 不符或初始化失败时回退到原来的 ORT 解码器；NPU 推理中途出错也会自动改用 ORT 重跑。
+
+XE90 上如果模型目录里 11 个分段文件齐全（`esam3_decoder_staged_cann_session`），应用改用分段版：
+6 段 NPU 模型依次运行，层间的 glue 在主机 ORT 上计算，张量按 ONNX 名字在段之间传递，加载时按名字和字节数校验接口；
+缺任何一个文件、接口不符或运行出错时回退到单模型（再回退到 ORT）。分段文件目前不随发布包提供，需要手动放到
+`appdata/models/`。日志：`NPU mode: using the staged CANN ESAM3 decoder (6 NPU stages, 5 host glue graphs).`、
+`ESAM3 decoder (staged): NPU stages … ms ([每段毫秒]), host glue … ms, total … ms`。

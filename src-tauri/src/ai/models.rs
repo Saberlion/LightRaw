@@ -665,6 +665,12 @@ impl AiModels {
         } else {
             vec![ESAM3_DECODER_TF_OM_FILENAME]
         };
+        // XE90: the staged decoder first when all of its files are present.
+        if !self.omc_supported()
+            && let Some(session) = self.esam3_decoder_staged_cann_session()
+        {
+            return Some(session);
+        }
         let Some(geo_path) = self.cann_model_path(ESAM3_DECODER_GEO_FILENAME) else {
             log::warn!(
                 "NPU mode: no {} in the models dir or the HAP bundle, using the ORT ESAM3 decoder.",
@@ -708,6 +714,69 @@ impl AiModels {
         }
         log::warn!("NPU mode: no usable CANN ESAM3 decoder, using the ORT decoder.");
         None
+    }
+
+    /// OHOS: the staged XE90 ESAM3 decoder (`Esam3DecoderStaged`), when the six
+    /// stage `.om` files, the five glue ONNX files and the geometry ONNX are
+    /// all present and their IO contracts line up. Returns `None` to fall
+    /// back to the single-graph decoder.
+    #[cfg(target_env = "ohos")]
+    fn esam3_decoder_staged_cann_session(&self) -> Option<ModelSession> {
+        let mut stages = Vec::with_capacity(ESAM3_DECODER_STAGES);
+        for k in 0..ESAM3_DECODER_STAGES {
+            let name = format!("{ESAM3_DECODER_STAGE_PREFIX}{k}.om");
+            let Some(path) = self.cann_model_path(&name) else {
+                log::info!("NPU mode: no {name}, using the single-graph ESAM3 decoder.");
+                return None;
+            };
+            match crate::ohos_integration::om::OmModel::new(&path, OM_PERF_MODE_CNN) {
+                Ok(model) => stages.push(model),
+                Err(e) => {
+                    log::warn!(
+                        "NPU mode: {name} init failed ({e}), using the single-graph ESAM3 decoder."
+                    );
+                    return None;
+                }
+            }
+        }
+        let mut glue = Vec::with_capacity(ESAM3_DECODER_GLUES);
+        for k in 1..=ESAM3_DECODER_GLUES {
+            let name = format!("{ESAM3_DECODER_GLUE_PREFIX}{k}.onnx");
+            let Some(path) = self.cann_model_path(&name) else {
+                log::info!("NPU mode: no {name}, using the single-graph ESAM3 decoder.");
+                return None;
+            };
+            match prepared_session(&path, false) {
+                Ok(session) => glue.push(session),
+                Err(e) => {
+                    log::warn!(
+                        "NPU mode: {name} init failed ({e}), using the single-graph ESAM3 decoder."
+                    );
+                    return None;
+                }
+            }
+        }
+        let Some(geo_path) = self.cann_model_path(ESAM3_DECODER_GEO_FILENAME) else {
+            return None;
+        };
+        let mut geometry = prepared_session(&geo_path, false).ok()?;
+        if let Err(e) = esam3_decoder_staged_contract_matches(&stages, &mut glue, &mut geometry) {
+            log::warn!(
+                "NPU mode: staged ESAM3 decoder IO contract mismatch ({e}), using the single-graph decoder."
+            );
+            return None;
+        }
+        log::info!(
+            "NPU mode: using the staged CANN ESAM3 decoder ({} NPU stages, {} host glue graphs).",
+            stages.len(),
+            glue.len()
+        );
+        Some(ModelSession::esam3_decoder_staged_cann(
+            stages,
+            glue,
+            geometry,
+            self.ort_fallback(ESAM3_DECODER_FILENAME),
+        ))
     }
 
     pub fn depth_anything(&self) -> Result<Shared<ModelSession>> {
@@ -1137,6 +1206,10 @@ pub enum CannModel {
     /// ESAM3 decoder: the geometry part on the CPU (ORT) feeding the
     /// transformer on the NPU (docs/npu/ESAM3_DECODER_CANN92.md Round 67).
     Esam3Decoder(Box<Esam3DecoderOm>),
+    /// XE90 ESAM3 decoder as six NPU stages with the box relative-position
+    /// encoding (and everything else derived from the predicted boxes) on the
+    /// host between them (docs/npu/ESAM3_DECODER_CANN92.md, 2026-12-29).
+    Esam3DecoderStaged(Box<Esam3DecoderStaged>),
     /// XE90 SAM ViT-b encoder — 29-segment `.om` chain.
     SamChain(crate::ai::sam_chain::SamChain),
     /// X90 OSOR-SDXL UNet — 7-segment `.omc` chain (docs/npu/OSOR_UNET_NPU.md).
@@ -1153,6 +1226,35 @@ pub struct Esam3DecoderOm {
     /// ORT session of the geometry part (5 inputs, 4 boundary tensors).
     pub geometry: ModelSession,
 }
+
+/// OHOS: the staged XE90 ESAM3 decoder. Inside the single `.om` the chain
+/// that turns each decoder layer's predicted boxes into the next layer's
+/// attention bias and positional embeddings costs about 0.14 s per layer,
+/// and no rewrite inside that model removes it (the model is also at the
+/// device's partition limit).  `9_split_stages.py` therefore cuts the
+/// transformer into stages that end with a layer's bbox head; the tensors
+/// derived from those boxes are computed by `glue` on the CPU and fed to the
+/// next stage.  Stages and glue pass tensors by ONNX name.
+#[cfg(target_env = "ohos")]
+pub struct Esam3DecoderStaged {
+    /// NPU stages 0..5, executed in order.
+    pub stages: Vec<crate::ohos_integration::om::OmModel>,
+    /// Host (ORT) glue 1..5: input = boxes of stage k-1, outputs consumed by
+    /// stage k.
+    pub glue: Vec<ModelSession>,
+    /// The geometry part (CPU), as in the single-graph decoder.
+    pub geometry: ModelSession,
+}
+
+/// File names of the staged XE90 ESAM3 decoder (`build_stages.sh`).
+#[cfg(target_env = "ohos")]
+const ESAM3_DECODER_STAGES: usize = 6;
+#[cfg(target_env = "ohos")]
+const ESAM3_DECODER_GLUES: usize = 5;
+#[cfg(target_env = "ohos")]
+const ESAM3_DECODER_STAGE_PREFIX: &str = "efficientsam3_ev_m_decoder_stage";
+#[cfg(target_env = "ohos")]
+const ESAM3_DECODER_GLUE_PREFIX: &str = "efficientsam3_ev_m_decoder_glue";
 
 /// OHOS: how a CANN session rebuilds itself as an ORT session when the NPU
 /// graph fails at run time (`ModelSession::cann_run`).
@@ -1346,6 +1448,28 @@ impl ModelSession {
             cpu_fallback: None,
             generation: SESSION_GENERATION.load(Ordering::Relaxed),
             cann: Some(CannModel::UnetChain(chain)),
+            ort_fallback: Some(fallback),
+        }
+    }
+
+    #[cfg(target_env = "ohos")]
+    fn esam3_decoder_staged_cann(
+        stages: Vec<crate::ohos_integration::om::OmModel>,
+        glue: Vec<ModelSession>,
+        geometry: ModelSession,
+        fallback: OrtFallback,
+    ) -> ModelSession {
+        ModelSession {
+            session: None,
+            cpu_fallback: None,
+            generation: SESSION_GENERATION.load(Ordering::Relaxed),
+            cann: Some(CannModel::Esam3DecoderStaged(Box::new(
+                Esam3DecoderStaged {
+                    stages,
+                    glue,
+                    geometry,
+                },
+            ))),
             ort_fallback: Some(fallback),
         }
     }
@@ -2929,6 +3053,154 @@ fn esam3_decoder_tf_om_contract_matches(model: &crate::ohos_integration::om::OmM
                 .output_info(i)
                 .is_some_and(|info| info.byte_size == *bytes)
         })
+}
+
+/// OHOS: IO contract of the staged ESAM3 decoder.  Stage 0 takes the same
+/// eight inputs as the single-graph model, stage 5 returns its four outputs,
+/// and every input of a later stage or of a glue graph must be an output of
+/// an earlier stage, of an earlier glue graph or of the geometry part, all
+/// matched by tensor name (the stages exchange tensors by name at run time).
+#[cfg(target_env = "ohos")]
+fn esam3_decoder_staged_contract_matches(
+    stages: &[crate::ohos_integration::om::OmModel],
+    glue: &mut [ModelSession],
+    geometry: &mut ModelSession,
+) -> Result<(), String> {
+    use crate::ohos_integration::om::OmModel;
+    let f32sz = std::mem::size_of::<f32>();
+    let stage0_inputs = [
+        256 * 288 * 288 * f32sz,
+        256 * 144 * 144 * f32sz,
+        16 * 256 * f32sz,
+        16 * f32sz,
+        9 * 256 * f32sz,
+        9,
+        5184 * 256 * f32sz,
+        5184 * 256 * f32sz,
+    ];
+    let final_outputs = [
+        ("pred_logits", 200 * f32sz),
+        ("pred_boxes", 200 * 4 * f32sz),
+        ("pred_masks", 200 * 288 * 288 * f32sz),
+        ("presence_logit", f32sz),
+    ];
+    let name_of = |info: Option<crate::ohos_integration::om::IoInfo>| -> Result<String, String> {
+        let info = info.ok_or("missing tensor info")?;
+        if info.name.is_empty() {
+            return Err("unnamed tensor".into());
+        }
+        Ok(info.name)
+    };
+    let inputs_of = |m: &OmModel| -> Result<Vec<(String, usize)>, String> {
+        (0..m.input_count())
+            .map(|i| {
+                Ok((
+                    name_of(m.input_info(i))?,
+                    m.input_info(i).map_or(0, |x| x.byte_size),
+                ))
+            })
+            .collect()
+    };
+    let outputs_of = |m: &OmModel| -> Result<Vec<(String, usize)>, String> {
+        (0..m.output_count())
+            .map(|o| {
+                Ok((
+                    name_of(m.output_info(o))?,
+                    m.output_info(o).map_or(0, |x| x.byte_size),
+                ))
+            })
+            .collect()
+    };
+    if stages.len() != ESAM3_DECODER_STAGES || glue.len() != ESAM3_DECODER_GLUES {
+        return Err("unexpected stage count".into());
+    }
+    let first = inputs_of(&stages[0])?;
+    // the stage keeps the ONNX input order, which differs from the single graph's
+    let mut sizes: Vec<usize> = first.iter().map(|(_, bytes)| *bytes).collect();
+    sizes.sort_unstable();
+    let mut wanted = stage0_inputs.to_vec();
+    wanted.sort_unstable();
+    let named = [
+        ("fpn_0", 256 * 288 * 288 * f32sz),
+        ("fpn_1", 256 * 144 * 144 * f32sz),
+        ("language_features", 16 * 256 * f32sz),
+        ("language_padding", 16 * f32sz),
+    ];
+    if sizes != wanted
+        || named
+            .iter()
+            .any(|(name, bytes)| !first.iter().any(|(n, b)| n == name && b == bytes))
+    {
+        return Err(format!(
+            "stage 0 inputs {:?} do not match the single-graph model",
+            first
+        ));
+    }
+    let last = outputs_of(stages.last().expect("non-empty"))?;
+    for (name, bytes) in final_outputs {
+        if !last.iter().any(|(n, b)| n == name && *b == bytes) {
+            return Err(format!("stage 5 lacks output {name} of {bytes} bytes"));
+        }
+    }
+    // order: geometry outputs first, then stage k / glue k alternating
+    let mut produced: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let geometry_outputs = geometry
+        .run(|session| {
+            Ok(session
+                .outputs()
+                .iter()
+                .map(|output| output.name().to_string())
+                .collect::<Vec<_>>())
+        })
+        .map_err(|e| e.to_string())?;
+    for name in geometry_outputs {
+        produced.insert(name, 0);
+    }
+    let mut order = 1;
+    for (k, stage) in stages.iter().enumerate() {
+        for (name, _) in inputs_of(stage)? {
+            // stage 0 also takes the four inputs the app provides itself
+            let app_input = k == 0 && named.iter().any(|(n, _)| *n == name);
+            if !app_input && !produced.contains_key(&name) {
+                return Err(format!(
+                    "stage {k} input {name} is produced nowhere before it"
+                ));
+            }
+        }
+        for (name, _) in outputs_of(stage)? {
+            produced.insert(name, order);
+        }
+        order += 1;
+        if k < glue.len() {
+            let (inputs, outputs) = glue[k]
+                .run(|session| {
+                    Ok((
+                        session
+                            .inputs()
+                            .iter()
+                            .map(|i| i.name().to_string())
+                            .collect::<Vec<_>>(),
+                        session
+                            .outputs()
+                            .iter()
+                            .map(|o| o.name().to_string())
+                            .collect::<Vec<_>>(),
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            if inputs.len() != 1 || !produced.contains_key(&inputs[0]) {
+                return Err(format!(
+                    "glue {} inputs {inputs:?} are not a single earlier tensor",
+                    k + 1
+                ));
+            }
+            for name in outputs {
+                produced.insert(name, order);
+            }
+            order += 1;
+        }
+    }
+    Ok(())
 }
 
 /// Validate the CANN selfie-multiclass graph's IO contract (both the `.omc`
