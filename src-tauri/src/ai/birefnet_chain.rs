@@ -1,8 +1,8 @@
-//! BiRefNet on the Kirin X90 NPU, executed as a plan-driven chain.
 //!
 //! `chain_plan.txt` defines the step order and names every boundary blob. The
-//! six `phase_*.omc` models contain standard operators only; they are restored
-//! once with PerfMode 4 and retained for the lifetime of the chain. The twenty
+//! six `phase_*.omc` models (X90) or `phase_*.om` models (XE90, which rejects
+//! `.omc`) contain standard operators only; they are restored once with
+//! PerfMode 4 and retained for the lifetime of the chain. The twenty
 //! `kernel_*.omc` steps are DeformableSample calls that run on the host (see
 //! `birefnet_deform.rs`): as custom NPU kernels they cost 4.1 s of the 5.85 s
 //! device chain and do not compute correctly inside an application process.
@@ -182,7 +182,12 @@ impl BirefnetChain {
 
         let mut models = Vec::with_capacity(model_files.len());
         for file in model_files {
-            let path = chain_dir.join(&file);
+            // the plan names the X90 `.omc` files; XE90 loads the `.om` of the
+            // same name (same graph, same input order: checked on the device)
+            let mut path = chain_dir.join(&file);
+            if !path.exists() && path.extension().is_some_and(|ext| ext == "omc") {
+                path.set_extension("om");
+            }
             let model = OmModel::new(&path, BIREFNET_CHAIN_PERF_MODE).map_err(|e| {
                 anyhow::anyhow!(
                     "birefnet chain: failed to load {} (PerfMode 4): {e}",

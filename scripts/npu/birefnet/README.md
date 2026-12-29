@@ -51,6 +51,7 @@
 | `make_gridsample_micro.py` | 4D GridSample 微模型：验证 K 折进输出高度的可变形采样写法；X90 OMG 实测 `GridSampler2D` 不支持（NPU:0/CPU:1），只作路线排除证据 |
 | `birefnet_patch_merging_rewrite.py` | 把 phase_0 的 6 组 Patch Merging（6 个 Slice + Concat）改写成等价的恒等 2×2 stride-2 卷积；`build_birefnet_chain.sh` 在切分后自动调用。ORT 全部 21 个输出逐位一致，X90 phase_0 从约 1.9 s 降到约 1.36 s |
 | `space_depth_micro.py` | Patch Merging 的隔离微基准：比较切片、恒等卷积和高维视图（高维视图在 X90 回退 CPU，不能用） |
+| `build_chain_xe90.sh` | 把 X90 链的 6 个 `phase_*.onnx` 编成 XE90 用的 `phase_*.om`（`.om` 加 FP32 权重，共约 385 MB），连同 `chain_plan.txt` 一起侧载到 XE90 的 `appdata/models/birefnet-chain/` |
 
 改这个核之前先读 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0B 和 §0C。三条在 X90 真机上确认过的经验：
 
@@ -69,6 +70,11 @@
 原因：自定义 Ascend C 核在 HAP 进程内输出错误（shell 的 runner 因为能打开 `/dev/npu_direct`
 而正常），见 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0D。本目录的 `kernel_*.omc` 只用于
 设备端独立测试和逐核 golden；`chain_plan.txt` 仍按 26 步书写，两种执行方式共用同一份边界张量参考。
+
+XE90 不能加载 `.omc`。链目录里没有 `phase_*.omc` 时，应用改用同名的 `phase_*.om`（由 `build_chain_xe90.sh`
+生成，图与 X90 相同）。两台设备上 `.om` 与 `.omc` 的输入顺序都与 `chain_plan.txt` 一致，所以应用按位置写入输入。
+XE90 上 6 个 phase 合计约 1.0–1.3 s，采样在主机上约 0.64–0.99 s；应用内前景蒙版热调用约 2.5 s（ORT 约 11.9 s），
+蒙版与 ORT 的阈值一致率 99.87%、IoU 0.996。详见 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0F。
 
 `build_birefnet_chain.sh` 还会在编译前对 `phase_0.onnx` 做两步精确改写（主机 ORT 校验 maxdiff 0）：
 `birefnet_patch_merging_rewrite.py`（Patch Merging 改恒等卷积）和 `birefnet_window_pad_rewrite.py`

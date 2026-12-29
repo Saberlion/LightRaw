@@ -584,7 +584,9 @@ impl AiModels {
         };
         load_once(&self.birefnet, || {
             #[cfg(target_env = "ohos")]
-            if self.npu_backend && self.omc_supported() {
+            // the chain directory decides: `phase_*.omc` on X90, `phase_*.om`
+            // on XE90 (the same graphs; both devices run the sampling on the host)
+            if self.npu_backend {
                 if let Some(session) = self.birefnet_cann_session(filename) {
                     return Ok(session);
                 }
