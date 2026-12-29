@@ -7,6 +7,46 @@ use core::ffi;
 use core::mem;
 use core::ptr;
 
+/// OpenHarmony workaround for the Maleoon drivers (RapidRAW, 2026-12-29; Kirin
+/// X90 `vulkan.hvgr_v210.so`, XE90 `libmaleoon_v300.so`, Mate 80
+/// `libmaleoon_v200.so`): `vkCreateDescriptorSetLayout` frees an uninitialised
+/// pointer when the pNext chain carries a
+/// `VkDescriptorSetLayoutBindingFlagsCreateInfoEXT` whose `bindingCount` is 0
+/// while `pBindingFlags` is not NULL. wgpu-hal sends exactly that for every
+/// empty bind group layout: it pushes the struct unconditionally and
+/// `Vec::new().as_ptr()` is a dangling, non-NULL pointer. That crashed the
+/// first device creation in roughly a tenth of cold starts on Mate 80 and on
+/// every start on X90/XE90. A pointer to zero bindings is never dereferenced,
+/// so hand the driver NULL copies instead. Only the head of the pNext chain is
+/// inspected: wgpu-hal pushes nothing else onto this struct.
+///
+/// # Safety
+///
+/// `create_info` and every node of its pNext chain must be valid for reads.
+#[cfg(target_env = "ohos")]
+unsafe fn ohos_empty_layout<'a>(
+    create_info: &vk::DescriptorSetLayoutCreateInfo<'a>,
+) -> (
+    vk::DescriptorSetLayoutCreateInfo<'a>,
+    Option<vk::DescriptorSetLayoutBindingFlagsCreateInfo<'a>>,
+) {
+    let mut info = *create_info;
+    if info.binding_count == 0 {
+        info.p_bindings = ptr::null();
+    }
+    let node = info.p_next as *const vk::DescriptorSetLayoutBindingFlagsCreateInfo<'a>;
+    if node.is_null()
+        || (*node).s_type != vk::StructureType::DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO_EXT
+        || (*node).binding_count != 0
+        || (*node).p_binding_flags.is_null()
+    {
+        return (info, None);
+    }
+    let mut node = *node;
+    node.p_binding_flags = ptr::null();
+    (info, Some(node))
+}
+
 /// <https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/VkDevice.html>
 #[derive(Clone)]
 pub struct Device {
@@ -1563,6 +1603,16 @@ impl Device {
         create_info: &vk::DescriptorSetLayoutCreateInfo<'_>,
         allocation_callbacks: Option<&vk::AllocationCallbacks<'_>>,
     ) -> VkResult<vk::DescriptorSetLayout> {
+        #[cfg(target_env = "ohos")]
+        let (mut create_info, binding_flags) = unsafe { ohos_empty_layout(create_info) };
+        #[cfg(target_env = "ohos")]
+        let create_info = match &binding_flags {
+            Some(node) => {
+                create_info.p_next = ptr::from_ref(node) as *const ffi::c_void;
+                &create_info
+            }
+            None => &create_info,
+        };
         let mut layout = mem::MaybeUninit::uninit();
         (self.device_fn_1_0.create_descriptor_set_layout)(
             self.handle(),
