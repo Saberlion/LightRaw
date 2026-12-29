@@ -404,9 +404,9 @@
                    {
                        "list":  "npu",
                        "file":  "efficientsam3_ev_m_decoder_tf.omc",
-                       "note":  "79.2 MB  ESAM3 decoder transformer — X90 (1.80 s vs 2.41 s CPU); XE90 rejects form-16 -\u003e next entry",
-                       "bytes":  79304810,
-                       "sha256":  "f65181ead9ddff66d82bcb42dd031237fac96a2f06e8d1525b88b16efdb66c8d"
+                       "note":  "80.7 MB  ESAM3 decoder transformer — X90 (bias Tile -\u003e transposed constant MatMul; 1.19 s vs 2.41 s CPU); XE90 rejects form-16 -\u003e next entry",
+                       "bytes":  80731499,
+                       "sha256":  "174c20551ad7aaea49b20510ea1d2f09bc055fa3b601ad22fbc42d5960a9d287"
                    },
                    {
                        "list":  "npu",

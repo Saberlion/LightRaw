@@ -7,6 +7,7 @@ param([string]$Model, [string]$Target = '7QB0126509000017', [int]$Tail = 12, [st
 $ErrorActionPreference = 'Continue'
 $repo = 'C:\workspace\LightRaw'
 $name = [IO.Path]::GetFileNameWithoutExtension($Model)
+$ext = [IO.Path]::GetExtension($Model)   # .om or .omc
 hdc -t $Target shell "rm -rf $Dev; mkdir -p $Dev/prof; rm -f /data/vendor/hiai/profiling/*.prof" 2>$null | Out-Null
 foreach ($f in @($Model, "$repo\tmp-npu\devbin\om_run_perf_prof", "$repo\tmp-npu\devbin\om_contract")) {
   hdc -t $Target file send $f "$Dev/$([IO.Path]::GetFileName($f) -replace '_prof$','')" 2>&1 | Out-Null
@@ -14,12 +15,12 @@ foreach ($f in @($Model, "$repo\tmp-npu\devbin\om_run_perf_prof", "$repo\tmp-npu
 hdc -t $Target shell "cd $Dev && chmod 755 om_run_perf om_contract" 2>$null | Out-Null
 $sizes = @()
 function ProfSet { @(hdc -t $Target shell "ls /data/vendor/hiai/profiling/ 2>/dev/null" 2>$null | Where-Object { $_ -match '\.prof' } | ForEach-Object { "$_" }) }
-foreach ($line in (hdc -t $Target shell "cd $Dev && ./om_contract $name.om" 2>&1)) {
+foreach ($line in (hdc -t $Target shell "cd $Dev && ./om_contract $name$ext" 2>&1)) {
   if ("$line" -match '^\s*IN\[\d+\].*bytes=(\d+)') { $sizes += [int64]$Matches[1] }
 }
 $files = @(); for ($i = 0; $i -lt $sizes.Count; $i++) { $files += "in$i.bin"; hdc -t $Target shell "dd if=/dev/zero of=$Dev/in$i.bin bs=$($sizes[$i]) count=1 2>/dev/null" 2>$null | Out-Null }
 $before = ProfSet
-$run = hdc -t $Target shell "cd $Dev && export LD_LIBRARY_PATH=/system/lib64/platformsdk:/system/lib64/ndk:/system/lib64:/vendor/lib64:$Dev; OM_PROFILE_DIR=$Dev/prof ./om_run_perf $name.om out $($files -join ' ') 2>&1 | grep 'Run ='" 2>&1 | ForEach-Object { "$_" }
+$run = hdc -t $Target shell "cd $Dev && export LD_LIBRARY_PATH=/system/lib64/platformsdk:/system/lib64/ndk:/system/lib64:/vendor/lib64:$Dev; OM_PROFILE_DIR=$Dev/prof ./om_run_perf $name$ext out $($files -join ' ') 2>&1 | grep 'Run ='" 2>&1 | ForEach-Object { "$_" }
 "$name : $run"
 $new = @()
 for ($try = 0; $try -lt 20 -and $new.Count -eq 0; $try++) {

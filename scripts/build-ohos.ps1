@@ -656,7 +656,7 @@ try {
     'sam_vit_b_chain_blk11_chunk3_om.om',    # 5.7 MB   chain: global blk11 chunk3
     'sam_vit_b_chain_blk11_post_om.om',      # 11.8 MB  chain: global blk11 post
     'sam_vit_b_chain_seg12_om.om',           # 1.6 MB   chain: neck (embeddings out)
-    'efficientsam3_ev_m_decoder_tf.omc',     # 79.2 MB  ESAM3 decoder transformer — X90 (1.80 s vs 2.41 s CPU); XE90 rejects form-16 -> next entry
+    'efficientsam3_ev_m_decoder_tf.omc',     # 80.7 MB  ESAM3 decoder transformer — X90 (bias Tile -> transposed constant MatMul; 1.19 s vs 2.41 s CPU); XE90 rejects form-16 -> next entry
     'efficientsam3_ev_m_decoder_tf.om',      # 148.3 MB ESAM3 decoder transformer — XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)
     'osor_sdxl_encoder_x90.omc',             #  69.3 MB  OSOR-SDXL object-removal encoder — X90 only (.omc); fp32 graph + scalar x1 Mul after each InstanceNorm to defeat the OMG instancenorm_mul_add fusion bug (cos 0.999499, 1.15 s vs 11.8 s CPU; docs/npu/OBJECT_REMOVAL_OSOR.md §7.6)
     'osor_sdxl_decoder_x90.omc'              # 100.2 MB  OSOR-SDXL object-removal decoder — X90 only (.omc); same rewrite (cos 0.999949, 2.36 s vs 25.6 s CPU); the UNet stays on ORT
