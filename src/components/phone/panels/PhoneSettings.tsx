@@ -63,6 +63,7 @@ import { Theme } from '../../../types/settings';
 import { useOsPlatform } from '../../../hooks/useOsPlatform';
 import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { releaseEscapeHandler, useUIStore } from '../../../store/useUIStore';
 import { DEFAULT_SPEED_EDIT_ADJUSTMENTS, SPEED_EDIT_ADJUSTMENTS } from '../../../utils/adjustments';
 import {
   formatKeyCode,
@@ -1111,41 +1112,36 @@ export default function PhoneSettings({
 
   // Back gesture / Esc pops the sub-page stack before leaving the tab. The
   // OHOS back chain (useAndroidBackHandler) dispatches a synthetic Escape on
-  // `window` as its last step, and the global shortcut handler listens for
-  // that same key on `window` too ("Escape in the library -> go home"). Both
-  // listeners sit on ONE target, so `stopPropagation()` cannot keep the global
-  // one from running: it registers first and used to win, which sent a back
-  // gesture on a sub-page straight to the welcome page
-  // (BUG-2026-12-30-P03). Listening in the capture phase runs before the
-  // bubble-phase listeners on the same target, and `stopImmediatePropagation()`
-  // then holds the rest of that target's listeners.
-  // Deliberately NOT a UI-store token: phone state tokens are gate-restricted
-  // to the four published ones, so the stack stays local to phone space.
+  // `window` as its last step, which the global shortcut handler would turn
+  // into "Escape in the library -> go home". The page handles that key
+  // through the UI store's custom escape handler instead of a window listener
+  // of its own (see the effect below). The sub-page stack itself stays local
+  // to phone space: phone state tokens are gate-restricted to the four
+  // published ones.
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+    const onEscape = () => {
       // A keybind row recording consumes Escape itself (capture phase,
       // stopPropagation); this guard covers any recorder that forgets to.
       if (recordingAction) return;
       if (page !== 'root') {
-        event.stopPropagation();
-        event.stopImmediatePropagation();
         goRoot();
         return;
       }
       // Root page. Welcome-splash host: the page is an overlay over the
       // splash, so back dismisses it via onBack. Tab-shell host: onBack is
       // not passed there (no back button — the pill nav owns navigation);
-      // onLeave, when provided, returns to the previous tab instead of
-      // falling through to the library's "Escape -> go home".
+      // onLeave returns to the previous tab. Without either, the gesture is
+      // swallowed here rather than falling through to "go home".
       const leave = onBack ?? onLeave;
-      if (!leave) return;
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      leave();
+      leave?.();
     };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    // The global shortcut handler consults the UI store's custom escape
+    // handler before its own "Escape in the library -> go home" branch. A
+    // window listener of our own could not win that race (both sit on the
+    // same target, and capture-phase listening did not help on device)
+    // (BUG-2026-12-30-P03).
+    useUIStore.getState().setCustomEscapeHandler(onEscape);
+    return () => releaseEscapeHandler(onEscape);
   }, [page, goRoot, recordingAction, onBack, onLeave]);
 
   /* -------------------------------------------------------------------------
