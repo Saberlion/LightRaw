@@ -251,6 +251,45 @@ impl CameraToWorking {
     }
 }
 
+/// Conservative peak estimate of the CPU (rawler) develop for one frame:
+/// the pipeline keeps several whole-frame float buffers alive at once
+/// (linearized mosaic, 3-channel camera plane, output RGB and the demosaic
+/// intermediates). 48 bytes per pixel matches the ~5 GB process peak measured
+/// for a 101.9 MP frame on a 12 GB device (test-assets R7, D-TA-02).
+const CPU_DEVELOP_BYTES_PER_PIXEL: u64 = 48;
+
+/// Headroom kept free on top of the develop estimate for the rest of the
+/// process and for the system.
+const CPU_DEVELOP_HEADROOM_BYTES: u64 = 1 << 30;
+
+/// Whether a full-resolution CPU develop of a `width` x `height` frame fits
+/// in the memory that is available right now. Unknown availability (the
+/// probe failed) never blocks the develop.
+fn cpu_develop_fits_memory(width: u64, height: u64) -> bool {
+    let estimate = width
+        .saturating_mul(height)
+        .saturating_mul(CPU_DEVELOP_BYTES_PER_PIXEL)
+        .saturating_add(CPU_DEVELOP_HEADROOM_BYTES);
+    let mut sys = match sysinfo::System::new() {
+        Ok(sys) => sys,
+        Err(_) => sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing())
+            .expect("sysinfo must support this platform"),
+    };
+    sys.refresh_memory();
+    let available = sys.available_memory();
+    if available == 0 || available >= estimate {
+        return true;
+    }
+    log::warn!(
+        "CPU develop of a {}x{} frame needs about {} MiB but only {} MiB of memory are available",
+        width,
+        height,
+        estimate >> 20,
+        available >> 20
+    );
+    false
+}
+
 pub struct Developed {
     pub image: DynamicImage,
     pub capture: Capture,
@@ -441,6 +480,23 @@ pub fn develop_raw_image(
                 camera_match,
             });
         }
+    }
+
+    // CPU fallback memory gate. The CPU develop keeps several whole-frame
+    // float buffers alive at once (linearized mosaic, 3-channel camera plane,
+    // output RGB, demosaic intermediates). On a low-memory device - an
+    // 11.9 GB phone opening a 101.9 MP file - the peak exceeded what the
+    // system could provide and the process was killed mid-develop, although
+    // the embedded-preview fallback below would have produced a usable image
+    // (BUG-2026-12-30-P01). Decide up front and fail with a recognisable
+    // message so the caller takes that fallback. The fast (binned) develop
+    // used for thumbnails is never gated.
+    if !fast_demosaic && !cpu_develop_fits_memory(raw_image.width as u64, raw_image.height as u64) {
+        return Err(anyhow!(
+            "Not enough free memory to develop this RAW file on the CPU ({}x{})",
+            raw_image.width,
+            raw_image.height
+        ));
     }
 
     check_cancel()?;
