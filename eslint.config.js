@@ -23,6 +23,8 @@ module.exports = [
       'src-tauri/rawler/**',
       'src-tauri/vendor/**',
       'data/**',
+      // Local QA evidence folders (HAPs, device dumps, probe scripts)
+      'qa-*/**',
     ],
   },
   jsRecommendedForTs,
