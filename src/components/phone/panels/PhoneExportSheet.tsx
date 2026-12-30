@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import BottomSheet from '../BottomSheet';
@@ -78,6 +78,24 @@ export default function PhoneExportSheet({ onClose, isBatch = false }: PhoneExpo
     }
     onClose();
   };
+
+  // Auto-close on completion (the contract in the component comment above).
+  // Keyed off the transition INTO Success from a running state: `exportState`
+  // keeps the last run's `Success` after the sheet closes, so a mount-time
+  // check alone would close a freshly reopened sheet at once. Until this
+  // existed the sheet stayed open after a batch export and the grid kept its
+  // multi-selection (BUG-2026-12-30-P05).
+  const previousStatus = useRef(exportState.status);
+  useEffect(() => {
+    const wasRunning =
+      previousStatus.current === Status.Exporting || previousStatus.current === Status.Cancelling;
+    previousStatus.current = exportState.status;
+    if (!ownsSheet || !wasRunning || exportState.status !== Status.Success) return;
+    if (isBatch && useLibraryStore.getState().multiSelectedPaths.length > 0) {
+      useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
+    }
+    onClose();
+  }, [exportState.status, ownsSheet, isBatch, onClose]);
 
   if (!ownsSheet) return null;
 

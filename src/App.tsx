@@ -1436,7 +1436,11 @@ function App() {
                               <Suspense fallback={null}>
                                 <PhoneSettings
                                   appSettings={appSettings}
-                                  onBack={() => setUI({ phoneTab: 'gallery' })}
+                                  // No back button inside the tab shell: the
+                                  // pill nav owns leaving the page. The system
+                                  // back gesture on the root page still
+                                  // returns to the gallery tab (onLeave).
+                                  onLeave={() => setUI({ phoneTab: 'gallery' })}
                                   onLibraryRefresh={handleLibraryRefresh}
                                   onSettingsChange={handleSettingsChange}
                                   rootPaths={rootPaths}

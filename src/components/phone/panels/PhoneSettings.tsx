@@ -284,7 +284,14 @@ type PhoneSettingsPage =
 
 export interface PhoneSettingsProps {
   appSettings: any;
-  onBack(): void;
+  /** Welcome-splash host only: dismisses the settings overlay. */
+  onBack?(): void;
+  /**
+   * Tab-shell host only: the system back gesture on the ROOT page leaves the
+   * settings tab (e.g. back to the previous tab). The root page shows no back
+   * button for it — the pill nav owns leaving the page.
+   */
+  onLeave?(): void;
   onLibraryRefresh(): void;
   onSettingsChange(settings: any): Promise<void>;
   rootPaths: string[];
@@ -612,6 +619,7 @@ const MiniKey = ({ code, osPlatform }: { code: string; osPlatform: string }) => 
 export default function PhoneSettings({
   appSettings,
   onBack,
+  onLeave,
   onLibraryRefresh,
   onSettingsChange,
   rootPaths,
@@ -1103,37 +1111,42 @@ export default function PhoneSettings({
 
   // Back gesture / Esc pops the sub-page stack before leaving the tab. The
   // OHOS back chain (useAndroidBackHandler) dispatches a synthetic Escape on
-  // `window` as its last step — this listener sits exactly there. Deliberately
-  // NOT a UI-store token: phone state tokens are gate-restricted to the four
-  // published ones, so the stack stays local to phone space.
+  // `window` as its last step, and the global shortcut handler listens for
+  // that same key on `window` too ("Escape in the library -> go home"). Both
+  // listeners sit on ONE target, so `stopPropagation()` cannot keep the global
+  // one from running: it registers first and used to win, which sent a back
+  // gesture on a sub-page straight to the welcome page
+  // (BUG-2026-12-30-P03). Listening in the capture phase runs before the
+  // bubble-phase listeners on the same target, and `stopImmediatePropagation()`
+  // then holds the rest of that target's listeners.
+  // Deliberately NOT a UI-store token: phone state tokens are gate-restricted
+  // to the four published ones, so the stack stays local to phone space.
   useEffect(() => {
-    if (page === 'root') return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       // A keybind row recording consumes Escape itself (capture phase,
       // stopPropagation); this guard covers any recorder that forgets to.
       if (recordingAction) return;
+      if (page !== 'root') {
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        goRoot();
+        return;
+      }
+      // Root page. Welcome-splash host: the page is an overlay over the
+      // splash, so back dismisses it via onBack. Tab-shell host: onBack is
+      // not passed there (no back button — the pill nav owns navigation);
+      // onLeave, when provided, returns to the previous tab instead of
+      // falling through to the library's "Escape -> go home".
+      const leave = onBack ?? onLeave;
+      if (!leave) return;
       event.stopPropagation();
-      goRoot();
+      event.stopImmediatePropagation();
+      leave();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [page, goRoot, recordingAction]);
-
-  // Welcome-splash host: there the root page is an overlay over the splash, so
-  // the back gesture (synthetic Escape from the OHOS back chain) must dismiss
-  // it via onBack. Inside the tab shell onBack is undefined and the pill nav
-  // owns navigation.
-  useEffect(() => {
-    if (!onBack || page !== 'root') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      onBack();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onBack, page]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [page, goRoot, recordingAction, onBack, onLeave]);
 
   /* -------------------------------------------------------------------------
    * Sub-page chrome
@@ -2548,6 +2561,13 @@ export default function PhoneSettings({
     subPage(
       t('settings.about.title'),
       <>
+        {appVersion && (
+          <div className="rounded-2xl bg-surface px-4 py-3.5">
+            <Text variant={TextVariants.heading} className="block">
+              {t('library.splash.version', { version: appVersion })}
+            </Text>
+          </div>
+        )}
         <RowCard>
           {isOhos ? (
             <>

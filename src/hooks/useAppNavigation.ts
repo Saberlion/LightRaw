@@ -711,10 +711,10 @@ export function useAppNavigation({ importFilesRef, refs }: AppNavigationProps) {
           );
           toast.info(i18n.t('library.toasts.regrantNeeded'));
           const repicked = await invoke<string | null>(Invokes.PickOhosFolder);
+          const underRoot = (p: string, root: string) =>
+            p === root || p.startsWith(root.endsWith('/') ? root : root + '/');
 
           if (repicked) {
-            const underRoot = (p: string, root: string) =>
-              p === root || p.startsWith(root.endsWith('/') ? root : root + '/');
             rootFolders = alive.filter((r) => !underRoot(r, repicked) && !underRoot(repicked, r));
             rootFolders.push(repicked);
             if (!pathToSelect.startsWith('Album: ') && !rootFolders.some((r) => underRoot(pathToSelect, r))) {
@@ -737,7 +737,20 @@ export function useAppNavigation({ importFilesRef, refs }: AppNavigationProps) {
             handleGoHome();
             return;
           } else {
+            // Picker cancelled: keep only the roots that are still readable.
+            // The dead ones must not linger in the saved roots, and a
+            // remembered folder under one of them must not be restored as
+            // the current folder (it would show as an empty "0/0" library).
             rootFolders = alive;
+            if (!pathToSelect.startsWith('Album: ') && !rootFolders.some((r) => underRoot(pathToSelect, r))) {
+              pathToSelect = rootFolders[0];
+            }
+            // The startup preload resolved against dead roots (empty trees);
+            // drop it so the restore below loads fresh data.
+            preloadedDataRef.current = undefined;
+            if (appSettings) {
+              await handleSettingsChange({ ...appSettings, rootFolders });
+            }
           }
         }
       }
@@ -749,8 +762,11 @@ export function useAppNavigation({ importFilesRef, refs }: AppNavigationProps) {
       // entire failure chain of porting doc §6.40). The app-internal library
       // root is the recommended default. Warn once — not on every launch.
       const isFuseUserStorage = (p: string) => p.startsWith('/storage/Users/') || p.startsWith('/storage/media/');
-      if (rootFolders.some(isFuseUserStorage) && !localStorage.getItem('lightraw.fuse-root-notice')) {
-        localStorage.setItem('lightraw.fuse-root-notice', '1');
+      // The "shown" flag lives in the app settings, not in localStorage: the
+      // webview storage did not survive cold starts on an OHOS phone and the
+      // notice came back on every launch (BUG-2026-12-30-P06).
+      if (appSettings && rootFolders.some(isFuseUserStorage) && !appSettings.fuseRootNoticeShown) {
+        await handleSettingsChange({ ...appSettings, fuseRootNoticeShown: true });
         toast.info(i18n.t('library.toasts.fuseRootNotice'), { autoClose: 10000 });
       }
 

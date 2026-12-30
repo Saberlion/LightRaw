@@ -121,6 +121,8 @@ export interface AppSettings {
   uiScale?: number;
   highResZoomMultiplier?: number;
   enableLivePreviews?: boolean;
+  /** One-shot "cloud-synced library root" notice already shown (persisted server-side). */
+  fuseRootNoticeShown?: boolean;
   livePreviewQuality?: string;
   exportWorkerThreads?: number;
   exportMemoryLimit?: number;

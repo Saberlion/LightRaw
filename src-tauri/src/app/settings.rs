@@ -690,6 +690,13 @@ pub struct AppSettings {
     pub live_preview_quality: Option<String>,
     #[serde(default)]
     pub ohos_live_preview_default_v1: Option<bool>,
+    /// The one-shot "cloud-synced library root" notice
+    /// (library.toasts.fuseRootNotice) has already been shown. Persisted here
+    /// rather than in webview localStorage, which did not survive cold starts
+    /// on OHOS phones and let the notice return on every launch
+    /// (BUG-2026-12-30-P06).
+    #[serde(default)]
+    pub fuse_root_notice_shown: Option<bool>,
     pub sort_criteria: Option<SortCriteria>,
     pub filter_criteria: Option<FilterCriteria>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1016,6 +1023,7 @@ impl Default for AppSettings {
             // knowable at compile time. See ohos_live_preview_default_v1.
             enable_live_previews: Some(true),
             live_preview_quality: Some("high".to_string()),
+            fuse_root_notice_shown: None,
             sort_criteria: None,
             filter_criteria: None,
             library_filter: None,
