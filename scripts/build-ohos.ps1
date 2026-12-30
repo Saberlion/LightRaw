@@ -318,6 +318,19 @@ if ((Test-Path $genEtsEntry) -and (Test-Path $genEtsPages)) {
   Write-Host 'OHOS ArkTS bridge synced from src-tauri/ohos (module.json5 + EntryAbility + Index)'
 }
 
+# ---------- 2.93 disable ArkWeb page-level pinch-zoom ----------
+# The editor's canvas has its own pointer-based pinch-zoom. ArkWeb's Web
+# component defaults to zoomAccess(true), which also zooms the whole page when
+# two fingers pinch over the analysis/waveform panel (the viewport meta alone
+# does not stop it). Patch the installed @ohos-rs/ability Web builder before
+# hvigor compiles the ArkTS sources.
+$webviewPatch = Join-Path $PSScriptRoot 'patch-ohos-webview-zoom.ps1'
+if (Test-Path $webviewPatch) {
+  & $webviewPatch
+} else {
+  Fail "missing tracked OHOS WebView patch: $webviewPatch"
+}
+
 # ---------- 3. build (single cargo stage; cargo/ohrs/hvigor failures all surface via exit code) ----------
 if (-not $SkipBuild) {
   # Release-profile LTO override (default thin): Cargo.toml pins fat `lto = true` +
