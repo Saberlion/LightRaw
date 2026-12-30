@@ -5,6 +5,28 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>LightRaw</title>
+    <script>
+      // First-paint background for OHOS/Android (BUG-2026-12-30-E01). The window
+      // is transparent and the page paints no background of its own, so until
+      // the app bundle applies the theme the webview shows its default white:
+      // a 0.4-0.5 s white flash on every dark-mode cold start. Desktop keeps the
+      // transparent page (rounded/transparent windows); elsewhere paint the
+      // document background with the colour the theme will use - the one the
+      // app recorded last (useAppInitialization), else the OS colour scheme.
+      (function () {
+        if (!/OpenHarmony|ArkWeb|Android/i.test(navigator.userAgent)) return;
+        var dark = 'rgb(24, 24, 24)';
+        var light = 'rgb(238, 238, 238)';
+        var bg = window.matchMedia('(prefers-color-scheme: dark)').matches ? dark : light;
+        try {
+          var saved = localStorage.getItem('lightraw.bg-primary');
+          if (saved) bg = saved;
+        } catch (e) {
+          /* storage unavailable: fall back to the OS colour scheme */
+        }
+        document.documentElement.style.backgroundColor = bg;
+      })();
+    </script>
   </head>
 
   <body>
