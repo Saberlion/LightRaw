@@ -2308,6 +2308,7 @@
     "toasts": {
       "fuseRootNotice": "",
       "gallerySaveRejected": "",
+      "importComplete": "اكتمل الاستيراد!",
       "importDuplicate": "",
       "importEmptyFile": "",
       "importFailed": "",

@@ -2147,6 +2147,7 @@
     "toasts": {
       "fuseRootNotice": "Le cartelle sincronizzate con il cloud (es. Download) possono contenere stub di file vuoti che appaiono come segnaposto danneggiati; la loro autorizzazione di accesso va riattivata a ogni avvio. Per le importazioni è consigliata la libreria integrata.",
       "gallerySaveRejected": "Il salvataggio nella galleria è stato rifiutato.",
+      "importComplete": "Importazione completata!",
       "importDuplicate": "Un file con lo stesso nome esiste già nella libreria: l'importazione è stata saltata.",
       "importEmptyFile": "Impossibile importare un file vuoto (0 byte).",
       "importFailed": "Importazione non riuscita: {{err}}",

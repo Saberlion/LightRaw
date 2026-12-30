@@ -1972,6 +1972,7 @@
     "toasts": {
       "fuseRootNotice": "",
       "gallerySaveRejected": "",
+      "importComplete": "İçe aktarma tamamlandı!",
       "importDuplicate": "",
       "importEmptyFile": "",
       "importFailed": "",

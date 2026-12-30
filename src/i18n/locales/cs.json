@@ -2231,6 +2231,7 @@
     "toasts": {
       "fuseRootNotice": "Složky synchronizované s cloudem (např. Download) mohou obsahovat prázdné zástupné soubory, které se zobrazují jako poškozené placeholdery, a jejich přístupová oprávnění je nutné při každém spuštění znovu aktivovat. Pro importy je doporučena vestavěná knihovna aplikace.",
       "gallerySaveRejected": "Uložení do galerie bylo zamítnuto.",
+      "importComplete": "Import dokončen!",
       "importDuplicate": "Soubor se stejným názvem už v knihovně existuje – import byl přeskočen.",
       "importEmptyFile": "Prázdný (0bajtový) soubor nelze importovat.",
       "importFailed": "Import se nezdařil: {{err}}",

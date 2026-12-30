@@ -1917,11 +1917,21 @@ pub fn get_supported_file_types() -> Result<serde_json::Value, String> {
         .chain(crate::decode::formats::OS_DECODED_EXTENSIONS)
         .copied()
         .collect();
+    // Same capability probe the library listing uses. A build without the
+    // video libraries (OHOS ships none) cannot decode or index video, and
+    // advertising the extensions made the import picker accept .mp4 files
+    // that landed in the library root as unusable entries
+    // (BUG-2026-12-30-X02).
+    let video_extensions: &[&str] = if crate::video::libav::get().is_some() {
+        crate::decode::formats::VIDEO_EXTENSIONS
+    } else {
+        &[]
+    };
 
     Ok(serde_json::json!({
         "raw": raw_extensions,
         "nonRaw": non_raw_extensions,
-        "video": crate::decode::formats::VIDEO_EXTENSIONS,
+        "video": video_extensions,
         "audio": crate::decode::formats::AUDIO_EXTENSIONS,
         "videoProject": [crate::decode::formats::VIDEO_PROJECT_EXTENSION]
     }))

@@ -2231,6 +2231,7 @@
     "toasts": {
       "fuseRootNotice": "Foldery synchronizowane z chmurą (np. Download) mogą zawierać wygaszone, puste pliki zastępcze, które pojawiają się jako uszkodzone miniatury, a ich uprawnienia dostępu trzeba reaktywować przy każdym uruchomieniu. Zalecaną lokalizacją importu jest wbudowana biblioteka aplikacji.",
       "gallerySaveRejected": "Zapis do galerii został odrzucony.",
+      "importComplete": "Importowanie zakończone!",
       "importDuplicate": "Plik o tej samej nazwie już istnieje w bibliotece — import został pominięty.",
       "importEmptyFile": "Nie można zaimportować pustego (0-bajtowego) pliku.",
       "importFailed": "Import nie powiódł się: {{err}}",

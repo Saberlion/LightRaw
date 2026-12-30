@@ -2063,6 +2063,7 @@
     "toasts": {
       "fuseRootNotice": "Cloud-gesynchroniseerde mappen (zoals Download) kunnen lege bestandsstubs bevatten die als kapotte tijdelijke afbeeldingen verschijnen; de toegangsverlening moet bij elke start opnieuw worden geactiveerd. Voor imports wordt de ingebouwde app-bibliotheek aanbevolen.",
       "gallerySaveRejected": "Het opslaan in de galerij is geweigerd.",
+      "importComplete": "Import voltooid!",
       "importDuplicate": "Er bestaat al een bestand met dezelfde naam in de bibliotheek - de import is overgeslagen.",
       "importEmptyFile": "Een leeg (0-byte) bestand kan niet worden geïmporteerd.",
       "importFailed": "Importeren mislukt: {{err}}",

@@ -2270,6 +2270,7 @@
     "toasts": {
       "fuseRootNotice": "Debesimis sinchronizuojami aplankai (pvz., Download) gali turėti į debesį iškeltų tuščių failų-atitikmenų, kurie rodomi kaip sugadinti pakaitalai, o jų prieigos teises reikia iš naujo aktyvuoti kiekvieną kartą paleidus. Importui rekomenduojama vidinė programos biblioteka.",
       "gallerySaveRejected": "Įrašymas į galeriją buvo atmestas.",
+      "importComplete": "Importas baigtas!",
       "importDuplicate": "Failas tokiu pačiu pavadinimu jau yra bibliotekoje – importas praleistas.",
       "importEmptyFile": "Tuščio (0 baitų) failo importuoti negalima.",
       "importFailed": "Importuoti nepavyko: {{err}}",

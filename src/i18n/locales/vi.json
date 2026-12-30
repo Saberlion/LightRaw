@@ -1949,6 +1949,7 @@
     "toasts": {
       "fuseRootNotice": "",
       "gallerySaveRejected": "",
+      "importComplete": "Nhập hoàn tất!",
       "importDuplicate": "",
       "importEmptyFile": "",
       "importFailed": "",

@@ -2147,6 +2147,7 @@
     "toasts": {
       "fuseRootNotice": "Les carpetes sincronitzades amb el núvol (p. ex., Download) poden contenir fitxers buits descarregats que es mostren com a marcadors trencats, i el seu permís d’accés s’ha de reactivar a cada inici. Es recomana la biblioteca integrada com a ubicació d’importació.",
       "gallerySaveRejected": "S'ha rebutjat el desat a la galeria.",
+      "importComplete": "Importació completada!",
       "importDuplicate": "Ja existeix un fitxer amb el mateix nom a la biblioteca - s'ha omès la importació.",
       "importEmptyFile": "No es pot importar un fitxer buit (0 bytes).",
       "importFailed": "La importació ha fallat: {{err}}",

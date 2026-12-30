@@ -2063,6 +2063,7 @@
     "toasts": {
       "fuseRootNotice": "Cloud-synchronisierte Ordner (z. B. Download) können ausgelagerte, leere Datei-Stubs enthalten, die als fehlerhafte Platzhalter erscheinen; deren Zugriffsberechtigung muss bei jedem Start neu aktiviert werden. Für Importe wird die integrierte App-Bibliothek empfohlen.",
       "gallerySaveRejected": "Das Speichern in der Galerie wurde abgelehnt.",
+      "importComplete": "Import abgeschlossen!",
       "importDuplicate": "Eine Datei mit diesem Namen existiert bereits in der Bibliothek – der Import wurde übersprungen.",
       "importEmptyFile": "Leere (0-Byte-)Datei kann nicht importiert werden.",
       "importFailed": "Import fehlgeschlagen: {{err}}",

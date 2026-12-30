@@ -2040,6 +2040,7 @@
     "toasts": {
       "fuseRootNotice": "云同步文件夹（如 Download）可能包含已卸载到云端的空文件占位，在应用中会显示为破损占位图，且其访问授权需在每次启动时重新激活。建议使用应用内置图库作为导入的默认位置。",
       "gallerySaveRejected": "已拒绝保存到图库。",
+      "importComplete": "导入完成！",
       "importDuplicate": "图库中已存在同名文件,已跳过导入。",
       "importEmptyFile": "无法导入空(0 字节)文件。",
       "importFailed": "导入失败：{{err}}",

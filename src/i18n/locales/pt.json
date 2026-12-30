@@ -2147,6 +2147,7 @@
     "toasts": {
       "fuseRootNotice": "Pastas sincronizadas com a nuvem (ex.: Download) podem conter arquivos vazios descarregados que aparecem como marcadores quebrados, e sua permissão de acesso precisa ser reativada a cada inicialização. A biblioteca integrada é o local recomendado para importações.",
       "gallerySaveRejected": "A gravação na galeria foi rejeitada.",
+      "importComplete": "Importação concluída!",
       "importDuplicate": "Já existe um ficheiro com o mesmo nome na biblioteca - a importação foi ignorada.",
       "importEmptyFile": "Não é possível importar um ficheiro vazio (0 bytes).",
       "importFailed": "Falha na importação: {{err}}",

@@ -2063,6 +2063,7 @@
     "toasts": {
       "fuseRootNotice": "Cloud-synced folders (e.g. Download) can contain offloaded, empty file stubs that show up as broken placeholders, and their access grant must be re-activated on every launch. The built-in app library is the recommended default location for imports.",
       "gallerySaveRejected": "The save to the gallery was rejected.",
+      "importComplete": "Import complete!",
       "importDuplicate": "A file with the same name already exists in the library - the import was skipped.",
       "importEmptyFile": "Cannot import an empty (0-byte) file.",
       "importFailed": "Import failed: {{err}}",

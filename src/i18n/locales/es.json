@@ -2147,6 +2147,7 @@
     "toasts": {
       "fuseRootNotice": "Las carpetas sincronizadas con la nube (p. ej., Download) pueden contener archivos vacíos descargados que se muestran como marcadores rotos, y su permiso de acceso debe reactivarse en cada inicio. Se recomienda la biblioteca integrada como ubicación de importación.",
       "gallerySaveRejected": "Se rechazó el guardado en la galería.",
+      "importComplete": "¡Importación completada!",
       "importDuplicate": "Ya existe un archivo con el mismo nombre en la biblioteca: se omitió la importación.",
       "importEmptyFile": "No se puede importar un archivo vacío (0 bytes).",
       "importFailed": "Error al importar: {{err}}",

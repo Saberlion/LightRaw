@@ -555,6 +555,13 @@ export function useTauriListeners({
           // has to survive until the next import-start resets the state.
           if (useProcessStore.getState().importState.status !== Status.Error) {
             useProcessStore.getState().setImportState({ status: Status.Success });
+            // Desktop shows the result inside the import modal. OHOS and
+            // Android start imports straight from the picker (no modal), so a
+            // completed import used to give no feedback at all
+            // (BUG-2026-12-30-X05).
+            if (!useUIStore.getState().isImportModalOpen) {
+              toast.success(t('library.toasts.importComplete'));
+            }
           }
           refs.current.refreshAllFolderTrees();
           const currentPath = useLibraryStore.getState().currentFolderPath;

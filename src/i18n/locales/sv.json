@@ -2072,6 +2072,7 @@
     "toasts": {
       "fuseRootNotice": "Molnsynkroniserade mappar (t.ex. Download) kan innehålla avlastade tomma filstubbar som visas som trasiga platshållare, och deras åtkomstbehörighet måste återaktiveras vid varje start. För importer rekommenderas det inbyggda appbiblioteket.",
       "gallerySaveRejected": "Sparandet till galleriet avslogs.",
+      "importComplete": "Import klar!",
       "importDuplicate": "En fil med samma namn finns redan i biblioteket - importen hoppades över.",
       "importEmptyFile": "En tom (0-byte) fil kan inte importeras.",
       "importFailed": "Importen misslyckades: {{err}}",

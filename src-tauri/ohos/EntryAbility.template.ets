@@ -1089,7 +1089,7 @@ export default class EntryAbility extends RustAbility {
         this.pickFolder(requestId, resolvePickFolder);
         break;
       case 'pick_files':
-        this.pickFiles(req, requestId, resolvePickFiles);
+        this.pickFiles(req, requestId, resolvePickFiles, resolvePickFilesEx);
         break;
       case 'pick_gallery_images':
         this.pickGalleryImages(req, requestId, resolvePickFiles, resolvePickFilesEx);
@@ -1481,7 +1481,12 @@ export default class EntryAbility extends RustAbility {
     });
   }
 
-  private pickFiles(req: Record<string, Object>, requestId: number, resolvePickFiles: ESObject): void {
+  private pickFiles(
+    req: Record<string, Object>,
+    requestId: number,
+    resolvePickFiles: ESObject,
+    resolvePickFilesEx: ESObject,
+  ): void {
     const extensions: Array<string> = (req['extensions'] as Array<string>) ?? [];
     const maxSelect: number = (req['maxSelect'] as number) ?? 500;
     const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
@@ -1528,6 +1533,20 @@ export default class EntryAbility extends RustAbility {
         }
       }
       console.info(`[RapidRAW] pick_files -> ${staged.length} staged file(s)`);
+      if (uris.length > 0 && staged.length === 0) {
+        // Every picked file failed to stage (e.g. a 0-byte cloud stub that
+        // MediaAssetManager rejects with 14000011). Resolving with [] made the
+        // frontend treat the pick as "user cancelled" and the import failed
+        // without any feedback (BUG-2026-12-30-X04). Resolve through the
+        // error-aware resolver instead so the import chain shows a toast.
+        resolvePickFilesEx(
+          requestId,
+          false,
+          staged,
+          'Failed to open the picked file(s). The source may be an empty or offloaded placeholder - please transfer it again and retry.',
+        );
+        return;
+      }
       resolvePickFiles(requestId, staged);
     }).catch((e: BusinessError) => {
       console.error(`[RapidRAW] file picker failed: ${JSON.stringify(e)}`);
@@ -2272,4 +2291,3 @@ export default class EntryAbility extends RustAbility {
     }
   }
 }
-

@@ -2148,6 +2148,7 @@
     "toasts": {
       "fuseRootNotice": "Les dossiers synchronisés avec le cloud (ex. Download) peuvent contenir des fichiers vides déchargés qui s’affichent comme des vignettes cassées ; leur autorisation d’accès doit être réactivée à chaque lancement. La bibliothèque intégrée est l’emplacement d’import recommandé.",
       "gallerySaveRejected": "L'enregistrement dans la galerie a été refusé.",
+      "importComplete": "Importation terminée !",
       "importDuplicate": "Un fichier du même nom existe déjà dans la bibliothèque - l'import a été ignoré.",
       "importEmptyFile": "Impossible d'importer un fichier vide (0 octet).",
       "importFailed": "Échec de l'importation : {{err}}",

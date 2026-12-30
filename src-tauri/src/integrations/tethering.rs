@@ -109,8 +109,14 @@ mod ohos_usb {
     /// All usbfs device nodes as "BBB/DDD" (bus/dev, zero padded), sorted.
     pub fn scan_nodes() -> Vec<String> {
         let mut nodes = Vec::new();
-        let Ok(buses) = fs::read_dir(USBFS_ROOT) else {
-            return nodes;
+        let buses = match fs::read_dir(USBFS_ROOT) {
+            Ok(buses) => buses,
+            Err(e) => {
+                log::info!(
+                    "[tether-ohos] no usbfs device nodes under {USBFS_ROOT} (read_dir: {e})"
+                );
+                return nodes;
+            }
         };
         for bus in buses.flatten() {
             let bus_name = bus.file_name().to_string_lossy().into_owned();
@@ -126,6 +132,12 @@ mod ohos_usb {
             }
         }
         nodes.sort();
+        if nodes.is_empty() {
+            // Diagnostic contract of TC-TETHER-05: "no camera" must be
+            // attributable to an empty usbfs, not to a silent scan
+            // (BUG-2026-12-30-X06).
+            log::info!("[tether-ohos] no usbfs device nodes under {USBFS_ROOT}");
+        }
         nodes
     }
 
