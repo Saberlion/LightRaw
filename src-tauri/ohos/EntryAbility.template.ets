@@ -1531,6 +1531,15 @@ export default class EntryAbility extends RustAbility {
             console.error(`[RapidRAW] pick_files: staging copy failed for ${rawUri}`);
           }
         }
+        if (staged.length === 0) {
+          // Nothing was staged: drop the per-request directory too, otherwise
+          // empty pick_<id> directories pile up (BUG-2026-12-30-E03).
+          try {
+            fs.rmdirSync(stagingDir);
+          } catch (e) {
+            console.warn(`[RapidRAW] pick_files: could not remove empty staging dir ${stagingDir}`);
+          }
+        }
       }
       console.info(`[RapidRAW] pick_files -> ${staged.length} staged file(s)`);
       if (uris.length > 0 && staged.length === 0) {

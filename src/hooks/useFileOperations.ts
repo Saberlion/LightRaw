@@ -20,7 +20,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { ImageFlag } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Status } from '../types/export';
-import { setOhosImportStaging } from '../utils/ohosImportStaging';
+import { removeOhosImportStaging, setOhosImportStaging } from '../utils/ohosImportStaging';
 import { computeSortedLibrary } from './useSortedLibrary';
 
 export const confirmPermanentDelete = (message: string, remove: () => Promise<unknown>) =>
@@ -445,6 +445,10 @@ export function useFileOperations(
           if (albumPaths.length === 0) return;
 
           const { validFiles, invalidExtensions } = filterSupported(albumPaths);
+          // The picker already staged every picked asset into the app cache;
+          // the rejected ones never reach the import worker, so remove their
+          // staged copies now (BUG-2026-12-30-E03).
+          void removeOhosImportStaging(albumPaths.filter((path) => !validFiles.includes(path)));
           // Mixed selection (e.g. videos picked alongside images): the
           // FileKit suffix filters cannot express the full extension set
           // (~100-char cap), so unsupported files can come through. Import
@@ -537,6 +541,11 @@ export function useFileOperations(
           );
 
           const { validFiles, invalidExtensions } = filterSupported(selected, resolvedFiles);
+          if (isOhos) {
+            // Same as the album path above: drop the staged copies of the
+            // files this filter rejects (BUG-2026-12-30-E03).
+            void removeOhosImportStaging(selected.filter((path) => !validFiles.includes(path)));
+          }
           // Same mixed-selection semantics as the album path above: skip the
           // unsupported files (videos etc.) and import the rest.
           if (validFiles.length === 0) {

@@ -898,6 +898,18 @@ mod file_bridge {
             "maxSelect": max_select,
         }))
         .await?;
+        // The ArkTS side resolves through `resolve_ohos_pick_files_ex` with
+        // `ok: false` when none of the picked files could be staged (e.g. a
+        // 0-byte cloud stub). Handing that on as an empty list made the
+        // frontend treat a failed import as "cancelled" (BUG-2026-12-30-X04);
+        // turn it into an error like `pick_gallery_images` does.
+        if result.get("ok").and_then(serde_json::Value::as_bool) == Some(false) {
+            let error = result
+                .get("error")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Failed to open the picked files");
+            return Err(error.to_string());
+        }
         Ok(result["paths"]
             .as_array()
             .map(|paths| {
