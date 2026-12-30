@@ -27,10 +27,10 @@ $PY $S/3_verify_equivalence.py $W                     # ORT 等价性：4 个输
 bash $S/4_omg_compile.sh   $W/esam3_dec_tf.onnx tf     # 首次编译，得到 tf.unsupported.txt
 $PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_dec_tf_npu.onnx
 $PY $S/5b_tile_to_concat.py $W/esam3_dec_tf_npu.onnx $W/esam3_dec_tf_npu_t.onnx   # X90：大张量的单轴 Tile 改成拼接（见下文）
-$PY $S/5c_fold_bias_tile.py $W/esam3_dec_tf_npu_t.onnx $W/esam3_dec_tf_npu_tb.onnx  # X90：交叉注意力偏置的 Tile 改成转置布局下的常量 MatMul（2026-12-29 晚）
-$PY $S/6_unshare_inits.py  $W/esam3_dec_tf_npu_tb.onnx $W/esam3_dec_tf_npu_tb_u.onnx   # 关键步骤，见下
-$PY $S/3_verify_equivalence.py $W $W/esam3_dec_tf_npu_tb_u.onnx
-bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_tb_u.onnx tf_npu_tb_u omc  # X90：应得到 NPU:2 CPU:1
+# 5c_fold_bias_tile.py（2026-12-29 晚）已于 2026-12-30 回退，不要执行：它产出的解码器在 X90 类硬件上让 NPU 天空/文本蒙版返回空结果（BUG-E2E-001，见下文）。
+$PY $S/6_unshare_inits.py  $W/esam3_dec_tf_npu_t.onnx $W/esam3_dec_tf_npu_t_u.onnx   # 关键步骤，见下
+$PY $S/3_verify_equivalence.py $W $W/esam3_dec_tf_npu_t_u.onnx
+bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_t_u.onnx tf_npu_t_u omc  # X90：当前发布版本（79,304,810 B，sha256 f65181ea…b66c8d）
 bash $S/4_omg_compile.sh   $W/esam3_dec_tf_npu_u.onnx tf_om     om     # XE90（2026-12-29 之前的版本）
 # XE90 现用版本（2026-12-29 起）：在改写步骤里再加 P,P2（见下文），然后同样拆分共用权重并编译
 $PY $S/5_npu_rewrites.py   $W/esam3_dec_tf.onnx $W/tf.unsupported.txt $W/esam3_dec_tf_xe90.onnx A,B,C,D,P,P2
@@ -43,7 +43,9 @@ bash $S/7_install_models.sh                            # 复制到 src-tauri/lib
 
 X90 的 `.omc`（2026-12-29 起）在拆分共用权重之前多一步 `5b_tile_to_concat.py`：把输出不小于 100 万元素、只沿一个轴重复的 Tile 改成同一张量的多路 Concat（纯数据搬运，结果逐位相同）。解码器里有 5 个把 `[1, 200, 72, 8]` 展开成 `[1, 200, 5184, 8]` 的 Tile，X90 上每个约 100 ms，改成 72 路拼接后只要几毫秒；X90 解码器 1835 ms → 1295 ms，应用内文字蒙版 3.0 s → 2.4 s、天空蒙版 2.8 s → 2.3 s。XE90 的 `.om` 不做这一步（实测耗时不变，见 `docs/npu/ESAM3_DECODER_CANN92.md`）。
 
-**2026-12-29 晚：交叉注意力的偏置 Tile 改成常量矩阵乘，X90 解码器 1295 ms → 1188 ms。** X90 的 `.omc` 逐内核计时里有 45 次 `executor_tile_dcache` 共 72.7 ms，其中 4 次各 14.7 ms；它们是 `5_npu_rewrites.py` 为绕开“中间维广播 Add 不被 npucl 支持”而构造的 `Tile(bias)`：把 `[1,8,1,25]`（或 `[8,1,25]`）广播成 `[1,8,5184,25]`（或 `[8,201,25]`），在 6 个编码器层的 `cross_attn_image`、6 个解码器层的 `ca_text` 和 prompt 交叉注意力里共 13 处。`5c_fold_bias_tile.py` 换成“转置 → 补 15 行 0 → 与全 1 常量做 MatMul → 转置回来”：`onesT` 只有第一行是 1（形状 `[16, M]`），动态操作数在左、二维常量在右，这是 X90 上已被接受的 `outer_a_matmul` 写法；输出逐位等于原偏置，原来的 Add 保留。（直接折进 QKᵀ 矩阵乘的多一列写法在主机上等价，但设备上构建 48 列 Q 的 `Concat` 报 `executor_concat_nd` 0x56060020；常量在左的 4 维 MatMul 被判为不受支持的 BatchMatMul；去掉 Tile 直接做中间维广播 Add 也不行。）结果：X90 解码器 3 次复跑 1291.6 / 1303.9 / 1300.0 ms → **1192.6 / 1180.4 / 1191.1 ms**（约快 110 ms，8.5%），编译 `NPU:2 CPU:1`、不受支持算子 6 个与旧版相同；主机图与旧图逐位一致；设备上 4 个输出与旧模型有很小的舍入差（mask logits 最大差 0.031、cos 0.999995；pred_boxes 最大差 0.0029），经 sigmoid 映射到 0–255 后最大灰度差 0.66、没有像素差超过 1 个灰度级；两者相对 fp32 ORT 参考的误差相当（logits rms 0.0114 对 0.0116）。模型 `efficientsam3_ev_m_decoder_tf.omc` 80,731,499 B，sha256 `174c2055…a9d287`。XE90 的分段模型不做这一步（那边 Tile 只有 0.3 ms）。
+**2026-12-30：回退 `5c_fold_bias_tile.py`。** 该步编译出的解码器（80,731,499 B，sha256 `174c2055…a9d287`）在 X90 类硬件（Kirin X90 / Maleoon 916）上让默认 NPU 后端的天空蒙版与文本蒙版返回约 70 字节的空结果，而同一设备切到 CPU 后端、或换回本步之前的模型，即恢复正常：X90 上 NPU 天空蒙版 70 B，CPU 43,187 B；HAD-W72-001 上换回旧模型后 NPU 天空蒙版 216,148 B，文本蒙版随提示词正常（`logo` 89,160 B）。当时的主机等价性检查与随机输入 golden 都没有覆盖自然图像的应用路径，所以没有发现。发布清单已改回上一版本（`tf_npu_t_u.omc`，79,304,810 B，sha256 `f65181ea…b66c8d`，约 1.30 s）；重新启用这一步之前，必须先用自然照片的文本和天空蒙版做生产路径 golden。记录见 `docs/testing/reports/TEST_REPORT_2026-12-29-npu-e2e-adaptation.md`（BUG-E2E-001）与 `docs/testing/reports/TEST_REPORT_2026-12-30-qa-skill-full.md`。
+
+**2026-12-29 晚（已回退，见上）：交叉注意力的偏置 Tile 改成常量矩阵乘，X90 解码器 1295 ms → 1188 ms。** X90 的 `.omc` 逐内核计时里有 45 次 `executor_tile_dcache` 共 72.7 ms，其中 4 次各 14.7 ms；它们是 `5_npu_rewrites.py` 为绕开“中间维广播 Add 不被 npucl 支持”而构造的 `Tile(bias)`：把 `[1,8,1,25]`（或 `[8,1,25]`）广播成 `[1,8,5184,25]`（或 `[8,201,25]`），在 6 个编码器层的 `cross_attn_image`、6 个解码器层的 `ca_text` 和 prompt 交叉注意力里共 13 处。`5c_fold_bias_tile.py` 换成“转置 → 补 15 行 0 → 与全 1 常量做 MatMul → 转置回来”：`onesT` 只有第一行是 1（形状 `[16, M]`），动态操作数在左、二维常量在右，这是 X90 上已被接受的 `outer_a_matmul` 写法；输出逐位等于原偏置，原来的 Add 保留。（直接折进 QKᵀ 矩阵乘的多一列写法在主机上等价，但设备上构建 48 列 Q 的 `Concat` 报 `executor_concat_nd` 0x56060020；常量在左的 4 维 MatMul 被判为不受支持的 BatchMatMul；去掉 Tile 直接做中间维广播 Add 也不行。）结果：X90 解码器 3 次复跑 1291.6 / 1303.9 / 1300.0 ms → **1192.6 / 1180.4 / 1191.1 ms**（约快 110 ms，8.5%），编译 `NPU:2 CPU:1`、不受支持算子 6 个与旧版相同；主机图与旧图逐位一致；设备上 4 个输出与旧模型有很小的舍入差（mask logits 最大差 0.031、cos 0.999995；pred_boxes 最大差 0.0029），经 sigmoid 映射到 0–255 后最大灰度差 0.66、没有像素差超过 1 个灰度级；两者相对 fp32 ORT 参考的误差相当（logits rms 0.0114 对 0.0116）。模型 `efficientsam3_ev_m_decoder_tf.omc` 80,731,499 B，sha256 `174c2055…a9d287`。XE90 的分段模型不做这一步（那边 Tile 只有 0.3 ms）。
 XE90 专用的 P/P2：XE90 上解码器最慢的是 6 层编码器自注意力里的「注意力权重 × V」（`[1,8,5184,5184] × [1,8,5184,32]`），每次约 266 ms。把 V 的列数补到 128 后相乘再切回 32 列，同样的计算只要约 40 ms；P2 把这次复制折进生成 V 的投影权重里，不再需要运行时拼接。X90 上原写法更快，所以 `.omc` 不用这两个步骤。设备上新旧 `.om` 的四个输出逐位相同，耗时 3.50 s → 2.17 s。不要在 X90 的构建里加 P/P2。
 
 ## XE90 分段版（2026-12-29）：2.17 s → 1.33–1.41 s
