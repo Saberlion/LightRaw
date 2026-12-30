@@ -1,4 +1,4 @@
-﻿import { DefaultXComponent } from '@ohos-rs/ability';
+import { DefaultXComponent } from '@ohos-rs/ability';
 
 // Custom @Entry page (machine-local patch — docs/porting/HARMONYOS_PORTING.md §6.5):
 // the crate's own MainPage (0.4.0-beta.0) has no back-gesture handling, and
@@ -12,6 +12,13 @@
 @Component
 struct Index {
   private nativeModule: ESObject | null = null;
+  // Theme base colour (porting doc 6.25). EntryAbility seeds this from the
+  // system colour mode before loadContent. The page sits directly under the
+  // webview and the window surface behind it is not themed, so without an
+  // opaque base the window showed the default white until the webview
+  // attached: a white flash on every dark-mode cold start
+  // (BUG-2026-12-30-E01).
+  @StorageProp('ohosBaseDark') baseDark: boolean = true;
 
   async aboutToAppear(): Promise<void> {
     // Must be a variable: a literal module specifier fails ArkTS resolution
@@ -41,7 +48,8 @@ struct Index {
       Column() {
         DefaultXComponent()
       }.width('100%')
-    }.height('100%')
+    }
+    .height('100%')
+    .backgroundColor(this.baseDark ? '#000000' : '#ffffff')
   }
 }
-

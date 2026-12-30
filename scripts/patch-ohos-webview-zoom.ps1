@@ -30,18 +30,29 @@ if ($files.Count -eq 0) {
 
 foreach ($file in $files) {
   $text = [System.IO.File]::ReadAllText($file)
-  if ($text -match '\.zoomAccess\(false\)') {
+  $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+
+  # --- 1. page pinch-zoom off -------------------------------------------
+  if ($text.Contains('.zoomAccess(false)')) {
     Write-Host "OHOS WebView pinch-zoom already disabled: $file"
-    continue
+  } else {
+    $needle = '.javaScriptAccess(data?.javascriptEnable)'
+    if (-not $text.Contains($needle)) {
+      throw "Unexpected @ohos-rs/ability Web builder (missing '$needle'): $file"
+    }
+    $text = $text.Replace($needle, $needle + $newline + '    .zoomAccess(false)')
+    [System.IO.File]::WriteAllText($file, $text, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Patched OHOS WebView pinch-zoom off: $file"
   }
 
-  $needle = '.javaScriptAccess(data?.javascriptEnable)'
-  if ($text -notmatch [regex]::Escape($needle)) {
-    throw "Unexpected @ohos-rs/ability Web builder (missing '$needle'): $file"
+  # An earlier revision of this script also injected a theme-surface block
+  # here. Remove any leftover copy so the package matches this script.
+  $text = [regex]::Replace($text, 'import \{ (common, )?ConfigurationConstant \} from "@kit\.AbilityKit";\r?\n', '')
+  $blockStart = $text.IndexOf('    // LightRaw build patch (scripts/patch-ohos-webview-zoom.ps1): the window is')
+  $buildAnchor = '    const node: BuilderNode<WebviewNodeData[]> = new BuilderNode(this.uiContext!);'
+  $anchorIndex = $text.IndexOf($buildAnchor)
+  if ($blockStart -ge 0 -and $anchorIndex -gt $blockStart) {
+    $text = $text.Substring(0, $blockStart) + $text.Substring($anchorIndex)
   }
-
-  $replacement = $needle + "`r`n    .zoomAccess(false)"
-  $text = $text.Replace($needle, $replacement)
   [System.IO.File]::WriteAllText($file, $text, (New-Object System.Text.UTF8Encoding($false)))
-  Write-Host "Patched OHOS WebView pinch-zoom off: $file"
 }

@@ -628,14 +628,6 @@ export const useAppInitialization = ({
     Object.entries(baseTheme.cssVariables).forEach(([key, value]) => {
       root.style.setProperty(key, value as string);
     });
-    // Record the applied background for the first-paint script in index.html
-    // (BUG-2026-12-30-E01): the next cold start paints the document in this
-    // colour before the bundle loads instead of flashing white.
-    try {
-      localStorage.setItem('lightraw.bg-primary', String(baseTheme.cssVariables['--app-bg-primary'] ?? ''));
-    } catch {
-      /* storage unavailable: the early script falls back to the OS colour scheme */
-    }
 
     const fontFamily = appSettings?.fontFamily || 'poppins';
     const fontStack =
