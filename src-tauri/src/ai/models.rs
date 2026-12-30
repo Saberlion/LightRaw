@@ -1,3 +1,5 @@
+#[cfg(target_env = "ohos")]
+use crate::ai::model_registry::BIREFNET_LEAN_FILENAME;
 use crate::ai::model_registry::{
     BIREFNET_FP16_FILENAME, BIREFNET_FP32_FILENAME, CLIP_MODEL_ASSET, CLIP_MODEL_FILENAME,
     CLIP_TOKENIZER_ASSET, CLIP_TOKENIZER_FILENAME, DECODER_FILENAME, DENOISE_ASSET,
@@ -576,12 +578,24 @@ impl AiModels {
             && !gpu_failed(&self.models_dir.join(BIREFNET_FP16_FILENAME))
     }
 
-    pub fn birefnet(&self) -> Result<Shared<ModelSession>> {
-        let filename = if self.gpu_inference() {
+    /// The BiRefNet file this build runs on the CPU. Release HAPs carry the
+    /// memory-lean rewrite of the fp32 model; it is the same network with the
+    /// deformable sampling reorganised (1.3 GB instead of 5 GB per inference,
+    /// BUG-2026-12-30-P08). Everything else keeps the pinned download.
+    fn birefnet_filename(&self) -> &'static str {
+        #[cfg(target_env = "ohos")]
+        if has_bundled_model(BIREFNET_LEAN_FILENAME) {
+            return BIREFNET_LEAN_FILENAME;
+        }
+        if self.gpu_inference() {
             BIREFNET_FP16_FILENAME
         } else {
             BIREFNET_FP32_FILENAME
-        };
+        }
+    }
+
+    pub fn birefnet(&self) -> Result<Shared<ModelSession>> {
+        let filename = self.birefnet_filename();
         load_once(&self.birefnet, || {
             #[cfg(target_env = "ohos")]
             // the chain directory decides: `phase_*.omc` on X90, `phase_*.om`
@@ -2415,6 +2429,12 @@ pub async fn get_or_init_ai_models(
 
     if !is_downloaded(&models) {
         for asset in mask_model_assets(model, models.gpu_inference()) {
+            #[cfg(target_env = "ohos")]
+            if asset.filename == BIREFNET_FP32_FILENAME && has_bundled_model(BIREFNET_LEAN_FILENAME)
+            {
+                // The bundle's lean rewrite replaces this download entirely.
+                continue;
+            }
             download_and_verify_model(app_handle, &models.models_dir, asset).await?;
         }
         let warming = Arc::clone(&models);
@@ -4228,6 +4248,82 @@ impl AiState {
         self.upscale_model = None;
         self.clip_models = None;
     }
+
+    /// Drop every cached session that no running inference holds (the idle
+    /// time of `release_idle` does not apply). Returns how many were dropped.
+    #[cfg(target_env = "ohos")]
+    fn release_unused(&mut self) -> usize {
+        let mut released = 0;
+        if self
+            .models
+            .as_ref()
+            .is_some_and(|models| Arc::strong_count(models) == 1)
+        {
+            self.models = None;
+            released += 1;
+        }
+        if self
+            .denoise_model
+            .as_ref()
+            .is_some_and(|model| Arc::strong_count(model) == 1)
+        {
+            self.denoise_model = None;
+            released += 1;
+        }
+        if self
+            .upscale_model
+            .as_ref()
+            .is_some_and(|model| Arc::strong_count(model) == 1)
+        {
+            self.upscale_model = None;
+            released += 1;
+        }
+        if self
+            .clip_models
+            .as_ref()
+            .is_some_and(|models| Arc::strong_count(models) == 1)
+        {
+            self.clip_models = None;
+            released += 1;
+        }
+        released
+    }
+}
+
+/// OHOS: the low-memory killer ends the process once MemAvailable falls under
+/// about 1 GB, so an inference that needs more than what is left must not
+/// start (BUG-2026-12-30-P08: the CPU foreground mask on a 12 GB phone). The
+/// model sessions nobody is using are dropped first; when that is not enough
+/// the caller fails with a message instead of taking the app down.
+#[cfg(target_env = "ohos")]
+pub(crate) fn ensure_inference_memory(what: &str, peak_bytes: u64) -> Result<()> {
+    const KILLER_HEADROOM_BYTES: u64 = 1 << 30;
+    let needed = peak_bytes.saturating_add(KILLER_HEADROOM_BYTES);
+    let fits = || {
+        crate::app::memory_budget::available_memory_bytes()
+            .is_none_or(|available| available >= needed)
+    };
+    if fits() {
+        return Ok(());
+    }
+    let released = cached_sessions().map_or(0, |ai_state| {
+        ai_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+            .map_or(0, AiState::release_unused)
+    });
+    if fits() {
+        log::info!(
+            "{what}: released {released} idle model session(s) to free memory for inference"
+        );
+        return Ok(());
+    }
+    log::warn!(
+        "{what}: needs about {} MiB of free memory; refusing to run (idle sessions released: {released})",
+        needed >> 20
+    );
+    anyhow::bail!("Not enough free memory to generate {what}. Close other apps and try again.")
 }
 
 fn cached_ai_state<T>(

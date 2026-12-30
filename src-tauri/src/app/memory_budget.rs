@@ -5,6 +5,14 @@ use std::time::Duration;
 
 use crate::library::file_ops::read_file_mapped;
 
+/// Bytes of memory the OS can hand out right now, or `None` when that cannot
+/// be read. Callers treat `None` as "do not block".
+pub fn available_memory_bytes() -> Option<u64> {
+    let mut sys = sysinfo::System::new().ok()?;
+    sys.refresh_memory();
+    Some(sys.available_memory())
+}
+
 pub struct MemoryBudget {
     total: u64,
     available: Mutex<u64>,

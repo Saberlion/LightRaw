@@ -270,14 +270,11 @@ fn cpu_develop_fits_memory(width: u64, height: u64) -> bool {
         .saturating_mul(height)
         .saturating_mul(CPU_DEVELOP_BYTES_PER_PIXEL)
         .saturating_add(CPU_DEVELOP_HEADROOM_BYTES);
-    let mut sys = match sysinfo::System::new() {
-        Ok(sys) => sys,
-        Err(_) => sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing())
-            .expect("sysinfo must support this platform"),
+    let available = crate::app::memory_budget::available_memory_bytes();
+    let Some(available) = available.filter(|available| *available > 0) else {
+        return true;
     };
-    sys.refresh_memory();
-    let available = sys.available_memory();
-    if available == 0 || available >= estimate {
+    if available >= estimate {
         return true;
     }
     log::warn!(

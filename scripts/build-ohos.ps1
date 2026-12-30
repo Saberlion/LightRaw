@@ -600,7 +600,8 @@ try {
     'mediapipe_selfie_multiclass.onnx',      #  16.5 MB
     'depth_anything_v2_vits.onnx',           #  99.4 MB  Depth masking
     'clip_text_proj_w.bin',                  #   1.0 MB  CLIP text /text_projection weight (host-side, NPU text .om path)
-    'efficientsam3_ev_m_decoder_geo.onnx'    #  32.5 MB  ESAM3 decoder geometry part: runs on the CPU (ORT) in front of the NPU transformer
+    'efficientsam3_ev_m_decoder_geo.onnx',   #  32.5 MB  ESAM3 decoder geometry part: runs on the CPU (ORT) in front of the NPU transformer
+    'birefnet_general_lite_lean.onnx'        # 215.0 MB  AI foreground mask, CPU path (no NPU chain on this SoC). Memory-lean rewrite of the pinned birefnet_general_lite.onnx (scripts/npu/birefnet/lean_deform_rewrite.py): same weights and result, 1.3 GB instead of 5 GB per inference, 2.8x faster on a Mate 80 (BUG-2026-12-30-P08)
   )
   # NPU artifacts (NPU execution paths wired: NIND denoise + LaMa quick erase,
   # §6.16/§6.34; RapidRes upscale .om added 2026-11-27 per the user's
@@ -669,7 +670,7 @@ try {
     'sam_vit_b_chain_blk11_chunk3_om.om',    # 5.7 MB   chain: global blk11 chunk3
     'sam_vit_b_chain_blk11_post_om.om',      # 11.8 MB  chain: global blk11 post
     'sam_vit_b_chain_seg12_om.om',           # 1.6 MB   chain: neck (embeddings out)
-    'efficientsam3_ev_m_decoder_tf.omc',     # 80.7 MB  ESAM3 decoder transformer — X90 (bias Tile -> transposed constant MatMul; 1.19 s vs 2.41 s CPU); XE90 rejects form-16 -> next entry
+    'efficientsam3_ev_m_decoder_tf.omc',     # 79.3 MB  ESAM3 decoder transformer — X90 (pre-bias-fold build, 1.30 s vs 2.41 s CPU; the 2026-12-29 bias-Tile fold build returned empty sky/text masks and was reverted on 2026-12-30, BUG-E2E-001); XE90 rejects form-16 -> next entry
     'efficientsam3_ev_m_decoder_tf.om',      # 148.3 MB ESAM3 decoder transformer — XE90 (.om, FP32 weights; 3.49 s vs 4.2 s CPU)
     'osor_sdxl_encoder_x90.omc',             #  69.3 MB  OSOR-SDXL object-removal encoder — X90 only (.omc); fp32 graph + scalar x1 Mul after each InstanceNorm to defeat the OMG instancenorm_mul_add fusion bug (cos 0.999499, 1.15 s vs 11.8 s CPU; docs/npu/OBJECT_REMOVAL_OSOR.md §7.6)
     'osor_sdxl_decoder_x90.omc'              # 100.2 MB  OSOR-SDXL object-removal decoder — X90 only (.omc); same rewrite (cos 0.999949, 2.36 s vs 25.6 s CPU); the UNet stays on ORT

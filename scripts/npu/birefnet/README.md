@@ -52,6 +52,8 @@
 | `birefnet_patch_merging_rewrite.py` | 把 phase_0 的 6 组 Patch Merging（6 个 Slice + Concat）改写成等价的恒等 2×2 stride-2 卷积；`build_birefnet_chain.sh` 在切分后自动调用。ORT 全部 21 个输出逐位一致，X90 phase_0 从约 1.9 s 降到约 1.36 s |
 | `space_depth_micro.py` | Patch Merging 的隔离微基准：比较切片、恒等卷积和高维视图（高维视图在 X90 回退 CPU，不能用） |
 | `build_chain_xe90.sh` | 把 X90 链的 6 个 `phase_*.onnx` 编成 XE90 用的 `phase_*.om`（`.om` 加 FP32 权重，共约 385 MB），连同 `chain_plan.txt` 一起侧载到 XE90 的 `appdata/models/birefnet-chain/` |
+| `lean_deform_rewrite.py` / `lean_deform_verify.py` / `inspect_deform.py` | CPU 路径的省内存改写：把 20 个可变形块（1×1 的除外）的采样与求和改成逐采样位置分组进行，输出 `birefnet_general_lite_lean.onnx`；`verify` 在主机上与原模型逐点比较；`inspect` 打印一个块的原始子图。见下一节 |
+| `../device/ort_timeline.c` | 设备端单次冷运行的时间线：开启 ORT profiler、打印 `/proc/uptime` 戳与峰值 RSS；配合 `qa-2026-12-30/rerun/timeline_sample.sh` 每 0.25 s 采样，再用 `qa-2026-12-30/rerun/align_timeline.py` 把内存增长对齐到正在执行的算子 |
 
 改这个核之前先读 `docs/npu/BIREFNET_NPU_OPTIMIZATION.md` §0B 和 §0C。三条在 X90 真机上确认过的经验：
 
@@ -75,6 +77,49 @@ wsl -d Ubuntu-24.04 -- /home/w/cann92/venv310/bin/python scripts/npu/birefnet/ma
 
 2026-12-29 清理临时目录后用 `docs/testing/reports/2026-11-25-evidence/devb/export01-gallery-IMG_1795623119_001.jpg`
 重建；更早文档里的 cos / maxdiff 数字对应的是此前另一张自然照片。
+
+## CPU 路径的省内存改写（2026-12-30）
+
+没有 NPU 链的设备（手机、桌面）在 CPU 上直接跑原始 ONNX。torchvision 导出的可变形卷积把每个双线性采样点的结果
+展开成 `[1, 1, 64, 49, 256, 256]`（784 MB），四路采样点相乘、求和时同时存活六块，最后 7×7 步长卷积在 ARM 上还要
+再展开 822 MB 的矩阵。Mate 80 上单次冷运行的实测（`ort_timeline`，8 线程）：进程峰值 6.25 GB、耗时 29.2 s；
+编辑器里打开一张 32MP 照片后再点"前景"蒙版，可用内存 4.5–5.6 GB，进程被系统查杀（BUG-2026-12-30-P08）。
+线程数从 8 降到 4 峰值不变，只让耗时翻倍。
+
+`lean_deform_rewrite.py` 对每个 3×3 / 7×7 的可变形块做等价改写（权重不动）：按采样位置分组，每组取四路采样、
+乘双线性权重与调制系数后，立即用 1×1 卷积（纯矩阵乘，不再展开）累加到输出。分组大小由 `--budget-mb`
+（默认 32 MB）决定：256×256 的块逐个位置处理，128×128 每 7 个一组，32×32 的块整组处理。
+
+节点写入模型的顺序决定运行库的执行顺序：`Graph::ReverseDFSFrom` 对每个节点的输入按编号从大到小深入，
+累加链若按自然顺序书写，会先把 49 个分卷积输出全部算出来再相加（峰值仍有 4.5 GB）。脚本因此把各组节点
+倒序写入、累加节点正序追加，使每个分卷积在被读取前才计算。
+
+结果（Mate 80，同一次输入，`ort_timeline` 冷运行）：
+
+| 模型 | 会话加载 | 运行 | 进程峰值 RSS | 输出（随机输入）min / max / mean |
+|---|---|---|---|---|
+| 原始 `birefnet_general_lite.onnx` | 7.5 s | 29.2 s | 6.25 GB | -14.369755 / -7.937983 / -10.025863 |
+| `birefnet_general_lite_lean.onnx` | 6.4 s | 10.4 s | 1.78 GB | -14.369755 / -7.937985 / -10.025864 |
+
+数值对照（`lean_deform_verify.py`，主机 ONNX Runtime 1.23；设备上用 `natural1024.f32` 复核）：
+
+| 输入 | 最大 \|Δlogit\| | 8 位蒙版差异 |
+|---|---|---|
+| `natural1024.f32`（主机） | 6.9e-05 | 0 个像素 |
+| 随机输入（主机） | 4.1e-05 | 0 个像素 |
+| `natural1024.f32`（Mate 80） | 6.1e-05 | 1 / 1,048,576 个像素相差 1 级，前景像素数相同（317,274） |
+
+发布包内置改写后的文件（`build-ohos.ps1` 的 `$releaseModels`，哈希登记在 `scripts/npu-models.manifest.json`）；
+`AiModels::birefnet_filename` 在有内置副本时优先使用它，并跳过原始 fp32 文件的下载。原始文件仍是其它平台的下载版本。
+重建与验证：
+
+```
+wsl -d Ubuntu-24.04 -- bash -lc "cd /mnt/c/workspace/LightRaw && /home/w/cann92/venv310/bin/python \
+  scripts/npu/birefnet/lean_deform_rewrite.py <原始 onnx> src-tauri/libs/ohos/models/birefnet_general_lite_lean.onnx \
+  && /home/w/cann92/venv310/bin/python scripts/npu/birefnet/lean_deform_verify.py <原始 onnx> \
+     src-tauri/libs/ohos/models/birefnet_general_lite_lean.onnx tmp-npu/birefnet/natural1024.f32"
+powershell -File scripts\npu-models-manifest.ps1 -Write
+```
 
 ## 应用内使用的是哪一部分
 

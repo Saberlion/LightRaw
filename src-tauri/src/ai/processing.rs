@@ -15,6 +15,12 @@ use crate::merge::raster::percentile;
 const SAM_INPUT_SIZE: u32 = 1024;
 
 const BIREFNET_INPUT_SIZE: u32 = 1024;
+/// Memory one CPU pass of BiRefNet adds on top of the loaded session, for the
+/// OHOS low-memory check. Measured on a Mate 80 with the bundled lean model:
+/// 1.78 GB of RSS after a 0.42 GB session load (the pinned download needs
+/// 5 GB, which the killer does not let a 12 GB phone afford).
+#[cfg(target_env = "ohos")]
+const BIREFNET_CPU_PEAK_BYTES: u64 = 1400 << 20;
 const BIREFNET_ZOOM_MIN_IOU: f32 = 0.75;
 
 const ZOOM_MARGIN: f32 = 0.15;
@@ -1166,6 +1172,8 @@ pub fn run_birefnet_pass(image: &DynamicImage, session: &mut ModelSession) -> Re
         return GrayImage::from_raw(BIREFNET_INPUT_SIZE, BIREFNET_INPUT_SIZE, mask_data)
             .ok_or_else(|| anyhow::anyhow!("Failed to create mask from BiRefNet NPU output"));
     }
+    #[cfg(target_env = "ohos")]
+    crate::ai::models::ensure_inference_memory("the AI foreground mask", BIREFNET_CPU_PEAK_BYTES)?;
     let input = Tensor::from_array(input_tensor)?;
     let mask_data: Vec<u8> = session.run(|session| {
         Ok(session.run(ort::inputs![&input])?[0]

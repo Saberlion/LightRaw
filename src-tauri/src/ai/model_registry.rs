@@ -55,6 +55,14 @@ const BIREFNET_FP32_URL: &str = "https://hf-mirror.com/CyberTimon/RapidRAW-Model
 
 pub(crate) const BIREFNET_FP32_FILENAME: &str = "birefnet_general_lite.onnx";
 
+/// Memory-lean rewrite of the fp32 BiRefNet for the CPU path
+/// (`scripts/npu/birefnet/lean_deform_rewrite.py`): the same weights and
+/// result, but the deformable sampling runs per kernel position, so one
+/// inference needs 1.3 GB instead of 5 GB (BUG-2026-12-30-P08). Release HAPs
+/// bundle it; it has no download URL.
+#[cfg(target_env = "ohos")]
+pub(crate) const BIREFNET_LEAN_FILENAME: &str = "birefnet_general_lite_lean.onnx";
+
 const BIREFNET_FP32_SHA256: &str =
     "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333";
 
