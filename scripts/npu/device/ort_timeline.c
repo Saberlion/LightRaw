@@ -8,6 +8,8 @@
  *   mem_pattern: 1 to build the session with ORT's memory pattern (the app
  *                disables it for one-shot sessions; default 0)
  *   dtype:       f32 (default) or u8 - the element type of the input tensor
+ *   opt_level:   ORT graph optimisation level 0..3 (default 3 = ORT_ENABLE_ALL,
+ *                what the app uses) - to compare session-load cost
  *
  * Creates the session with the ORT profiler enabled and runs the model once
  * (cold). /proc/uptime stamps are printed around session creation and the run,
@@ -50,7 +52,12 @@ static long status_kb(const char *key) {
 }
 
 static void stamp(const char *what) {
-    printf("%s uptime=%.3f hwm_kB=%ld avail_kB=", what, uptime(), status_kb("VmHWM:"));
+    printf(
+        "%s uptime=%.3f hwm_kB=%ld rss_kB=%ld avail_kB=",
+        what,
+        uptime(),
+        status_kb("VmHWM:"),
+        status_kb("VmRSS:"));
     FILE *f = fopen("/proc/meminfo", "r");
     char line[256];
     long v = -1;
@@ -63,8 +70,8 @@ static void stamp(const char *what) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 6 || argc > 8) {
-        fprintf(stderr, "usage: %s model.onnx profile_prefix threads in.bin shape [mem_pattern] [dtype]\n", argv[0]);
+    if (argc < 6 || argc > 9) {
+        fprintf(stderr, "usage: %s model.onnx profile_prefix threads in.bin shape [mem_pattern] [dtype] [opt_level]\n", argv[0]);
         return 64;
     }
     const char *model = argv[1], *prefix = argv[2], *file = argv[4], *shs = argv[5];
@@ -115,7 +122,9 @@ int main(int argc, char **argv) {
     OrtSessionOptions *opts = NULL;
     g->CreateSessionOptions(&opts);
     g->SetIntraOpNumThreads(opts, threads);
-    g->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL);
+    int opt_level = argc == 9 ? atoi(argv[8]) : 3;
+    g->SetSessionGraphOptimizationLevel(
+        opts, opt_level == 0 ? ORT_DISABLE_ALL : opt_level == 1 ? ORT_ENABLE_BASIC : opt_level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL);
     if (argc >= 7 && atoi(argv[6]) == 1) {
         g->EnableMemPattern(opts);
         printf("MEM_PATTERN enabled\n");
@@ -142,7 +151,7 @@ int main(int argc, char **argv) {
     }
     int64_t numel = 1;
     for (int j = 0; j < ndim; j++) numel *= shape[j];
-    int is_u8 = argc == 8 && !strcmp(argv[7], "u8");
+    int is_u8 = argc >= 8 && !strcmp(argv[7], "u8");
     size_t bytes = (size_t)numel * (is_u8 ? sizeof(uint8_t) : sizeof(float));
     float *data = malloc(bytes);
     FILE *f = fopen(file, "rb");
