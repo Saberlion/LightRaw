@@ -2,9 +2,12 @@
 /* ONNX Runtime CPU memory timeline for OHOS devices.
  *
  * usage: ort_timeline model.onnx profile_prefix threads in.bin shape [mem_pattern]
- *   shape: comma-separated dims of the single float32 input (e.g. 1,3,1024,1024)
+ *   shape: comma-separated dims of the single float32 input (e.g. 1,3,1024,1024),
+ *          or `auto` to read the model's static input shape (in.bin must then
+ *          hold exactly that many floats)
  *   mem_pattern: 1 to build the session with ORT's memory pattern (the app
  *                disables it for one-shot sessions; default 0)
+ *   dtype:       f32 (default) or u8 - the element type of the input tensor
  *
  * Creates the session with the ORT profiler enabled and runs the model once
  * (cold). /proc/uptime stamps are printed around session creation and the run,
@@ -20,6 +23,9 @@
 #include "onnxruntime_c_api.h"
 
 static const OrtApi *g;
+
+static int64_t g_shape[8];
+static int g_ndim;
 
 static double uptime(void) {
     FILE *f = fopen("/proc/uptime", "r");
@@ -57,13 +63,52 @@ static void stamp(const char *what) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 6 && argc != 7) {
-        fprintf(stderr, "usage: %s model.onnx profile_prefix threads in.bin shape [mem_pattern]\n", argv[0]);
+    if (argc < 6 || argc > 8) {
+        fprintf(stderr, "usage: %s model.onnx profile_prefix threads in.bin shape [mem_pattern] [dtype]\n", argv[0]);
         return 64;
     }
     const char *model = argv[1], *prefix = argv[2], *file = argv[4], *shs = argv[5];
     int threads = atoi(argv[3]);
     g = OrtGetApiBase()->GetApi(ORT_API_VERSION);
+    if (!strcmp(shs, "auto")) {
+        /* Read the static input shape before the session is profiled. */
+        OrtEnv *probe_env = NULL;
+        OrtSessionOptions *probe_opts = NULL;
+        OrtSession *probe = NULL;
+        g->CreateEnv(ORT_LOGGING_LEVEL_FATAL, "p", &probe_env);
+        g->CreateSessionOptions(&probe_opts);
+        g->SetIntraOpNumThreads(probe_opts, 1);
+        OrtStatus *pst = g->CreateSession(probe_env, model, probe_opts, &probe);
+        if (pst) {
+            fprintf(stderr, "probe CreateSession: %s\n", g->GetErrorMessage(pst));
+            return 2;
+        }
+        OrtTypeInfo *type = NULL;
+        g->SessionGetInputTypeInfo(probe, 0, &type);
+        const OrtTensorTypeAndShapeInfo *info = NULL;
+        g->CastTypeInfoToTensorInfo(type, &info);
+        size_t count = 0;
+        g->GetDimensionsCount(info, &count);
+        g_ndim = count > 8 ? 8 : (int)count;
+        for (size_t j = 0; j < (size_t)g_ndim; j++) g->GetDimensions(info, g_shape, g_ndim);
+        ONNXTensorElementDataType element = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+        g->GetTensorElementType(info, &element);
+        g->ReleaseTypeInfo(type);
+        g->ReleaseSession(probe);
+        if (element != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+            fprintf(stderr, "input is not float32 (type %d)\n", element);
+            return 2;
+        }
+        printf("INPUT shape");
+        for (int j = 0; j < g_ndim; j++) {
+            printf(" %lld", (long long)g_shape[j]);
+            if (g_shape[j] <= 0) {
+                fprintf(stderr, "\ninput has a dynamic dimension; pass the shape explicitly\n");
+                return 2;
+            }
+        }
+        printf("\n");
+    }
     stamp("START");
     OrtEnv *env = NULL;
     g->CreateEnv(ORT_LOGGING_LEVEL_FATAL, "t", &env);
@@ -71,7 +116,7 @@ int main(int argc, char **argv) {
     g->CreateSessionOptions(&opts);
     g->SetIntraOpNumThreads(opts, threads);
     g->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL);
-    if (argc == 7 && atoi(argv[6]) == 1) {
+    if (argc >= 7 && atoi(argv[6]) == 1) {
         g->EnableMemPattern(opts);
         printf("MEM_PATTERN enabled\n");
     }
@@ -89,10 +134,16 @@ int main(int argc, char **argv) {
     char buf[256];
     strncpy(buf, shs, 255);
     buf[255] = 0;
-    for (char *t = strtok(buf, ","); t && ndim < 8; t = strtok(NULL, ",")) shape[ndim++] = atoll(t);
+    if (g_ndim > 0) {
+        ndim = g_ndim;
+        for (int j = 0; j < ndim; j++) shape[j] = g_shape[j];
+    } else {
+        for (char *t = strtok(buf, ","); t && ndim < 8; t = strtok(NULL, ",")) shape[ndim++] = atoll(t);
+    }
     int64_t numel = 1;
     for (int j = 0; j < ndim; j++) numel *= shape[j];
-    size_t bytes = (size_t)numel * sizeof(float);
+    int is_u8 = argc == 8 && !strcmp(argv[7], "u8");
+    size_t bytes = (size_t)numel * (is_u8 ? sizeof(uint8_t) : sizeof(float));
     float *data = malloc(bytes);
     FILE *f = fopen(file, "rb");
     if (!f || fread(data, 1, bytes, f) != bytes) {
@@ -103,7 +154,9 @@ int main(int argc, char **argv) {
     OrtMemoryInfo *mi = NULL;
     g->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &mi);
     OrtValue *in = NULL;
-    g->CreateTensorWithDataAsOrtValue(mi, data, bytes, shape, ndim, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in);
+    g->CreateTensorWithDataAsOrtValue(
+        mi, data, bytes, shape, ndim,
+        is_u8 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8 : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in);
     OrtAllocator *alloc = NULL;
     g->GetAllocatorWithDefaultOptions(&alloc);
     char *in_name = NULL;
