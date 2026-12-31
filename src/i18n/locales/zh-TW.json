@@ -2701,7 +2701,7 @@
       },
       "storageTitle": "儲存空間",
       "title": "資料管理",
-      "totalUsed": "RapidRAW 在此裝置上使用了 {{size}}。"
+      "totalUsed": "LightRaw 在此裝置上使用了 {{size}}。"
     },
     "general": {
       "checkForUpdates": "檢查更新",
@@ -3005,7 +3005,7 @@
           "title": "自託管（RapidRAW AI 聯結器）"
         },
         "cpu": {
-          "description": "在這台電腦上執行遮色片、標籤和簡單的生成式替換。",
+          "description": "在這台裝置上執行遮色片、標籤和簡單的生成式替換。",
           "feature1": "AI 遮色片（主體、天空、前景）",
           "feature2": "自動影像標籤",
           "feature3": "簡單的本機生成式替換",

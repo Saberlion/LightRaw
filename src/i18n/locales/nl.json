@@ -2726,7 +2726,7 @@
       },
       "storageTitle": "Opslag",
       "title": "Gegevensbeheer",
-      "totalUsed": "RapidRAW gebruikt {{size}} op dit apparaat."
+      "totalUsed": "LightRaw gebruikt {{size}} op dit apparaat."
     },
     "general": {
       "checkForUpdates": "Controleren op updates",
@@ -3033,7 +3033,7 @@
           "title": "Zelfgehost (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Voert maskers, tagging en eenvoudige generatieve vervanging uit op deze computer.",
+          "description": "Voert maskers, tagging en eenvoudige generatieve vervanging uit op dit apparaat.",
           "feature1": "AI-maskering (onderwerp, lucht, voorgrond)",
           "feature2": "Automatische afbeeldingstagging",
           "feature3": "Eenvoudige generatieve vervanging op het apparaat",

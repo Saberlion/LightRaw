@@ -2928,7 +2928,7 @@
       },
       "storageTitle": "Pamięć",
       "title": "Zarządzanie danymi",
-      "totalUsed": "RapidRAW zajmuje {{size}} na tym urządzeniu."
+      "totalUsed": "LightRaw zajmuje {{size}} na tym urządzeniu."
     },
     "general": {
       "checkForUpdates": "Sprawdzaj aktualizacje",
@@ -3241,7 +3241,7 @@
           "title": "Własny serwer (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Uruchamia maski, tagowanie i proste zastępowanie generatywne na tym komputerze.",
+          "description": "Uruchamia maski, tagowanie i proste zastępowanie generatywne na tym urządzeniu.",
           "feature1": "Maskowanie AI (Temat, Niebo, Pierwszy plan)",
           "feature2": "Automatyczne tagowanie obrazów",
           "feature3": "Proste zastępowanie generatywne na urządzeniu",

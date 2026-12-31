@@ -2701,7 +2701,7 @@
       },
       "storageTitle": "저장 공간",
       "title": "데이터 관리",
-      "totalUsed": "RapidRAW가 이 기기에서 {{size}}를 사용하고 있습니다."
+      "totalUsed": "LightRaw가 이 기기에서 {{size}}를 사용하고 있습니다."
     },
     "general": {
       "checkForUpdates": "업데이트 확인",
@@ -3005,7 +3005,7 @@
           "title": "셀프 호스팅 (RapidRAW AI 커넥터)"
         },
         "cpu": {
-          "description": "마스크, 태그 지정, 간단한 생성형 교체를 이 컴퓨터에서 실행합니다.",
+          "description": "마스크, 태그 지정, 간단한 생성형 교체를 이 기기에서 실행합니다.",
           "feature1": "AI 마스킹 (피사체, 하늘, 전경)",
           "feature2": "자동 이미지 태그 지정",
           "feature3": "간단한 기기 내 생성형 교체",

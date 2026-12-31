@@ -2827,7 +2827,7 @@
       },
       "storageTitle": "Emmagatzematge",
       "title": "Gestió de dades",
-      "totalUsed": "RapidRAW està fent servir {{size}} en aquest dispositiu."
+      "totalUsed": "LightRaw està fent servir {{size}} en aquest dispositiu."
     },
     "general": {
       "checkForUpdates": "Cercar actualitzacions",
@@ -3137,7 +3137,7 @@
           "title": "Autoallotjat (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Executa màscares, etiquetatge i substitució generativa simple en aquest ordinador.",
+          "description": "Executa màscares, etiquetatge i substitució generativa simple en aquest dispositiu.",
           "feature1": "Emmascarament d'IA (Subjecte, Cel, Primer pla)",
           "feature2": "Etiquetatge automàtic d'imatges",
           "feature3": "Substitució generativa simple al dispositiu",

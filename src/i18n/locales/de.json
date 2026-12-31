@@ -2726,7 +2726,7 @@
       },
       "storageTitle": "Speicher",
       "title": "Datenverwaltung",
-      "totalUsed": "RapidRAW belegt {{size}} auf diesem Gerät."
+      "totalUsed": "LightRaw belegt {{size}} auf diesem Gerät."
     },
     "general": {
       "checkForUpdates": "Nach Updates suchen",
@@ -3033,7 +3033,7 @@
           "title": "Selbstgehostet (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Führt Masken, Tagging und einfaches generatives Ersetzen auf diesem Computer aus.",
+          "description": "Führt Masken, Tagging und einfaches generatives Ersetzen auf diesem Gerät aus.",
           "feature1": "KI-Maskierung (Motiv, Himmel, Vordergrund)",
           "feature2": "Automatisches Bild-Tagging",
           "feature3": "Einfaches generatives Ersetzen auf dem Gerät",

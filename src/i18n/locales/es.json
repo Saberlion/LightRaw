@@ -2827,7 +2827,7 @@
       },
       "storageTitle": "Almacenamiento",
       "title": "Gestión de datos",
-      "totalUsed": "RapidRAW está usando {{size}} en este dispositivo."
+      "totalUsed": "LightRaw está usando {{size}} en este dispositivo."
     },
     "general": {
       "checkForUpdates": "Buscar actualizaciones",
@@ -3137,7 +3137,7 @@
           "title": "Autoalojado (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Ejecuta máscaras, etiquetado y relleno generativo simple en este equipo.",
+          "description": "Ejecuta máscaras, etiquetado y relleno generativo simple en este dispositivo.",
           "feature1": "Enmascaramiento de IA (Sujeto, Cielo, Primer plano)",
           "feature2": "Etiquetado automático de imágenes",
           "feature3": "Relleno generativo simple en el dispositivo",

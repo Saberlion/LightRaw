@@ -2828,7 +2828,7 @@
       },
       "storageTitle": "Stockage",
       "title": "Gestion des données",
-      "totalUsed": "RapidRAW utilise {{size}} sur cet appareil."
+      "totalUsed": "LightRaw utilise {{size}} sur cet appareil."
     },
     "general": {
       "checkForUpdates": "Rechercher les mises à jour",
@@ -3138,7 +3138,7 @@
           "title": "Auto-hébergé (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Exécute les masques, l'étiquetage et le remplacement génératif simple sur cet ordinateur.",
+          "description": "Exécute les masques, l'étiquetage et le remplacement génératif simple sur cet appareil.",
           "feature1": "Masquage IA (Sujet, Ciel, Premier plan)",
           "feature2": "Marquage automatique des images",
           "feature3": "Remplacement génératif basique sur l'appareil",

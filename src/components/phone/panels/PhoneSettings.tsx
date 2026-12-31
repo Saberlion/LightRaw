@@ -15,7 +15,6 @@ import {
   Info,
   Keyboard,
   Monitor,
-  Mouse,
   MousePointerClick,
   Move,
   Palette,
@@ -26,7 +25,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Tags,
-  Touchpad,
   Trash2,
   Unplug,
   Wand2,
@@ -204,7 +202,7 @@ const SPEED_EDIT_KEY_ROWS = [
     ],
   },
   {
-    offset: 'ml-12',
+    offset: 'ml-8',
     keys: [
       { code: 'KeyZ', label: null },
       { code: 'KeyX', label: null },
@@ -719,7 +717,9 @@ export default function PhoneSettings({
   }, [displayStatus, t]);
   const displayColorStatus = useMemo(() => {
     if (!displayStatus || displayColorMode === 'off') return null;
-    if (!displayStatus.rendererActive) return t('settings.processing.colorManagement.statusUnavailable');
+    // OHOS renders via compute + readback, so the desktop-only "needs WGPU
+    // Direct Rendering" notice is meaningless on a phone (BUG-2026-12-31-V03).
+    if (!displayStatus.rendererActive) return null;
     const space = PREVIEW_SPACE_NAMES[displayStatus.previewSpace];
     const wideGamut = space ? ` ${t('settings.processing.colorManagement.wideGamut', { space })}` : '';
     switch (displayStatus.colorManagement) {
@@ -2225,12 +2225,10 @@ export default function PhoneSettings({
           label={t('settings.processing.hdr.gainMaps')}
           description={t('settings.processing.hdr.gainMapsDesc')}
           status={
-            displayStatus
-              ? !displayStatus.hdrSupported
-                ? t('settings.processing.hdr.statusUnsupported')
-                : displayStatus.hdrActive
-                  ? t('settings.processing.hdr.statusActive')
-                  : t('settings.processing.hdr.statusInactive')
+            displayStatus && displayStatus.hdrSupported
+              ? displayStatus.hdrActive
+                ? t('settings.processing.hdr.statusActive')
+                : t('settings.processing.hdr.statusInactive')
               : null
           }
         >
@@ -2411,17 +2409,9 @@ export default function PhoneSettings({
       t('settings.categories.shortcuts'),
       <>
         <RowCard>
-          <BlockRow label={t('settings.controls.optimization')} description={t('settings.controls.optimizationDesc')}>
-            <Segmented
-              layoutId="phone-canvas-input-mode-bubble"
-              onChange={(mode) => onSettingsChange({ ...appSettings, canvasInputMode: mode })}
-              options={[
-                { id: 'mouse', label: t('settings.controls.modes.mouse'), icon: Mouse },
-                { id: 'trackpad', label: t('settings.controls.modes.trackpad'), icon: Touchpad },
-              ]}
-              value={(appSettings?.canvasInputMode as 'mouse' | 'trackpad') || 'mouse'}
-            />
-          </BlockRow>
+          {/* Mouse/trackpad input-mode optimisation is a desktop concept and
+              meaningless on a touch phone, so it is not shown here
+              (BUG-2026-12-31-V06). */}
           <BlockRow label={t('settings.controls.zoom')} description={t('settings.controls.zoomDesc')}>
             <Slider
               label={t('settings.controls.speed')}
@@ -2449,11 +2439,11 @@ export default function PhoneSettings({
           <SectionLabel>{t('settings.controls.speedEdit.title')}</SectionLabel>
           <RowCard>
             <div className="px-4 py-4">
-              <div className="flex flex-wrap items-end gap-6">
+              <div className="flex flex-col gap-4">
                 {[SPEED_EDIT_KEY_ROWS, SPEED_EDIT_ARROW_ROWS].map((rows) => (
                   <div className="space-y-1.5" key={rows[0].keys[0].code}>
                     {rows.map(({ offset, keys }) => (
-                      <div className={clsx('flex gap-1.5', offset)} key={keys[0].code}>
+                      <div className={clsx('flex flex-wrap gap-1.5', offset)} key={keys[0].code}>
                         {keys.map(({ code, label }) => (
                           <SpeedEditKey code={code} key={code} label={label && t(label)} osPlatform={osPlatform} />
                         ))}

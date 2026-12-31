@@ -2928,7 +2928,7 @@
       },
       "storageTitle": "Úložiště",
       "title": "Správa dat",
-      "totalUsed": "RapidRAW na tomto zařízení zabírá {{size}}."
+      "totalUsed": "LightRaw na tomto zařízení zabírá {{size}}."
     },
     "general": {
       "checkForUpdates": "Kontrolovat aktualizace",
@@ -3241,7 +3241,7 @@
           "title": "Vlastní (konektor RapidRAW AI)"
         },
         "cpu": {
-          "description": "Spouští masky, značkování a jednoduchou generativní náhradu na tomto počítači.",
+          "description": "Spouští masky, značkování a jednoduchou generativní náhradu na tomto zařízení.",
           "feature1": "Maskování AI (předmět, obloha, popředí)",
           "feature2": "Automatické označování snímků",
           "feature3": "Jednoduchá generativní výměna přímo v zařízení",

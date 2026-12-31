@@ -2598,7 +2598,7 @@
       },
       "storageTitle": "Depolama",
       "title": "Veri Yönetimi",
-      "totalUsed": "RapidRAW bu cihazda {{size}} kullanıyor."
+      "totalUsed": "LightRaw bu cihazda {{size}} kullanıyor."
     },
     "general": {
       "checkForUpdates": "Güncellemeleri Denetle",
@@ -2895,7 +2895,7 @@
           "title": "Kendi Sunucunuzda (RapidRAW Yapay Zekâ Bağlayıcısı)"
         },
         "cpu": {
-          "description": "Maskeleri, etiketlemeyi ve basit üretken değiştirmeyi bu bilgisayarda çalıştırır.",
+          "description": "Maskeleri, etiketlemeyi ve basit üretken değiştirmeyi bu cihazda çalıştırır.",
           "feature1": "",
           "feature2": "",
           "feature3": "",

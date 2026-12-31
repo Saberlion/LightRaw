@@ -2726,7 +2726,7 @@
       },
       "storageTitle": "Storage",
       "title": "Data Management",
-      "totalUsed": "RapidRAW is using {{size}} on this device."
+      "totalUsed": "LightRaw is using {{size}} on this device."
     },
     "general": {
       "checkForUpdates": "Check for Updates",
@@ -3033,7 +3033,7 @@
           "title": "Self-Hosted (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Runs masks, tagging and simple generative replace on this computer.",
+          "description": "Runs masks, tagging and simple generative replace on this device.",
           "feature1": "AI Masking (Subject, Sky, Foreground)",
           "feature2": "Automatic Image Tagging",
           "feature3": "Simple on-device Generative Replace",

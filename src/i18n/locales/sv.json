@@ -2841,7 +2841,7 @@
       },
       "storageTitle": "Lagring",
       "title": "Datahantering",
-      "totalUsed": "RapidRAW använder {{size}} på den här enheten."
+      "totalUsed": "LightRaw använder {{size}} på den här enheten."
     },
     "general": {
       "checkForUpdates": "Sök efter uppdateringar",
@@ -3148,7 +3148,7 @@
           "title": "Egen drift (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Kör masker, taggning och enkel generativ ersättning på den här datorn.",
+          "description": "Kör masker, taggning och enkel generativ ersättning på den här enheten.",
           "feature1": "AI-maskning (motiv, himmel, förgrund)",
           "feature2": "Automatisk bildtaggning",
           "feature3": "Enkel generativ ersättning lokalt på enheten",

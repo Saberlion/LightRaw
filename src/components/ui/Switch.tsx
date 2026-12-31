@@ -60,7 +60,11 @@ const Switch = ({
         onChange={(e: any) => !disabled && onChange(e.target.checked)}
         type="checkbox"
       />
-      <div className={clsx('w-full h-full bg-card-active/50 rounded-full shadow-inner', trackClassName)}></div>
+      {/* Track must stay visible on every theme. The light theme's card-active
+          is near-white (rgb(250,250,250)), which at 50% opacity is invisible on
+          the light-gray page background (BUG-2026-12-31-V01). A secondary-text
+          tint at 30% keeps contrast on light, dark and grey themes. */}
+      <div className={clsx('w-full h-full bg-text-secondary/30 rounded-full shadow-inner', trackClassName)}></div>
       <motion.div
         className={clsx('absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-colors', {
           'bg-accent': checked,

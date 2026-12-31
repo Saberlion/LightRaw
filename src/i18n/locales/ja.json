@@ -2701,7 +2701,7 @@
       },
       "storageTitle": "ストレージ",
       "title": "データ管理",
-      "totalUsed": "RapidRAW はこのデバイスで {{size}} を使用しています。"
+      "totalUsed": "LightRaw はこのデバイスで {{size}} を使用しています。"
     },
     "general": {
       "checkForUpdates": "アップデートを確認",
@@ -3005,7 +3005,7 @@
           "title": "セルフホスト (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "マスク、タグ付け、シンプルな生成塗りつぶしをこのコンピューター上で実行します。",
+          "description": "マスク、タグ付け、シンプルな生成塗りつぶしをこのデバイスで実行します。",
           "feature1": "AIマスク機能 (被写体、空、手前)",
           "feature2": "自動画像タグ付け機能",
           "feature3": "デバイス上での簡易生成塗りつぶし",

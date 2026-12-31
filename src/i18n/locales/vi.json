@@ -2573,7 +2573,7 @@
       },
       "storageTitle": "Dung lượng lưu trữ",
       "title": "Quản lý dữ liệu",
-      "totalUsed": "RapidRAW đang dùng {{size}} trên máy này."
+      "totalUsed": "LightRaw đang dùng {{size}} trên máy này."
     },
     "general": {
       "checkForUpdates": "Kiểm tra cập nhật",
@@ -2867,7 +2867,7 @@
           "title": "Tự chạy (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Chạy mask, gắn thẻ và thay thế tạo sinh đơn giản ngay trên máy này.",
+          "description": "Chạy mask, gắn thẻ và thay thế tạo sinh đơn giản ngay trên thiết bị này.",
           "feature1": "",
           "feature2": "",
           "feature3": "",

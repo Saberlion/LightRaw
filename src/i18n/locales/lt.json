@@ -2968,7 +2968,7 @@
       },
       "storageTitle": "Saugykla",
       "title": "Duomenų valdymas",
-      "totalUsed": "RapidRAW šiame įrenginyje užima {{size}}."
+      "totalUsed": "LightRaw šiame įrenginyje užima {{size}}."
     },
     "general": {
       "checkForUpdates": "Tikrinti atnaujinimus",
@@ -3281,7 +3281,7 @@
           "title": "Savas serveris (RapidRAW AI Connector)"
         },
         "cpu": {
-          "description": "Vykdo kaukes, žymėjimą ir paprastą generatyvinį pakeitimą šiame kompiuteryje.",
+          "description": "Vykdo kaukes, žymėjimą ir paprastą generatyvinį pakeitimą šiame įrenginyje.",
           "feature1": "DI kaukės (pagrindinis objektas, dangus, pirmas planas)",
           "feature2": "Automatinis nuotraukų žymėjimas",
           "feature3": "Paprastas generatyvinis objektų keitimas vietoje",

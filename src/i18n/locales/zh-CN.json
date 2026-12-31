@@ -2701,7 +2701,7 @@
       },
       "storageTitle": "存储",
       "title": "数据管理",
-      "totalUsed": "RapidRAW 在此设备上占用了 {{size}}。"
+      "totalUsed": "LightRaw 在此设备上占用了 {{size}}。"
     },
     "general": {
       "checkForUpdates": "检查更新",
@@ -3005,7 +3005,7 @@
           "title": "自托管（RapidRAW AI 连接器）"
         },
         "cpu": {
-          "description": "在这台电脑上运行蒙版、标签和简单的生成式替换。",
+          "description": "在这台设备上运行蒙版、标签和简单的生成式替换。",
           "feature1": "AI 蒙版（主体、天空、前景）",
           "feature2": "自动图像标签",
           "feature3": "简单的本地生成式替换",
