@@ -1012,7 +1012,7 @@
         "importPresetsTitle": "匯入預設集",
         "legacyPreset": "舊版預設集",
         "presetFile": "預設集檔案",
-        "rapidRawPreset": "RapidRAW 預設集"
+        "rapidRawPreset": "LightRaw 預設集"
       },
       "menu": {
         "configurePreset": "設定預設集",
@@ -1093,7 +1093,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW 無法解碼此 RAW 檔案，因此您看到和編輯的是相機內嵌的 JPEG 預覽。畫質會低於真正的 RAW，可調整的空間也更小。"
+      "embeddedPreview": "LightRaw 無法解碼此 RAW 檔案，因此您看到和編輯的是相機內嵌的 JPEG 預覽。畫質會低於真正的 RAW，可調整的空間也更小。"
     },
     "toolbar": {
       "history": "歷史記錄",
@@ -1114,7 +1114,7 @@
     },
     "viewer": {
       "openFailed": "無法開啟第二視窗：{{error}}",
-      "windowTitle": "RapidRAW 檢視器"
+      "windowTitle": "LightRaw 檢視器"
     }
   },
   "export": {
@@ -1284,7 +1284,7 @@
     "close": {
       "cancel": "取消",
       "closeAnyway": "仍然關閉",
-      "message": "等待同步到 Immich 的編輯：{{number}}。它們會保留在這台電腦上，並在下次執行 RapidRAW 且 Immich 可用時傳送。",
+      "message": "等待同步到 Immich 的編輯：{{number}}。它們會保留在這台電腦上，並在下次執行 LightRaw 且 Immich 可用時傳送。",
       "title": "編輯尚未同步到 Immich"
     },
     "export": {
@@ -1659,7 +1659,7 @@
       "heading": "從其他應用程式匯入",
       "import": "匯入",
       "keepSynced": "與 Lightroom 保持同步",
-      "keepSyncedTooltip": "只要 Lightroom 關閉了此目錄，RapidRAW 就會讀取其中的變更。在 Lightroom 中安裝 RapidRAW 外掛程式後，這裡所做的變更也會寫回目錄。",
+      "keepSyncedTooltip": "只要 Lightroom 關閉了此目錄，LightRaw 就會讀取其中的變更。在 Lightroom 中安裝 RapidRAW 外掛程式後，這裡所做的變更也會寫回目錄。",
       "menu": {
         "anotherApp": "從其他應用程式匯入…"
       },
@@ -1671,7 +1671,7 @@
       },
       "showPhotos": "顯示照片",
       "startFromEdits": "從 Lightroom 的編輯開始",
-      "startFromEditsTooltip": "尚未在 RapidRAW 中編輯的照片會從其 Lightroom 編輯開始，包括裁切和拉直。遮色片、污點移除、鏡頭校正和相機描述檔不會轉換。",
+      "startFromEditsTooltip": "尚未在 LightRaw 中編輯的照片會從其 Lightroom 編輯開始，包括裁切和拉直。遮色片、污點移除、鏡頭校正和相機描述檔不會轉換。",
       "synced_other": "已套用來自 {{name}} 的 {{count}} 項變更",
       "title": {
         "captureone": "從 Capture One 匯入",
@@ -2004,7 +2004,7 @@
     },
     "splash": {
       "addFolder": "新增資料夾",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "繼續工作階段",
       "contribute": "在 GitHub 上貢獻",
       "descriptionAndroid": "一款極速、GPU 加速的 RAW 影像編輯器。開啟圖庫以開始。",
@@ -2725,7 +2725,7 @@
       "hideCollapsedPanels": "隱藏折疊的面板",
       "hideCollapsedPanelsDesc": "收合的側邊面板會消失，而不是留下一道窄條。可透過底部列或其快速鍵重新開啟。",
       "nativeTitlebar": "原生標題列",
-      "nativeTitlebarDesc": "使用系統視窗標題列，而非 RapidRAW 自己的標題列。",
+      "nativeTitlebarDesc": "使用系統視窗標題列，而非 LightRaw 自己的標題列。",
       "neutralGreyCanvas": "中性灰畫布",
       "neutralGreyCanvasDesc": "無論使用哪種主題，都在中性灰背景上顯示照片，方便判斷色彩與曝光。",
       "poppins": "Poppins",
@@ -2925,7 +2925,7 @@
         "neverApplied": "尚未傳送任何變更",
         "pluginMissing": "未安裝 Lightroom 外掛程式",
         "stopSyncing": "停止同步",
-        "stopSyncingMessage": "RapidRAW 將停止讀取 {{name}} 中的變更，也不再向其傳送變更。已匯入的照片、關鍵字和相簿會保留。",
+        "stopSyncingMessage": "LightRaw 將停止讀取 {{name}} 中的變更，也不再向其傳送變更。已匯入的照片、關鍵字和相簿會保留。",
         "syncNow": "立即同步",
         "title": "Lightroom Classic",
         "upToDate": "已是最新 · 上次套用於 {{date}}",
@@ -3118,7 +3118,7 @@
       "enableLivePreviews": "啟用即時預覽",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "影片使用內建的 FFmpeg {{version}}。",
-      "ffmpegDesc": "解碼和編碼影片與音訊。RapidRAW 內建一份副本。",
+      "ffmpegDesc": "解碼和編碼影片與音訊。LightRaw 內建一份副本。",
       "ffmpegMissing": "無法載入 FFmpeg 程式庫，因此影片會保持隱藏。",
       "hdr": {
         "gainMaps": "HDR 相片",
@@ -3216,7 +3216,7 @@
       "rawDecodingUnavailable": "此 GPU 無法執行 RAW 解碼，因此 RAW 檔案在 CPU 上解碼。",
       "renderScale": "渲染解析度縮放",
       "renderScaleDesc": "相對於顯示器。在高解析度螢幕上，數值越低越快，但清晰度會降低。",
-      "restartRequired": "重新啟動 RapidRAW 以套用這些變更。",
+      "restartRequired": "重新啟動 LightRaw 以套用這些變更。",
       "saveRelaunch": "儲存並重新啟動",
       "smallThumbnailRes": "網格縮圖解析度",
       "smallThumbnailResDesc": "圖庫網格中縮圖的尺寸。越高越清晰，但產生時間更長。",
@@ -3266,7 +3266,7 @@
       "title": "關鍵字"
     },
     "thanks": {
-      "description": "衷心感謝以下專案，它們在 RapidRAW 的開發過程中非常重要：",
+      "description": "衷心感謝以下專案，它們在 LightRaw 的開發過程中非常重要：",
       "list": {
         "birefnet": "感謝提供高解析度分割模型，用於 AI 前景偵測功能。",
         "darktable": "感謝提供部分參考實作，為本專案的部分開發工作提供了指引。",
@@ -3279,16 +3279,16 @@
         "fftformer": "為防手震修復提供 AI 去模糊模型（以 RealBlur 資料集訓練，MIT）。",
         "lama": "感謝提供強大且簡單的影像修復模型，實現了內容感知填充和物件移除。",
         "lensfun": "感謝提供極為寶貴的開源程式庫和全面的資料庫，實現了自動鏡頭校正。",
-        "libgphoto2": "感謝提供全面的相機通訊函式庫，為 RapidRAW 的連線拍攝與遠端控制子系統提供支援。",
+        "libgphoto2": "感謝提供全面的相機通訊函式庫，為 LightRaw 的連線拍攝與遠端控制子系統提供支援。",
         "mediapipe": "感謝其快速的臉部特徵點與分割模型，為 AI 臉部遮色片提供支援。",
         "negpy": "為負片轉換邏輯提供了靈感。",
-        "nind": "感謝提供 AI 模型，驅動 RapidRAW 中的 AI 降噪功能。",
+        "nind": "感謝提供 AI 模型，驅動 LightRaw 中的 AI 降噪功能。",
         "parakeet": "感謝提供用於自動產生影片字幕的語音辨識模型（CC BY 4.0，ONNX 匯出由 istupakov 完成）。",
         "rawler": "感謝提供優秀的 Rust 程式庫，構成了本專案 RAW 檔案處理的基礎。",
         "sam2": "感謝提供基礎模型，用於 AI 主體偵測功能。",
-        "span": "RapidRAW 的 AI 2 倍放大功能 RapidRes 的基礎 AI 模型，由 RapidRAW 針對自身的 RAW 處理流程進行微調（作者 Philip Hofmann，CC BY 4.0）。",
-        "spektrafilm": "感謝 Andrea Volpato 提供基於光譜的底片模擬 LUT，為 RapidRAW 的內建底片模擬提供支援。採用 CC BY-SA 4.0 授權。",
-        "you": "感謝您使用和支持 RapidRAW。您的關注使本專案持續發展。",
+        "span": "LightRaw 的 AI 2 倍放大功能 RapidRes 的基礎 AI 模型，由 LightRaw 針對自身的 RAW 處理流程進行微調（作者 Philip Hofmann，CC BY 4.0）。",
+        "spektrafilm": "感謝 Andrea Volpato 提供基於光譜的底片模擬 LUT，為 LightRaw 的內建底片模擬提供支援。採用 CC BY-SA 4.0 授權。",
+        "you": "感謝您使用和支持 LightRaw。您的關注使本專案持續發展。",
         "youLabel": "您"
       },
       "title": "特別鳴謝"
@@ -3723,7 +3723,7 @@
       "saved": "已儲存 {{file}}"
     },
     "gpuRenderer": {
-      "message": "影片編輯需要{{setting}}。請在 {{settings}} › {{category}} 中開啟，然後重新啟動 RapidRAW。",
+      "message": "影片編輯需要{{setting}}。請在 {{settings}} › {{category}} 中開啟，然後重新啟動 LightRaw。",
       "openSettings": "開啟設定",
       "title": "無法使用影片編輯"
     },
@@ -4378,7 +4378,7 @@
       "aiMasksFailed": "無法更新 AI 遮色片。",
       "analysisFailed": "無法分析片段。",
       "frameFailed": "無法顯示此影格。",
-      "invalidProject": "不是 RapidRAW 影片專案。",
+      "invalidProject": "不是 LightRaw 影片專案。",
       "openFailed": "無法開啟專案。",
       "playbackFailed": "無法播放。",
       "probeFailed_one": "無法讀取 {{file}}。",

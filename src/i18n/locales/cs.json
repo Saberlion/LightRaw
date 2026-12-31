@@ -1110,7 +1110,7 @@
         "importPresetsTitle": "Importovat předvolby",
         "legacyPreset": "Starší předvolba",
         "presetFile": "Soubor s předvolbou",
-        "rapidRawPreset": "Předvolba RapidRAW"
+        "rapidRawPreset": "Předvolba LightRaw"
       },
       "menu": {
         "configurePreset": "Nakonfigurovat předvolbu",
@@ -1191,7 +1191,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW nedokázal dekódovat tento soubor RAW, takže vidíte a upravujete vložený náhled JPEG z fotoaparátu. Počítejte s nižší kvalitou a menší rezervou pro úpravy než u skutečného RAW."
+      "embeddedPreview": "LightRaw nedokázal dekódovat tento soubor RAW, takže vidíte a upravujete vložený náhled JPEG z fotoaparátu. Počítejte s nižší kvalitou a menší rezervou pro úpravy než u skutečného RAW."
     },
     "toolbar": {
       "history": "Historie",
@@ -1212,7 +1212,7 @@
     },
     "viewer": {
       "openFailed": "Druhé okno nelze otevřít: {{error}}",
-      "windowTitle": "Prohlížeč RapidRAW"
+      "windowTitle": "Prohlížeč LightRaw"
     }
   },
   "export": {
@@ -1386,7 +1386,7 @@
     "close": {
       "cancel": "Zrušit",
       "closeAnyway": "Přesto zavřít",
-      "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až RapidRAW příště poběží a Immich bude dostupný.",
+      "message": "Úpravy čekající na Immich: {{number}}. Zůstávají v tomto počítači a odešlou se, až LightRaw příště poběží a Immich bude dostupný.",
       "title": "Úpravy ještě nejsou v Immichi"
     },
     "export": {
@@ -1781,7 +1781,7 @@
       "heading": "Importovat z jiné aplikace",
       "import": "Importovat",
       "keepSynced": "Udržovat synchronizaci s Lightroomem",
-      "keepSyncedTooltip": "RapidRAW načte změny tohoto katalogu, kdykoli ho má Lightroom zavřený. S pluginem RapidRAW v Lightroomu se změny provedené zde vracejí i do katalogu.",
+      "keepSyncedTooltip": "LightRaw načte změny tohoto katalogu, kdykoli ho má Lightroom zavřený. S pluginem RapidRAW v Lightroomu se změny provedené zde vracejí i do katalogu.",
       "menu": {
         "anotherApp": "Importovat z jiné aplikace…"
       },
@@ -1793,7 +1793,7 @@
       },
       "showPhotos": "Zobrazit fotky",
       "startFromEdits": "Začít z úprav Lightroomu",
-      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v RapidRAW, začnou z úprav z Lightroomu včetně oříznutí a narovnání. Masky, odstranění skvrn, korekce objektivu a profily fotoaparátu se nepřenesou.",
+      "startFromEditsTooltip": "Fotky, které ještě nebyly upraveny v LightRaw, začnou z úprav z Lightroomu včetně oříznutí a narovnání. Masky, odstranění skvrn, korekce objektivu a profily fotoaparátu se nepřenesou.",
       "synced_one": "{{count}} změna z {{name}} použita",
       "synced_few": "{{count}} změny z {{name}} použity",
       "synced_many": "{{count}} změny z {{name}} použito",
@@ -2195,7 +2195,7 @@
     },
     "splash": {
       "addFolder": "Přidat složku",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Pokračovat v relaci",
       "contribute": "Přispějte na GitHubu",
       "descriptionAndroid": "Ohromně rychlý editor snímků RAW s akcelerací GPU. Otevřete knihovnu a začněte.",
@@ -2952,7 +2952,7 @@
       "hideCollapsedPanels": "Skrýt sbalené panely",
       "hideCollapsedPanelsDesc": "Sbalené boční panely zmizí, místo aby po nich zůstal úzký pruh. Znovu je otevřete ze spodní lišty nebo jejich zkratkami.",
       "nativeTitlebar": "Nativní záhlaví",
-      "nativeTitlebarDesc": "Použije systémové záhlaví okna místo vlastního záhlaví RapidRAW.",
+      "nativeTitlebarDesc": "Použije systémové záhlaví okna místo vlastního záhlaví LightRaw.",
       "neutralGreyCanvas": "Neutrální šedé plátno",
       "neutralGreyCanvasDesc": "Zobrazí fotografie na neutrální šedé pro posouzení barev a expozice bez ohledu na motiv.",
       "poppins": "Poppins",
@@ -3158,7 +3158,7 @@
         "neverApplied": "Zatím nebyly odeslány žádné změny",
         "pluginMissing": "Plugin pro Lightroom není nainstalován",
         "stopSyncing": "Ukončit synchronizaci",
-        "stopSyncingMessage": "RapidRAW přestane načítat změny z {{name}} a odesílat do něj změny. Již importované fotky, klíčová slova a alba zůstanou.",
+        "stopSyncingMessage": "LightRaw přestane načítat změny z {{name}} a odesílat do něj změny. Již importované fotky, klíčová slova a alba zůstanou.",
         "syncNow": "Synchronizovat nyní",
         "title": "Lightroom Classic",
         "upToDate": "Aktuální · naposledy použito {{date}}",
@@ -3354,7 +3354,7 @@
       "enableLivePreviews": "Povolit živé náhledy",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Videa používají vestavěné FFmpeg {{version}}.",
-      "ffmpegDesc": "Dekóduje a kóduje video a zvuk. RapidRAW obsahuje vlastní kopii.",
+      "ffmpegDesc": "Dekóduje a kóduje video a zvuk. LightRaw obsahuje vlastní kopii.",
       "ffmpegMissing": "Knihovny FFmpeg se nepodařilo načíst, proto zůstanou videa skrytá.",
       "hdr": {
         "gainMaps": "Fotky HDR",
@@ -3452,7 +3452,7 @@
       "rawDecodingUnavailable": "Tato GPU nezvládne dekódování RAW, proto se soubory RAW dekódují na CPU.",
       "renderScale": "Měřítko rozlišení vykreslení",
       "renderScaleDesc": "Vzhledem k vašemu displeji. Nižší hodnoty jsou na obrazovkách s vysokým rozlišením rychlejší, ale méně ostré.",
-      "restartRequired": "Pro použití změn restartujte RapidRAW.",
+      "restartRequired": "Pro použití změn restartujte LightRaw.",
       "saveRelaunch": "Uložit a znovu spustit",
       "smallThumbnailRes": "Rozlišení miniatur mřížky",
       "smallThumbnailResDesc": "Velikost miniatur v mřížce knihovny. Vyšší je ostřejší, ale generuje se déle.",
@@ -3505,7 +3505,7 @@
       "title": "Klíčová slova"
     },
     "thanks": {
-      "description": "Velké poděkování patří následujícím projektům, které byly velmi důležité při vývoji RapidRAW:",
+      "description": "Velké poděkování patří následujícím projektům, které byly velmi důležité při vývoji LightRaw:",
       "list": {
         "birefnet": "Za segmentační model s vysokým rozlišením, který pohání detekci popředí pomocí AI.",
         "darktable": "Za některé referenční implementace, podle kterých vznikly části této práce.",
@@ -3518,16 +3518,16 @@
         "fftformer": "Za AI model pro odstranění rozmazání, na kterém stojí redukce roztřesení, trénovaný na datové sadě RealBlur (MIT).",
         "lama": "Za výkonný a jednoduchý model pro retuš snímků, který umožňuje výplň podle obsahu a odstraňování objektů.",
         "lensfun": "Za neocenitelnou open-source knihovnu a komplexní databázi pro automatickou korekci objektivů.",
-        "libgphoto2": "Za komplexní knihovnu pro komunikaci s fotoaparátem, která pohání tethering a vzdálené snímání v RapidRAW.",
+        "libgphoto2": "Za komplexní knihovnu pro komunikaci s fotoaparátem, která pohání tethering a vzdálené snímání v LightRaw.",
         "mediapipe": "Za rychlé modely obličejových bodů a segmentace, které pohánějí AI masky obličeje.",
         "negpy": "Za inspiraci pro logiku převodu negativů.",
-        "nind": "Za poskytování modelů AI, které pohánějí funkce redukce šumu AI v RapidRAW.",
+        "nind": "Za poskytování modelů AI, které pohánějí funkce redukce šumu AI v LightRaw.",
         "parakeet": "Za model rozpoznávání řeči, který vytváří automatické titulky k videu (CC BY 4.0, export ONNX od istupakov).",
         "rawler": "Za vynikající knihovnu (crate) v Rustu, která poskytuje základ pro zpracování souborů RAW v tomto projektu.",
         "sam2": "Za poskytnutí základního modelu používaného pro AI detekci objektů.",
-        "span": "Za základní model AI pro RapidRes, 2x AI zvětšování v RapidRAW, který RapidRAW doladil na vlastním zpracování RAW (autor Philip Hofmann, CC BY 4.0).",
-        "spektrafilm": "Za spektrálně založené filmové emulační LUT od Andrey Volpata, použité pro vestavěné filmové emulace v RapidRAW. Licence CC BY-SA 4.0.",
-        "you": "Za používání a podporu RapidRAW. Váš zájem udržuje tento projekt živý a rozvíjející se.",
+        "span": "Za základní model AI pro RapidRes, 2x AI zvětšování v LightRaw, který LightRaw doladil na vlastním zpracování RAW (autor Philip Hofmann, CC BY 4.0).",
+        "spektrafilm": "Za spektrálně založené filmové emulační LUT od Andrey Volpata, použité pro vestavěné filmové emulace v LightRaw. Licence CC BY-SA 4.0.",
+        "you": "Za používání a podporu LightRaw. Váš zájem udržuje tento projekt živý a rozvíjející se.",
         "youLabel": "Vy"
       },
       "title": "Zvláštní poděkování"
@@ -3979,7 +3979,7 @@
       "saved": "Soubor {{file}} uložen"
     },
     "gpuRenderer": {
-      "message": "Úpravy videa vyžadují {{setting}}. Zapněte je v {{settings}} › {{category}} a restartujte RapidRAW.",
+      "message": "Úpravy videa vyžadují {{setting}}. Zapněte je v {{settings}} › {{category}} a restartujte LightRaw.",
       "openSettings": "Otevřít nastavení",
       "title": "Úpravy videa nejsou k dispozici"
     },
@@ -4670,7 +4670,7 @@
       "aiMasksFailed": "AI masky se nepodařilo aktualizovat.",
       "analysisFailed": "Klip se nepodařilo analyzovat.",
       "frameFailed": "Tento snímek nelze zobrazit.",
-      "invalidProject": "Nejde o video projekt RapidRAW.",
+      "invalidProject": "Nejde o video projekt LightRaw.",
       "openFailed": "Projekt se nepodařilo otevřít.",
       "playbackFailed": "Přehrávání se nezdařilo.",
       "probeFailed_one": "{{file}} nelze načíst.",

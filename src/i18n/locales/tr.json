@@ -970,7 +970,7 @@
         "importPresetsTitle": "Ön Ayarları İçe Aktar",
         "legacyPreset": "Eski Ön Ayar",
         "presetFile": "Ön Ayar Dosyası",
-        "rapidRawPreset": "RapidRAW Ön Ayarı"
+        "rapidRawPreset": "LightRaw Ön Ayarı"
       },
       "menu": {
         "configurePreset": "Ön Ayarı Yapılandır",
@@ -1044,7 +1044,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
+      "embeddedPreview": "LightRaw bu RAW dosyasını çözemedi; bu nedenle kameranın gömülü JPEG önizlemesini görüntülüyor ve düzenliyorsunuz. Gerçek bir RAW dosyasına göre daha düşük kalite ve daha az düzenleme payı bekleyin."
     },
     "toolbar": {
       "history": "Geçmiş",
@@ -1065,7 +1065,7 @@
     },
     "viewer": {
       "openFailed": "İkinci pencere açılamadı: {{error}}",
-      "windowTitle": "RapidRAW Görüntüleyici"
+      "windowTitle": "LightRaw Görüntüleyici"
     }
   },
   "export": {
@@ -1219,7 +1219,7 @@
     "close": {
       "cancel": "İptal",
       "closeAnyway": "Yine de Kapat",
-      "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve RapidRAW bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir.",
+      "message": "Immich'i bekleyen düzenlemeler: {{number}}. Bunlar bu bilgisayarda kalır ve LightRaw bir sonraki çalıştığında Immich'e erişilebiliyorsa gönderilir.",
       "title": "Henüz Immich'te olmayan düzenlemeler"
     },
     "export": {
@@ -1581,7 +1581,7 @@
       "heading": "Başka Bir Uygulamadan İçe Aktar",
       "import": "İçe Aktar",
       "keepSynced": "Lightroom ile eşitlenmiş tut",
-      "keepSyncedTooltip": "RapidRAW, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır.",
+      "keepSyncedTooltip": "LightRaw, Lightroom bu kataloğu kapattığında katalogdaki değişiklikleri alır. Lightroom'daki RapidRAW eklentisiyle burada yapılan değişiklikler de kataloğa geri yazılır.",
       "menu": {
         "anotherApp": "Başka Bir Uygulamadan İçe Aktar…"
       },
@@ -1593,7 +1593,7 @@
       },
       "showPhotos": "Fotoğrafları Göster",
       "startFromEdits": "Lightroom düzenlemeleriyle başla",
-      "startFromEditsTooltip": "RapidRAW'da henüz düzenlenmemiş fotoğraflar, kırpma ve düzleştirme dahil Lightroom düzenlemeleriyle başlar. Maskeler, leke giderme, lens düzeltmeleri ve kamera profilleri aktarılmaz.",
+      "startFromEditsTooltip": "LightRaw'da henüz düzenlenmemiş fotoğraflar, kırpma ve düzleştirme dahil Lightroom düzenlemeleriyle başlar. Maskeler, leke giderme, lens düzeltmeleri ve kamera profilleri aktarılmaz.",
       "synced_one": "{{name}} kaynağından {{count}} değişiklik uygulandı",
       "synced_other": "{{name}} kaynağından {{count}} değişiklik uygulandı",
       "title": {
@@ -1937,7 +1937,7 @@
     },
     "splash": {
       "addFolder": "Klasör Ekle",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Oturuma Devam Et",
       "contribute": "GitHub'da Katkıda Bulunun",
       "descriptionAndroid": "Çok hızlı, GPU hızlandırmalı bir RAW görüntü düzenleyici. Başlamak için kitaplığı açın.",
@@ -2616,7 +2616,7 @@
       "hideCollapsedPanels": "Daraltılmış Panelleri Gizle",
       "hideCollapsedPanelsDesc": "Daraltılmış yan paneller dar bir şerit bırakmak yerine kaybolur. Alt çubuktan veya kısayollarıyla yeniden açın.",
       "nativeTitlebar": "Yerel Başlık Çubuğu",
-      "nativeTitlebarDesc": "RapidRAW'ın kendi başlık çubuğu yerine sistemin pencere başlık çubuğunu kullanır.",
+      "nativeTitlebarDesc": "LightRaw'ın kendi başlık çubuğu yerine sistemin pencere başlık çubuğunu kullanır.",
       "neutralGreyCanvas": "Nötr Gri Tuval",
       "neutralGreyCanvasDesc": "Temadan bağımsız olarak renk ve pozlamayı değerlendirmek için fotoğrafları nötr gri üzerinde gösterir.",
       "poppins": "Poppins",
@@ -2817,7 +2817,7 @@
         "neverApplied": "Henüz değişiklik gönderilmedi",
         "pluginMissing": "Lightroom eklentisi yüklü değil",
         "stopSyncing": "Eşitlemeyi Durdur",
-        "stopSyncingMessage": "RapidRAW, {{name}} kataloğundaki değişiklikleri okumayı ve bu kataloğa değişiklik göndermeyi bırakır. Daha önce içe aktarılmış fotoğraflar, anahtar kelimeler ve albümler kalır.",
+        "stopSyncingMessage": "LightRaw, {{name}} kataloğundaki değişiklikleri okumayı ve bu kataloğa değişiklik göndermeyi bırakır. Daha önce içe aktarılmış fotoğraflar, anahtar kelimeler ve albümler kalır.",
         "syncNow": "Şimdi Eşitle",
         "title": "Lightroom Classic",
         "upToDate": "Güncel · son uygulama: {{date}}",
@@ -3002,7 +3002,7 @@
       },
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Videolar yerleşik FFmpeg {{version}} kullanır.",
-      "ffmpegDesc": "Video ve sesi çözer ve kodlar. RapidRAW kendi kopyasını içerir.",
+      "ffmpegDesc": "Video ve sesi çözer ve kodlar. LightRaw kendi kopyasını içerir.",
       "ffmpegMissing": "FFmpeg kitaplıkları yüklenemedi, bu nedenle videolar gizli kalıyor.",
       "hdr": {
         "gainMaps": "HDR Fotoğraflar",
@@ -3092,7 +3092,7 @@
       "rawDecodingUnavailable": "Bu GPU RAW çözmeyi çalıştıramıyor, bu nedenle RAW dosyaları CPU'da çözülüyor.",
       "renderScale": "Oluşturma Çözünürlüğü Ölçeği",
       "renderScaleDesc": "Ekranınıza göredir. Düşük değerler yüksek çözünürlüklü ekranlarda daha hızlıdır ancak daha az keskindir.",
-      "restartRequired": "Bu değişiklikleri uygulamak için RapidRAW'ı yeniden başlatın.",
+      "restartRequired": "Bu değişiklikleri uygulamak için LightRaw'ı yeniden başlatın.",
       "saveRelaunch": "Kaydet ve Yeniden Başlat",
       "smallThumbnailRes": "Izgara Küçük Resim Çözünürlüğü",
       "smallThumbnailResDesc": "Kitaplık ızgarasındaki küçük resimlerin boyutu. Yüksek değerler daha keskindir ancak oluşturulması daha uzun sürer.",
@@ -3138,7 +3138,7 @@
       "title": "Anahtar Kelimeler"
     },
     "thanks": {
-      "description": "RapidRAW'ın geliştirilmesinde çok önemli olan aşağıdaki projelere çok teşekkürler:",
+      "description": "LightRaw'ın geliştirilmesinde çok önemli olan aşağıdaki projelere çok teşekkürler:",
       "list": {
         "birefnet": "Yapay zekâ ön plan algılamasını güçlendiren yüksek çözünürlüklü bölütleme modeli için.",
         "darktable": "Çalışmanın bazı bölümlerine yol gösteren bazı referans uygulamalar için.",
@@ -3151,16 +3151,16 @@
         "fftformer": "Sarsıntı Azaltma'nın arkasındaki, RealBlur veri kümesiyle eğitilmiş yapay zekâ bulanıklık giderme modeli için (MIT).",
         "lama": "İçerik duyarlı dolgu ve nesne kaldırmayı sağlayan güçlü ve basit görüntü onarım modeli için.",
         "lensfun": "Otomatik lens düzeltme için paha biçilmez açık kaynaklı kitaplığı ve kapsamlı veritabanı için.",
-        "libgphoto2": "RapidRAW'ın bağlı çekim ve uzaktan yakalama alt sistemini güçlendiren kapsamlı kamera iletişim kitaplığı için.",
+        "libgphoto2": "LightRaw'ın bağlı çekim ve uzaktan yakalama alt sistemini güçlendiren kapsamlı kamera iletişim kitaplığı için.",
         "mediapipe": "Yapay zekâ yüz maskelerini güçlendiren hızlı yüz işaret noktası ve bölütleme modelleri için.",
         "negpy": "Negatif dönüştürme mantığının ilham kaynağı için.",
-        "nind": "RapidRAW'daki yapay zekâ gürültü azaltma yeteneklerini sağlayan yapay zekâ modellerini sunduğu için.",
+        "nind": "LightRaw'daki yapay zekâ gürültü azaltma yeteneklerini sağlayan yapay zekâ modellerini sunduğu için.",
         "parakeet": "Otomatik video altyazıları oluşturan konuşma tanıma modeli için (CC BY 4.0, ONNX dışa aktarımı istupakov tarafından).",
         "rawler": "Bu projede RAW dosya işlemenin temelini sağlayan mükemmel Rust paketi için.",
         "sam2": "Yapay zekâ özne algılama yeteneklerinde kullanılan temel modeli sağladığı için.",
-        "span": "RapidRAW'ın 2x yapay zekâ büyütmesi RapidRes'in arkasındaki, RapidRAW tarafından kendi RAW işlem hattında ince ayar yapılmış temel yapay zekâ modeli için (Philip Hofmann, CC BY 4.0).",
-        "spektrafilm": "RapidRAW'ın yerleşik film emülasyonlarını güçlendiren, Andrea Volpato'nun spektral tabanlı film emülasyonu LUT'ları için. CC BY-SA 4.0 lisanslıdır.",
-        "you": "RapidRAW'ı kullandığınız ve desteklediğiniz için. İlginiz bu projeyi yaşatıyor ve geliştiriyor.",
+        "span": "LightRaw'ın 2x yapay zekâ büyütmesi RapidRes'in arkasındaki, LightRaw tarafından kendi RAW işlem hattında ince ayar yapılmış temel yapay zekâ modeli için (Philip Hofmann, CC BY 4.0).",
+        "spektrafilm": "LightRaw'ın yerleşik film emülasyonlarını güçlendiren, Andrea Volpato'nun spektral tabanlı film emülasyonu LUT'ları için. CC BY-SA 4.0 lisanslıdır.",
+        "you": "LightRaw'ı kullandığınız ve desteklediğiniz için. İlginiz bu projeyi yaşatıyor ve geliştiriyor.",
         "youLabel": "Siz"
       },
       "title": "Özel Teşekkürler"
@@ -3596,7 +3596,7 @@
       "saved": "{{file}} kaydedildi"
     },
     "gpuRenderer": {
-      "message": "Video düzenleme için {{setting}} gerekir. {{settings}} › {{category}} bölümünden açın, ardından RapidRAW'ı yeniden başlatın.",
+      "message": "Video düzenleme için {{setting}} gerekir. {{settings}} › {{category}} bölümünden açın, ardından LightRaw'ı yeniden başlatın.",
       "openSettings": "Ayarları Aç",
       "title": "Video düzenleme kullanılamıyor"
     },
@@ -4253,7 +4253,7 @@
       "aiMasksFailed": "Yapay zekâ maskeleri güncellenemedi.",
       "analysisFailed": "Klip analiz edilemedi.",
       "frameFailed": "Bu kare gösterilemedi.",
-      "invalidProject": "Bir RapidRAW video projesi değil.",
+      "invalidProject": "Bir LightRaw video projesi değil.",
       "openFailed": "Proje açılamadı.",
       "playbackFailed": "Oynatılamadı.",
       "probeFailed_one": "{{file}} okunamadı.",

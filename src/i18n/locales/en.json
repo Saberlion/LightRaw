@@ -1012,7 +1012,7 @@
         "importPresetsTitle": "Import Presets",
         "legacyPreset": "Legacy Preset",
         "presetFile": "Preset File",
-        "rapidRawPreset": "RapidRAW Preset"
+        "rapidRawPreset": "LightRaw Preset"
       },
       "menu": {
         "configurePreset": "Configure Preset",
@@ -1093,7 +1093,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
+      "embeddedPreview": "LightRaw couldn't decode this RAW file, so you're seeing and editing the camera's embedded JPEG preview. Expect lower quality and less editing headroom than a real RAW."
     },
     "toolbar": {
       "history": "History",
@@ -1114,7 +1114,7 @@
     },
     "viewer": {
       "openFailed": "Could not open the second window: {{error}}",
-      "windowTitle": "RapidRAW Viewer"
+      "windowTitle": "LightRaw Viewer"
     }
   },
   "export": {
@@ -1284,7 +1284,7 @@
     "close": {
       "cancel": "Cancel",
       "closeAnyway": "Close Anyway",
-      "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time RapidRAW runs and Immich is reachable.",
+      "message": "Edits waiting for Immich: {{number}}. They stay on this computer and are sent the next time LightRaw runs and Immich is reachable.",
       "title": "Edits not in Immich yet"
     },
     "export": {
@@ -1663,7 +1663,7 @@
       "heading": "Import from Another App",
       "import": "Import",
       "keepSynced": "Keep in sync with Lightroom",
-      "keepSyncedTooltip": "RapidRAW picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too.",
+      "keepSyncedTooltip": "LightRaw picks up changes to this catalog whenever Lightroom has it closed. With the RapidRAW plugin in Lightroom, changes made here go back to the catalog too.",
       "menu": {
         "anotherApp": "Import from Another App…"
       },
@@ -1675,7 +1675,7 @@
       },
       "showPhotos": "Show Photos",
       "startFromEdits": "Start from Lightroom's edits",
-      "startFromEditsTooltip": "Photos not yet edited in RapidRAW start from their Lightroom edits, including crop and straighten. Masks, spot removal, lens corrections and camera profiles don't carry over.",
+      "startFromEditsTooltip": "Photos not yet edited in LightRaw start from their Lightroom edits, including crop and straighten. Masks, spot removal, lens corrections and camera profiles don't carry over.",
       "synced_one": "{{count}} change from {{name}} applied",
       "synced_other": "{{count}} changes from {{name}} applied",
       "title": {
@@ -2027,7 +2027,7 @@
     },
     "splash": {
       "addFolder": "Add Folder",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Continue Session",
       "contribute": "Contribute on GitHub",
       "descriptionAndroid": "A blazingly fast, GPU-accelerated RAW image editor. Open the library to begin.",
@@ -2750,7 +2750,7 @@
       "hideCollapsedPanels": "Hide Collapsed Panels",
       "hideCollapsedPanelsDesc": "Collapsed side panels disappear instead of leaving a narrow strip. Reopen them from the bottom bar or with their shortcuts.",
       "nativeTitlebar": "Native Titlebar",
-      "nativeTitlebarDesc": "Uses the system window titlebar instead of RapidRAW's own.",
+      "nativeTitlebarDesc": "Uses the system window titlebar instead of LightRaw's own.",
       "neutralGreyCanvas": "Neutral Grey Canvas",
       "neutralGreyCanvasDesc": "Shows photos on neutral grey for judging color and exposure, whatever the theme.",
       "poppins": "Poppins",
@@ -2952,7 +2952,7 @@
         "neverApplied": "No changes sent yet",
         "pluginMissing": "Lightroom plugin not installed",
         "stopSyncing": "Stop Syncing",
-        "stopSyncingMessage": "RapidRAW stops reading changes from {{name}} and stops sending changes to it. Photos, keywords and albums that were already imported stay.",
+        "stopSyncingMessage": "LightRaw stops reading changes from {{name}} and stops sending changes to it. Photos, keywords and albums that were already imported stay.",
         "syncNow": "Sync Now",
         "title": "Lightroom Classic",
         "upToDate": "Up to date · last applied {{date}}",
@@ -3146,7 +3146,7 @@
       "enableLivePreviews": "Enable Live Previews",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Videos use the built-in FFmpeg {{version}}.",
-      "ffmpegDesc": "Decodes and encodes video and audio. RapidRAW ships its own copy.",
+      "ffmpegDesc": "Decodes and encodes video and audio. LightRaw ships its own copy.",
       "ffmpegMissing": "The FFmpeg libraries could not be loaded, so videos stay hidden.",
       "hdr": {
         "gainMaps": "HDR Photos",
@@ -3244,7 +3244,7 @@
       "rawDecodingUnavailable": "This GPU can't run RAW decoding, so RAW files are decoded on the CPU.",
       "renderScale": "Render Resolution Scale",
       "renderScaleDesc": "Relative to your display. Lower values are faster on high-resolution screens but less sharp.",
-      "restartRequired": "Restart RapidRAW to apply these changes.",
+      "restartRequired": "Restart LightRaw to apply these changes.",
       "saveRelaunch": "Save & Relaunch",
       "smallThumbnailRes": "Grid Thumbnail Resolution",
       "smallThumbnailResDesc": "Size of the thumbnails in the library grid. Higher is sharper but takes longer to generate.",
@@ -3295,7 +3295,7 @@
       "title": "Keywords"
     },
     "thanks": {
-      "description": "A huge thank you to the following projects that were very important in the development of RapidRAW:",
+      "description": "A huge thank you to the following projects that were very important in the development of LightRaw:",
       "list": {
         "birefnet": "For the high-resolution segmentation model that powers the AI foreground detection.",
         "darktable": "For some reference implementations that guided parts of this work.",
@@ -3308,16 +3308,16 @@
         "fftformer": "For the AI deblurring model behind Shake Reduction, trained on the RealBlur dataset (MIT).",
         "lama": "For the powerful & simple image inpainting model, which enables content-aware fill and object removal.",
         "lensfun": "For its invaluable open-source library and comprehensive database for automatic lens correction.",
-        "libgphoto2": "For the comprehensive camera communication library powering RapidRAW's tethering and remote capture subsystem.",
+        "libgphoto2": "For the comprehensive camera communication library powering LightRaw's tethering and remote capture subsystem.",
         "mediapipe": "For the fast face landmark and segmentation models that power the AI face masks.",
         "negpy": "For the inspiration behind the negative conversion logic.",
-        "nind": "For providing AI models that power the AI noise reduction capabilities in RapidRAW.",
+        "nind": "For providing AI models that power the AI noise reduction capabilities in LightRaw.",
         "parakeet": "For the speech recognition model that creates automatic video captions (CC BY 4.0, ONNX export by istupakov).",
         "rawler": "For the excellent Rust crate that provides the foundation for RAW file processing in this project.",
         "sam2": "For providing the foundation model used for the AI subject detection capabilities.",
-        "span": "For the base AI model behind RapidRes, RapidRAW's 2x AI upscaling, fine-tuned by RapidRAW on its own raw pipeline (by Philip Hofmann, CC BY 4.0).",
-        "spektrafilm": "For the spectrally-based film emulation LUTs by Andrea Volpato, used to power RapidRAW's built-in film emulations. Licensed CC BY-SA 4.0.",
-        "you": "For using and supporting RapidRAW. Your interest keeps this project alive and evolving.",
+        "span": "For the base AI model behind RapidRes, LightRaw's 2x AI upscaling, fine-tuned by LightRaw on its own raw pipeline (by Philip Hofmann, CC BY 4.0).",
+        "spektrafilm": "For the spectrally-based film emulation LUTs by Andrea Volpato, used to power LightRaw's built-in film emulations. Licensed CC BY-SA 4.0.",
+        "you": "For using and supporting LightRaw. Your interest keeps this project alive and evolving.",
         "youLabel": "You"
       },
       "title": "Special Thanks"
@@ -3753,7 +3753,7 @@
       "saved": "Saved {{file}}"
     },
     "gpuRenderer": {
-      "message": "Video editing needs {{setting}}. Turn it on in {{settings}} › {{category}}, then relaunch RapidRAW.",
+      "message": "Video editing needs {{setting}}. Turn it on in {{settings}} › {{category}}, then relaunch LightRaw.",
       "openSettings": "Open Settings",
       "title": "Video editing is unavailable"
     },
@@ -4410,7 +4410,7 @@
       "aiMasksFailed": "Could not update the AI masks.",
       "analysisFailed": "Could not analyze the clip.",
       "frameFailed": "Could not show this frame.",
-      "invalidProject": "Not a RapidRAW video project.",
+      "invalidProject": "Not a LightRaw video project.",
       "openFailed": "Could not open project.",
       "playbackFailed": "Could not play.",
       "probeFailed_one": "Could not read {{file}}.",

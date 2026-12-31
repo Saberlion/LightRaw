@@ -970,7 +970,7 @@
         "importPresetsTitle": "Nhập preset",
         "legacyPreset": "Preset kiểu cũ",
         "presetFile": "Tệp preset",
-        "rapidRawPreset": "Preset RapidRAW"
+        "rapidRawPreset": "Preset LightRaw"
       },
       "menu": {
         "configurePreset": "Thiết lập preset",
@@ -1044,7 +1044,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
+      "embeddedPreview": "LightRaw không giải mã được tệp RAW này, nên bạn đang xem và chỉnh ảnh JPEG xem trước nằm trong tệp. Chất lượng sẽ thấp hơn và ít dư địa chỉnh hơn RAW thật."
     },
     "toolbar": {
       "history": "Lịch sử",
@@ -1065,7 +1065,7 @@
     },
     "viewer": {
       "openFailed": "Không mở được cửa sổ thứ hai: {{error}}",
-      "windowTitle": "Trình xem RapidRAW"
+      "windowTitle": "Trình xem LightRaw"
     }
   },
   "export": {
@@ -1219,7 +1219,7 @@
     "close": {
       "cancel": "Huỷ",
       "closeAnyway": "Vẫn đóng",
-      "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi RapidRAW chạy và kết nối được Immich.",
+      "message": "Chỉnh sửa đang chờ gửi lên Immich: {{number}}. Chúng vẫn nằm trên máy này và sẽ được gửi lần tới khi LightRaw chạy và kết nối được Immich.",
       "title": "Chỉnh sửa chưa lên Immich"
     },
     "export": {
@@ -1577,7 +1577,7 @@
       "heading": "Nhập từ ứng dụng khác",
       "import": "Nhập",
       "keepSynced": "Giữ đồng bộ với Lightroom",
-      "keepSyncedTooltip": "RapidRAW nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục.",
+      "keepSyncedTooltip": "LightRaw nhận các thay đổi của danh mục này mỗi khi Lightroom đã đóng nó. Khi cài plugin RapidRAW trong Lightroom, các thay đổi ở đây cũng được gửi về danh mục.",
       "menu": {
         "anotherApp": "Nhập từ ứng dụng khác…"
       },
@@ -1589,7 +1589,7 @@
       },
       "showPhotos": "Hiện ảnh",
       "startFromEdits": "Bắt đầu từ chỉnh sửa của Lightroom",
-      "startFromEditsTooltip": "Ảnh chưa chỉnh trong RapidRAW sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt và cân thẳng. Mask, xoá vết, sửa lỗi ống kính và hồ sơ máy ảnh không được chuyển sang.",
+      "startFromEditsTooltip": "Ảnh chưa chỉnh trong LightRaw sẽ bắt đầu từ chỉnh sửa của Lightroom, gồm cả cắt và cân thẳng. Mask, xoá vết, sửa lỗi ống kính và hồ sơ máy ảnh không được chuyển sang.",
       "synced_other": "Đã áp dụng {{count}} thay đổi từ {{name}}",
       "title": {
         "captureone": "Nhập từ Capture One",
@@ -1914,7 +1914,7 @@
     },
     "splash": {
       "addFolder": "Thêm thư mục",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Tiếp tục phiên trước",
       "contribute": "Đóng góp trên GitHub",
       "descriptionAndroid": "Trình chỉnh ảnh RAW siêu nhanh, tăng tốc bằng card đồ hoạ. Mở thư viện để bắt đầu.",
@@ -2591,7 +2591,7 @@
       "hideCollapsedPanels": "Ẩn hẳn bảng đã thu gọn",
       "hideCollapsedPanelsDesc": "Bảng bên đã thu gọn sẽ biến mất thay vì để lại một dải hẹp. Mở lại từ thanh dưới cùng hoặc bằng phím tắt.",
       "nativeTitlebar": "Thanh tiêu đề hệ thống",
-      "nativeTitlebarDesc": "Dùng thanh tiêu đề cửa sổ của hệ thống thay cho thanh tiêu đề riêng của RapidRAW.",
+      "nativeTitlebarDesc": "Dùng thanh tiêu đề cửa sổ của hệ thống thay cho thanh tiêu đề riêng của LightRaw.",
       "neutralGreyCanvas": "Nền xám trung tính",
       "neutralGreyCanvasDesc": "Hiện ảnh trên nền xám trung tính để đánh giá màu và phơi sáng, dù dùng giao diện nào.",
       "poppins": "Poppins",
@@ -2790,7 +2790,7 @@
         "neverApplied": "Chưa gửi thay đổi nào",
         "pluginMissing": "Chưa cài plugin Lightroom",
         "stopSyncing": "Ngừng đồng bộ",
-        "stopSyncingMessage": "RapidRAW sẽ ngừng đọc thay đổi từ {{name}} và ngừng gửi thay đổi đến đó. Ảnh, từ khóa và album đã nhập vẫn được giữ nguyên.",
+        "stopSyncingMessage": "LightRaw sẽ ngừng đọc thay đổi từ {{name}} và ngừng gửi thay đổi đến đó. Ảnh, từ khóa và album đã nhập vẫn được giữ nguyên.",
         "syncNow": "Đồng bộ ngay",
         "title": "Lightroom Classic",
         "upToDate": "Đã cập nhật · áp dụng lần cuối {{date}}",
@@ -2974,7 +2974,7 @@
       },
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Video dùng FFmpeg {{version}} có sẵn.",
-      "ffmpegDesc": "Giải mã và mã hoá video, âm thanh. RapidRAW có sẵn bản riêng.",
+      "ffmpegDesc": "Giải mã và mã hoá video, âm thanh. LightRaw có sẵn bản riêng.",
       "ffmpegMissing": "Không tải được thư viện FFmpeg, nên video bị ẩn.",
       "hdr": {
         "gainMaps": "Ảnh HDR",
@@ -3064,7 +3064,7 @@
       "rawDecodingUnavailable": "Card đồ hoạ này không giải mã RAW được, nên tệp RAW được giải mã bằng CPU.",
       "renderScale": "Tỷ lệ độ phân giải dựng ảnh",
       "renderScaleDesc": "So với màn hình. Số thấp chạy nhanh hơn trên màn hình độ phân giải cao nhưng kém nét hơn.",
-      "restartRequired": "Khởi động lại RapidRAW để áp dụng thay đổi.",
+      "restartRequired": "Khởi động lại LightRaw để áp dụng thay đổi.",
       "saveRelaunch": "Lưu và khởi động lại",
       "smallThumbnailRes": "Độ phân giải ảnh nhỏ dạng lưới",
       "smallThumbnailResDesc": "Cỡ ảnh nhỏ trong lưới thư viện. Cao hơn thì nét hơn nhưng tạo lâu hơn.",
@@ -3109,7 +3109,7 @@
       "title": "Từ khóa"
     },
     "thanks": {
-      "description": "Xin cảm ơn các dự án sau, rất quan trọng trong quá trình phát triển RapidRAW:",
+      "description": "Xin cảm ơn các dự án sau, rất quan trọng trong quá trình phát triển LightRaw:",
       "list": {
         "birefnet": "Mô hình tách vùng độ phân giải cao dùng cho việc nhận tiền cảnh bằng AI.",
         "darktable": "Một số cách làm tham khảo đã định hướng một phần công việc này.",
@@ -3122,16 +3122,16 @@
         "fftformer": "Cung cấp mô hình AI khử nhoè cho tính năng giảm rung máy, được huấn luyện trên bộ dữ liệu RealBlur (MIT).",
         "lama": "Mô hình lấp vùng mạnh và đơn giản, giúp lấp theo nội dung và xoá vật thể.",
         "lensfun": "Thư viện mã nguồn mở quý giá và cơ sở dữ liệu đầy đủ để tự sửa lỗi ống kính.",
-        "libgphoto2": "Thư viện giao tiếp máy ảnh đầy đủ, nền tảng cho tính năng chụp nối máy và chụp từ xa của RapidRAW.",
+        "libgphoto2": "Thư viện giao tiếp máy ảnh đầy đủ, nền tảng cho tính năng chụp nối máy và chụp từ xa của LightRaw.",
         "mediapipe": "Các mô hình nhanh để nhận điểm mốc và tách vùng khuôn mặt, dùng cho mask khuôn mặt bằng AI.",
         "negpy": "Nguồn cảm hứng cho cách chuyển âm bản.",
-        "nind": "Cung cấp mô hình AI cho tính năng giảm nhiễu bằng AI của RapidRAW.",
+        "nind": "Cung cấp mô hình AI cho tính năng giảm nhiễu bằng AI của LightRaw.",
         "parakeet": "Mô hình nhận dạng giọng nói giúp tự tạo phụ đề video (CC BY 4.0, bản ONNX do istupakov chuyển đổi).",
         "rawler": "Thư viện Rust xuất sắc, nền tảng xử lý tệp RAW của dự án này.",
         "sam2": "Mô hình nền dùng cho việc nhận chủ thể bằng AI.",
-        "span": "Mô hình AI gốc của RapidRes, tính năng phóng to 2x bằng AI của RapidRAW, được RapidRAW tinh chỉnh trên quy trình RAW riêng (của Philip Hofmann, CC BY 4.0).",
-        "spektrafilm": "Các LUT giả lập phim dựa trên quang phổ của Andrea Volpato, dùng cho giả lập phim có sẵn trong RapidRAW. Giấy phép CC BY-SA 4.0.",
-        "you": "Vì đã dùng và ủng hộ RapidRAW. Sự quan tâm của bạn giúp dự án tiếp tục sống và phát triển.",
+        "span": "Mô hình AI gốc của RapidRes, tính năng phóng to 2x bằng AI của LightRaw, được LightRaw tinh chỉnh trên quy trình RAW riêng (của Philip Hofmann, CC BY 4.0).",
+        "spektrafilm": "Các LUT giả lập phim dựa trên quang phổ của Andrea Volpato, dùng cho giả lập phim có sẵn trong LightRaw. Giấy phép CC BY-SA 4.0.",
+        "you": "Vì đã dùng và ủng hộ LightRaw. Sự quan tâm của bạn giúp dự án tiếp tục sống và phát triển.",
         "youLabel": "Bạn"
       },
       "title": "Lời cảm ơn"
@@ -3566,7 +3566,7 @@
       "saved": "Đã lưu {{file}}"
     },
     "gpuRenderer": {
-      "message": "Dựng video cần {{setting}}. Bật trong {{settings}} › {{category}}, rồi mở lại RapidRAW.",
+      "message": "Dựng video cần {{setting}}. Bật trong {{settings}} › {{category}}, rồi mở lại LightRaw.",
       "openSettings": "Mở Cài đặt",
       "title": "Chưa dựng video được"
     },
@@ -4221,7 +4221,7 @@
       "aiMasksFailed": "Không cập nhật được mask AI.",
       "analysisFailed": "Không phân tích được đoạn phim.",
       "frameFailed": "Không hiện được khung hình này.",
-      "invalidProject": "Không phải dự án video RapidRAW.",
+      "invalidProject": "Không phải dự án video LightRaw.",
       "openFailed": "Không mở được dự án.",
       "playbackFailed": "Không phát được.",
       "probeFailed_one": "Không đọc được {{file}}.",

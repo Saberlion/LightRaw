@@ -1149,7 +1149,7 @@
         "importPresetsTitle": "Importuoti nustatymus",
         "legacyPreset": "Senojo formato nustatymas",
         "presetFile": "Nustatymo failas",
-        "rapidRawPreset": "RapidRAW nustatymas"
+        "rapidRawPreset": "LightRaw nustatymas"
       },
       "menu": {
         "configurePreset": "Konfigūruoti nustatymą",
@@ -1230,7 +1230,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW nepavyko iškoduoti šio RAW failo, todėl matote ir redaguojate įterptą fotoaparato JPEG peržiūrą. Tikėkitės prastesnės kokybės ir mažesnės redagavimo atsargos nei tikro RAW."
+      "embeddedPreview": "LightRaw nepavyko iškoduoti šio RAW failo, todėl matote ir redaguojate įterptą fotoaparato JPEG peržiūrą. Tikėkitės prastesnės kokybės ir mažesnės redagavimo atsargos nei tikro RAW."
     },
     "toolbar": {
       "history": "Istorija",
@@ -1251,7 +1251,7 @@
     },
     "viewer": {
       "openFailed": "Nepavyko atidaryti antrojo lango: {{error}}",
-      "windowTitle": "RapidRAW žiūryklė"
+      "windowTitle": "LightRaw žiūryklė"
     }
   },
   "export": {
@@ -1425,7 +1425,7 @@
     "close": {
       "cancel": "Atšaukti",
       "closeAnyway": "Vis tiek uždaryti",
-      "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite RapidRAW ir Immich bus pasiekiamas.",
+      "message": "Pakeitimai, laukiantys sinchronizavimo su Immich: {{number}}. Jie liks šiame kompiuteryje ir bus išsiųsti, kai kitą kartą paleisite LightRaw ir Immich bus pasiekiamas.",
       "title": "Pakeitimai dar neišsaugoti Immich"
     },
     "export": {
@@ -1820,7 +1820,7 @@
       "heading": "Importuoti iš kitos programos",
       "import": "Importuoti",
       "keepSynced": "Sinchronizuoti su Lightroom",
-      "keepSyncedTooltip": "RapidRAW perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą.",
+      "keepSyncedTooltip": "LightRaw perima šio katalogo pakeitimus, kai Lightroom jį yra uždaręs. Su RapidRAW papildiniu Lightroom čia atlikti pakeitimai taip pat grįžta į katalogą.",
       "menu": {
         "anotherApp": "Importuoti iš kitos programos…"
       },
@@ -1832,7 +1832,7 @@
       },
       "showPhotos": "Rodyti nuotraukas",
       "startFromEdits": "Pradėti nuo Lightroom pakeitimų",
-      "startFromEditsTooltip": "RapidRAW dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą ir ištiesinimą. Kaukės, dėmių šalinimas, objektyvo korekcijos ir fotoaparato profiliai neperkeliami.",
+      "startFromEditsTooltip": "LightRaw dar neredaguotos nuotraukos pradeda nuo Lightroom pakeitimų, įskaitant apkirpimą ir ištiesinimą. Kaukės, dėmių šalinimas, objektyvo korekcijos ir fotoaparato profiliai neperkeliami.",
       "synced_one": "Pritaikytas {{count}} pakeitimas iš {{name}}",
       "synced_few": "Pritaikyti {{count}} pakeitimai iš {{name}}",
       "synced_many": "Pritaikyta {{count}} pakeitimo iš {{name}}",
@@ -2234,7 +2234,7 @@
     },
     "splash": {
       "addFolder": "Pridėti aplanką",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Tęsti seansą",
       "contribute": "Prisidėti GitHub platformoje",
       "descriptionAndroid": "Žaibiškai greitas, GPU spartinamas RAW nuotraukų redaktorius. Pradėkite atidarę biblioteką.",
@@ -2992,7 +2992,7 @@
       "hideCollapsedPanels": "Visiškai paslėpti suskleistus skydelius",
       "hideCollapsedPanelsDesc": "Suskleisti šoniniai skydeliai pasislepia, nepalikdami siauros juostos. Atidarykite juos iš apatinės juostos arba sparčiaisiais klavišais.",
       "nativeTitlebar": "Sistemos lango antraštė",
-      "nativeTitlebarDesc": "Naudoja sistemos lango antraštę vietoj RapidRAW antraštės.",
+      "nativeTitlebarDesc": "Naudoja sistemos lango antraštę vietoj LightRaw antraštės.",
       "neutralGreyCanvas": "Neutraliai pilka drobė",
       "neutralGreyCanvasDesc": "Rodo nuotraukas ant neutraliai pilko fono spalvoms ir ekspozicijai vertinti, nepriklausomai nuo temos.",
       "poppins": "Poppins",
@@ -3198,7 +3198,7 @@
         "neverApplied": "Pakeitimų dar neišsiųsta",
         "pluginMissing": "Lightroom papildinys neįdiegtas",
         "stopSyncing": "Nebesinchronizuoti",
-        "stopSyncingMessage": "RapidRAW nustos skaityti pakeitimus iš {{name}} ir siųsti juos ten. Jau importuotos nuotraukos, raktažodžiai ir albumai liks.",
+        "stopSyncingMessage": "LightRaw nustos skaityti pakeitimus iš {{name}} ir siųsti juos ten. Jau importuotos nuotraukos, raktažodžiai ir albumai liks.",
         "syncNow": "Sinchronizuoti dabar",
         "title": "Lightroom Classic",
         "upToDate": "Atnaujinta · paskutinį kartą pritaikyta {{date}}",
@@ -3399,7 +3399,7 @@
       "exportQualityDesc": "Valdo kokybės ir spartos balansą eksportuojant. „Aukšta kokybė“ naudoja geresnį interpoliavimą.",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Vaizdo įrašai naudoja integruotą FFmpeg {{version}}.",
-      "ffmpegDesc": "Dekoduoja ir koduoja vaizdo įrašus bei garsą. RapidRAW turi savo kopiją.",
+      "ffmpegDesc": "Dekoduoja ir koduoja vaizdo įrašus bei garsą. LightRaw turi savo kopiją.",
       "ffmpegMissing": "Nepavyko įkelti FFmpeg bibliotekų, todėl vaizdo įrašai lieka paslėpti.",
       "hdr": {
         "gainMaps": "HDR nuotraukos",
@@ -3504,7 +3504,7 @@
       "rawDecodingUnavailable": "Šis GPU negali atlikti RAW dekodavimo, todėl RAW failai dekoduojami CPU.",
       "renderScale": "Atvaizdavimo raiškos mastelis",
       "renderScaleDesc": "Proporcingai jūsų ekranui. Mažesnės reikšmės greitesnės didelės raiškos ekranuose, bet mažiau ryškios.",
-      "restartRequired": "Iš naujo paleiskite RapidRAW, kad pakeitimai įsigaliotų.",
+      "restartRequired": "Iš naujo paleiskite LightRaw, kad pakeitimai įsigaliotų.",
       "saveRelaunch": "Išsaugoti ir paleisti iš naujo",
       "smallThumbnailRes": "Tinklelio miniatiūrų raiška",
       "smallThumbnailResDesc": "Miniatiūrų dydis bibliotekos tinklelyje. Didesnis ryškesnis, bet ilgiau generuojamas.",
@@ -3557,7 +3557,7 @@
       "title": "Raktažodžiai"
     },
     "thanks": {
-      "description": "Nuoširdus ačiū šiems projektams, kurie buvo be galo svarbūs kuriant RapidRAW:",
+      "description": "Nuoširdus ačiū šiems projektams, kurie buvo be galo svarbūs kuriant LightRaw:",
       "list": {
         "birefnet": "Už didelės raiškos segmentavimo modelį, kuris palaiko DI pirmo plano aptikimą.",
         "darktable": "Už etalonines implementacijas, kurios padėjo sukurti dalį šio funkcionalumo.",
@@ -3573,13 +3573,13 @@
         "libgphoto2": "Už kamerų ryšio biblioteką, valdančią fotografavimą prijungus prie kompiuterio.",
         "mediapipe": "Už greitus veido bruožų ir segmentavimo modelius, kuriais paremtos DI veido kaukės.",
         "negpy": "Už įkvėpimą kuriant negatyvų konvertavimo logiką.",
-        "nind": "Už DI modelius, kurie užtikrina DI triukšmo slopinimą programoje RapidRAW.",
+        "nind": "Už DI modelius, kurie užtikrina DI triukšmo slopinimą programoje LightRaw.",
         "parakeet": "Už kalbos atpažinimo modelį, kuris kuria automatinius vaizdo įrašų subtitrus (CC BY 4.0, ONNX eksportas – istupakov).",
         "rawler": "Už puikią Rust biblioteką, suteikiančią RAW failų apdorojimo pagrindą šiame projekte.",
         "sam2": "Už bazinį modelį, naudojamą DI pagrindinio objekto aptikimui.",
-        "span": "Už bazinį DI modelį, naudojamą RapidRes – RapidRAW 2x DI didinimui, kurį RapidRAW pritaikė savo RAW apdorojimui (autorius Philip Hofmann, CC BY 4.0).",
+        "span": "Už bazinį DI modelį, naudojamą RapidRes – LightRaw 2x DI didinimui, kurį LightRaw pritaikė savo RAW apdorojimui (autorius Philip Hofmann, CC BY 4.0).",
         "spektrafilm": "Už Andrea Volpato sukurtus spektrinius juostos emuliacijos LUT failus (CC BY-SA 4.0).",
-        "you": "Už tai, kad naudojate ir palaikote RapidRAW. Jūsų susidomėjimas palaiko šį projektą gyvą.",
+        "you": "Už tai, kad naudojate ir palaikote LightRaw. Jūsų susidomėjimas palaiko šį projektą gyvą.",
         "youLabel": "Jums"
       },
       "title": "Ypatinga padėka"
@@ -4031,7 +4031,7 @@
       "saved": "Išsaugotas {{file}}"
     },
     "gpuRenderer": {
-      "message": "Vaizdo įrašų redagavimui reikia {{setting}}. Įjunkite tai skiltyje {{settings}} › {{category}} ir paleiskite RapidRAW iš naujo.",
+      "message": "Vaizdo įrašų redagavimui reikia {{setting}}. Įjunkite tai skiltyje {{settings}} › {{category}} ir paleiskite LightRaw iš naujo.",
       "openSettings": "Atidaryti nustatymus",
       "title": "Vaizdo įrašų redagavimas negalimas"
     },
@@ -4722,7 +4722,7 @@
       "aiMasksFailed": "Nepavyko atnaujinti DI kaukių.",
       "analysisFailed": "Nepavyko išanalizuoti klipo.",
       "frameFailed": "Nepavyko parodyti šio kadro.",
-      "invalidProject": "Tai ne RapidRAW vaizdo projektas.",
+      "invalidProject": "Tai ne LightRaw vaizdo projektas.",
       "openFailed": "Nepavyko atidaryti projekto.",
       "playbackFailed": "Nepavyko atkurti.",
       "probeFailed_one": "Nepavyko nuskaityti {{count}} failo.",

@@ -1012,7 +1012,7 @@
         "importPresetsTitle": "导入预设",
         "legacyPreset": "旧版预设",
         "presetFile": "预设文件",
-        "rapidRawPreset": "RapidRAW 预设"
+        "rapidRawPreset": "LightRaw 预设"
       },
       "menu": {
         "configurePreset": "配置预设",
@@ -1093,7 +1093,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"
+      "embeddedPreview": "LightRaw 无法解码此 RAW 文件，因此您看到和编辑的是相机内嵌的 JPEG 预览。画质会低于真正的 RAW，可调整的空间也更小。"
     },
     "toolbar": {
       "history": "历史记录",
@@ -1114,7 +1114,7 @@
     },
     "viewer": {
       "openFailed": "无法打开第二窗口：{{error}}",
-      "windowTitle": "RapidRAW 查看器"
+      "windowTitle": "LightRaw 查看器"
     }
   },
   "export": {
@@ -1284,7 +1284,7 @@
     "close": {
       "cancel": "取消",
       "closeAnyway": "仍然关闭",
-      "message": "等待同步到 Immich 的编辑：{{number}}。它们会保留在这台电脑上，并在下次运行 RapidRAW 且 Immich 可用时发送。",
+      "message": "等待同步到 Immich 的编辑：{{number}}。它们会保留在这台电脑上，并在下次运行 LightRaw 且 Immich 可用时发送。",
       "title": "编辑尚未同步到 Immich"
     },
     "export": {
@@ -1659,7 +1659,7 @@
       "heading": "从其他应用导入",
       "import": "导入",
       "keepSynced": "与 Lightroom 保持同步",
-      "keepSyncedTooltip": "只要 Lightroom 关闭了此目录，RapidRAW 就会读取其中的更改。在 Lightroom 中安装 RapidRAW 插件后，这里所做的更改也会写回目录。",
+      "keepSyncedTooltip": "只要 Lightroom 关闭了此目录，LightRaw 就会读取其中的更改。在 Lightroom 中安装 RapidRAW 插件后，这里所做的更改也会写回目录。",
       "menu": {
         "anotherApp": "从其他应用导入…"
       },
@@ -1671,7 +1671,7 @@
       },
       "showPhotos": "显示照片",
       "startFromEdits": "从 Lightroom 的编辑开始",
-      "startFromEditsTooltip": "尚未在 RapidRAW 中编辑的照片将从其 Lightroom 编辑开始，包括裁剪和拉直。蒙版、污点去除、镜头校正和相机配置文件不会转换。",
+      "startFromEditsTooltip": "尚未在 LightRaw 中编辑的照片将从其 Lightroom 编辑开始，包括裁剪和拉直。蒙版、污点去除、镜头校正和相机配置文件不会转换。",
       "synced_other": "已应用来自 {{name}} 的 {{count}} 项更改",
       "title": {
         "captureone": "从 Capture One 导入",
@@ -2004,7 +2004,7 @@
     },
     "splash": {
       "addFolder": "添加文件夹",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "继续会话",
       "contribute": "在 GitHub 上贡献",
       "descriptionAndroid": "一款极速、GPU 加速的 RAW 图像编辑器。打开图库以开始。",
@@ -2725,7 +2725,7 @@
       "hideCollapsedPanels": "隐藏折叠的面板",
       "hideCollapsedPanelsDesc": "折叠的侧边面板会消失，而不是留下一道窄条。可通过底部栏或其快捷键重新打开。",
       "nativeTitlebar": "原生标题栏",
-      "nativeTitlebarDesc": "使用系统窗口标题栏，而非 RapidRAW 自带的标题栏。",
+      "nativeTitlebarDesc": "使用系统窗口标题栏，而非 LightRaw 自带的标题栏。",
       "neutralGreyCanvas": "中性灰画布",
       "neutralGreyCanvasDesc": "无论使用何种主题，都在中性灰背景上显示照片，便于判断色彩和曝光。",
       "poppins": "Poppins",
@@ -2925,7 +2925,7 @@
         "neverApplied": "尚未发送任何更改",
         "pluginMissing": "未安装 Lightroom 插件",
         "stopSyncing": "停止同步",
-        "stopSyncingMessage": "RapidRAW 将停止读取 {{name}} 中的更改，也不再向其发送更改。已导入的照片、关键字和相册会保留。",
+        "stopSyncingMessage": "LightRaw 将停止读取 {{name}} 中的更改，也不再向其发送更改。已导入的照片、关键字和相册会保留。",
         "syncNow": "立即同步",
         "title": "Lightroom Classic",
         "upToDate": "已是最新 · 上次应用于 {{date}}",
@@ -3118,7 +3118,7 @@
       "enableLivePreviews": "启用实时预览",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "视频使用内置的 FFmpeg {{version}}。",
-      "ffmpegDesc": "解码和编码视频与音频。RapidRAW 自带一份副本。",
+      "ffmpegDesc": "解码和编码视频与音频。LightRaw 自带一份副本。",
       "ffmpegMissing": "无法加载 FFmpeg 库，因此视频保持隐藏。",
       "hdr": {
         "gainMaps": "HDR 照片",
@@ -3216,7 +3216,7 @@
       "rawDecodingUnavailable": "此 GPU 无法运行 RAW 解码，因此 RAW 文件在 CPU 上解码。",
       "renderScale": "渲染分辨率缩放",
       "renderScaleDesc": "相对于显示器。在高分辨率屏幕上，数值越低越快，但清晰度会降低。",
-      "restartRequired": "重启 RapidRAW 以应用这些更改。",
+      "restartRequired": "重启 LightRaw 以应用这些更改。",
       "saveRelaunch": "保存并重新启动",
       "smallThumbnailRes": "网格缩略图分辨率",
       "smallThumbnailResDesc": "图库网格中缩略图的尺寸。越高越清晰，但生成时间更长。",
@@ -3266,7 +3266,7 @@
       "title": "关键字"
     },
     "thanks": {
-      "description": "衷心感谢以下项目，它们在 RapidRAW 的开发过程中非常重要：",
+      "description": "衷心感谢以下项目，它们在 LightRaw 的开发过程中非常重要：",
       "list": {
         "birefnet": "感谢提供高分辨率分割模型，用于 AI 前景检测功能。",
         "darktable": "感谢其参考实现为本项目的部分工作提供了指引。",
@@ -3279,16 +3279,16 @@
         "fftformer": "为防抖修复提供 AI 去模糊模型（基于 RealBlur 数据集训练，MIT）。",
         "lama": "感谢其强大且简单的图像修复模型，实现了内容感知填充和物体移除。",
         "lensfun": "感谢其宝贵的开源库和全面的数据库，实现了自动镜头校正。",
-        "libgphoto2": "感谢提供全面的相机通信库，为 RapidRAW 的联机拍摄与远程控制子系统提供支持。",
+        "libgphoto2": "感谢提供全面的相机通信库，为 LightRaw 的联机拍摄与远程控制子系统提供支持。",
         "mediapipe": "感谢其快速的面部关键点和分割模型，为 AI 面部蒙版提供支持。",
         "negpy": "为负片转换逻辑提供了灵感。",
-        "nind": "感谢其提供的 AI 模型，驱动了 RapidRAW 中的 AI 降噪功能。",
+        "nind": "感谢其提供的 AI 模型，驱动了 LightRaw 中的 AI 降噪功能。",
         "parakeet": "感谢提供用于自动生成视频字幕的语音识别模型（CC BY 4.0，ONNX 导出由 istupakov 完成）。",
         "rawler": "感谢其优秀的 Rust 库，构成了本项目 RAW 文件处理的基础。",
         "sam2": "感谢提供基础模型，用于 AI 主体检测功能。",
-        "span": "RapidRAW 的 AI 2 倍放大功能 RapidRes 的基础 AI 模型，由 RapidRAW 针对自身的 RAW 处理流程进行微调（作者 Philip Hofmann，CC BY 4.0）。",
-        "spektrafilm": "感谢 Andrea Volpato 提供基于光谱的胶片模拟 LUT，为 RapidRAW 的内置胶片模拟提供支持。采用 CC BY-SA 4.0 许可。",
-        "you": "感谢您使用和支持 RapidRAW。您的关注使本项目持续发展。",
+        "span": "LightRaw 的 AI 2 倍放大功能 RapidRes 的基础 AI 模型，由 LightRaw 针对自身的 RAW 处理流程进行微调（作者 Philip Hofmann，CC BY 4.0）。",
+        "spektrafilm": "感谢 Andrea Volpato 提供基于光谱的胶片模拟 LUT，为 LightRaw 的内置胶片模拟提供支持。采用 CC BY-SA 4.0 许可。",
+        "you": "感谢您使用和支持 LightRaw。您的关注使本项目持续发展。",
         "youLabel": "您"
       },
       "title": "特别鸣谢"
@@ -3723,7 +3723,7 @@
       "saved": "已保存 {{file}}"
     },
     "gpuRenderer": {
-      "message": "视频编辑需要{{setting}}。请在 {{settings}} › {{category}} 中开启，然后重新启动 RapidRAW。",
+      "message": "视频编辑需要{{setting}}。请在 {{settings}} › {{category}} 中开启，然后重新启动 LightRaw。",
       "openSettings": "打开设置",
       "title": "无法使用视频编辑"
     },
@@ -4378,7 +4378,7 @@
       "aiMasksFailed": "无法更新 AI 蒙版。",
       "analysisFailed": "无法分析片段。",
       "frameFailed": "无法显示此帧。",
-      "invalidProject": "不是 RapidRAW 视频项目。",
+      "invalidProject": "不是 LightRaw 视频项目。",
       "openFailed": "无法打开项目。",
       "playbackFailed": "无法播放。",
       "probeFailed_one": "无法读取 {{file}}。",

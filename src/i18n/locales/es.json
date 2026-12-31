@@ -1061,7 +1061,7 @@
         "importPresetsTitle": "Importar ajustes preestablecidos",
         "legacyPreset": "Ajuste preestablecido heredado",
         "presetFile": "Archivo de ajuste preestablecido",
-        "rapidRawPreset": "Ajuste preestablecido de RapidRAW"
+        "rapidRawPreset": "Ajuste preestablecido de LightRaw"
       },
       "menu": {
         "configurePreset": "Configurar ajuste preestablecido",
@@ -1142,7 +1142,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW no pudo decodificar este archivo RAW, así que estás viendo y editando la vista previa JPEG incrustada de la cámara. Espera menor calidad y menos margen de edición que con un RAW real."
+      "embeddedPreview": "LightRaw no pudo decodificar este archivo RAW, así que estás viendo y editando la vista previa JPEG incrustada de la cámara. Espera menor calidad y menos margen de edición que con un RAW real."
     },
     "toolbar": {
       "history": "Historial",
@@ -1163,7 +1163,7 @@
     },
     "viewer": {
       "openFailed": "No se pudo abrir la segunda ventana: {{error}}",
-      "windowTitle": "Visor de RapidRAW"
+      "windowTitle": "Visor de LightRaw"
     }
   },
   "export": {
@@ -1335,7 +1335,7 @@
     "close": {
       "cancel": "Cancelar",
       "closeAnyway": "Cerrar de todos modos",
-      "message": "Ediciones pendientes de enviar a Immich: {{number}}. Se quedan en este equipo y se enviarán la próxima vez que RapidRAW se ejecute e Immich esté disponible.",
+      "message": "Ediciones pendientes de enviar a Immich: {{number}}. Se quedan en este equipo y se enviarán la próxima vez que LightRaw se ejecute e Immich esté disponible.",
       "title": "Ediciones aún no en Immich"
     },
     "export": {
@@ -1722,7 +1722,7 @@
       "heading": "Importar desde otra aplicación",
       "import": "Importar",
       "keepSynced": "Mantener sincronizado con Lightroom",
-      "keepSyncedTooltip": "RapidRAW recoge los cambios de este catálogo siempre que Lightroom lo tenga cerrado. Con el complemento de RapidRAW en Lightroom, los cambios hechos aquí también vuelven al catálogo.",
+      "keepSyncedTooltip": "LightRaw recoge los cambios de este catálogo siempre que Lightroom lo tenga cerrado. Con el complemento de RapidRAW en Lightroom, los cambios hechos aquí también vuelven al catálogo.",
       "menu": {
         "anotherApp": "Importar desde otra aplicación…"
       },
@@ -1734,7 +1734,7 @@
       },
       "showPhotos": "Mostrar fotos",
       "startFromEdits": "Partir de las ediciones de Lightroom",
-      "startFromEditsTooltip": "Las fotos aún no editadas en RapidRAW parten de sus ediciones de Lightroom, incluidos el recorte y el enderezado. Las máscaras, la eliminación de manchas, las correcciones de objetivo y los perfiles de cámara no se trasladan.",
+      "startFromEditsTooltip": "Las fotos aún no editadas en LightRaw parten de sus ediciones de Lightroom, incluidos el recorte y el enderezado. Las máscaras, la eliminación de manchas, las correcciones de objetivo y los perfiles de cámara no se trasladan.",
       "synced_one": "{{count}} cambio de {{name}} aplicado",
       "synced_many": "{{count}} cambios de {{name}} aplicados",
       "synced_other": "{{count}} cambios de {{name}} aplicados",
@@ -2111,7 +2111,7 @@
     },
     "splash": {
       "addFolder": "Añadir carpeta",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Continuar sesión",
       "contribute": "Contribuir en GitHub",
       "descriptionAndroid": "Un editor de imágenes RAW increíblemente rápido y acelerado por GPU. Abre la biblioteca para comenzar.",
@@ -2851,7 +2851,7 @@
       "hideCollapsedPanels": "Ocultar paneles contraídos",
       "hideCollapsedPanelsDesc": "Los paneles laterales contraídos desaparecen en lugar de dejar una franja estrecha. Vuelve a abrirlos desde la barra inferior o con sus atajos.",
       "nativeTitlebar": "Barra de título nativa",
-      "nativeTitlebarDesc": "Usa la barra de título del sistema en lugar de la de RapidRAW.",
+      "nativeTitlebarDesc": "Usa la barra de título del sistema en lugar de la de LightRaw.",
       "neutralGreyCanvas": "Lienzo gris neutro",
       "neutralGreyCanvasDesc": "Muestra las fotos sobre gris neutro para juzgar el color y la exposición, sea cual sea el tema.",
       "poppins": "Poppins",
@@ -3055,7 +3055,7 @@
         "neverApplied": "Aún no se han enviado cambios",
         "pluginMissing": "Plugin de Lightroom no instalado",
         "stopSyncing": "Dejar de sincronizar",
-        "stopSyncingMessage": "RapidRAW dejará de leer cambios de {{name}} y de enviarle cambios. Las fotos, palabras clave y álbumes ya importados se conservan.",
+        "stopSyncingMessage": "LightRaw dejará de leer cambios de {{name}} y de enviarle cambios. Las fotos, palabras clave y álbumes ya importados se conservan.",
         "syncNow": "Sincronizar ahora",
         "title": "Lightroom Classic",
         "upToDate": "Al día · aplicado por última vez {{date}}",
@@ -3250,7 +3250,7 @@
       "enableLivePreviews": "Activar vistas previas en vivo",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Los vídeos usan FFmpeg {{version}} integrado.",
-      "ffmpegDesc": "Decodifica y codifica vídeo y audio. RapidRAW incluye su propia copia.",
+      "ffmpegDesc": "Decodifica y codifica vídeo y audio. LightRaw incluye su propia copia.",
       "ffmpegMissing": "No se pudieron cargar las bibliotecas de FFmpeg, así que los vídeos permanecen ocultos.",
       "hdr": {
         "gainMaps": "Fotos HDR",
@@ -3348,7 +3348,7 @@
       "rawDecodingUnavailable": "Esta GPU no puede ejecutar la decodificación RAW, así que los archivos RAW se decodifican en la CPU.",
       "renderScale": "Escala de resolución de renderizado",
       "renderScaleDesc": "Relativa a tu pantalla. Los valores más bajos son más rápidos en pantallas de alta resolución, pero menos nítidos.",
-      "restartRequired": "Reinicia RapidRAW para aplicar estos cambios.",
+      "restartRequired": "Reinicia LightRaw para aplicar estos cambios.",
       "saveRelaunch": "Guardar y reiniciar",
       "smallThumbnailRes": "Resolución de miniaturas de la cuadrícula",
       "smallThumbnailResDesc": "Tamaño de las miniaturas de la cuadrícula de la biblioteca. Más alto es más nítido, pero tarda más en generarse.",
@@ -3400,7 +3400,7 @@
       "title": "Palabras clave"
     },
     "thanks": {
-      "description": "Un enorme agradecimiento a los siguientes proyectos que fueron muy importantes en el desarrollo de RapidRAW:",
+      "description": "Un enorme agradecimiento a los siguientes proyectos que fueron muy importantes en el desarrollo de LightRaw:",
       "list": {
         "birefnet": "Por el modelo de segmentación de alta resolución que impulsa la detección de primeros planos por IA.",
         "darktable": "Por algunas implementaciones de referencia que guiaron partes de este trabajo.",
@@ -3413,16 +3413,16 @@
         "fftformer": "Por el modelo de IA para eliminar desenfoque detrás de la reducción de trepidación, entrenado con el conjunto de datos RealBlur (MIT).",
         "lama": "Por el modelo de inpainting de imágenes potente y sencillo, que permite el relleno según el contenido y la eliminación de objetos.",
         "lensfun": "Por su inestimable biblioteca de código abierto y su completa base de datos para la corrección automática de lentes.",
-        "libgphoto2": "Por la completa biblioteca de comunicación con cámaras que impulsa el sistema de tethering y captura remota de RapidRAW.",
+        "libgphoto2": "Por la completa biblioteca de comunicación con cámaras que impulsa el sistema de tethering y captura remota de LightRaw.",
         "mediapipe": "Por los rápidos modelos de puntos faciales y segmentación que impulsan las máscaras de rostro con IA.",
         "negpy": "Por la inspiración tras la lógica de conversión de negativos.",
-        "nind": "Por proporcionar los modelos de IA que impulsan las capacidades de reducción de ruido por IA en RapidRAW.",
+        "nind": "Por proporcionar los modelos de IA que impulsan las capacidades de reducción de ruido por IA en LightRaw.",
         "parakeet": "Por el modelo de reconocimiento de voz que crea los subtítulos automáticos de vídeo (CC BY 4.0, exportación ONNX de istupakov).",
         "rawler": "Por la excelente caja (crate) de Rust que proporciona la base para el procesamiento de archivos RAW en este proyecto.",
         "sam2": "Por proporcionar el modelo base usado para las capacidades de detección de sujetos de la IA.",
-        "span": "Por el modelo de IA base de RapidRes, la ampliación 2x con IA de RapidRAW, ajustado por RapidRAW a su propio procesado RAW (de Philip Hofmann, CC BY 4.0).",
-        "spektrafilm": "Por las LUTs de emulación de película basadas en espectros, de Andrea Volpato, que impulsan las emulaciones integradas de RapidRAW. Con licencia CC BY-SA 4.0.",
-        "you": "Por usar y apoyar RapidRAW. Tu interés mantiene vivo y en evolución este proyecto.",
+        "span": "Por el modelo de IA base de RapidRes, la ampliación 2x con IA de LightRaw, ajustado por LightRaw a su propio procesado RAW (de Philip Hofmann, CC BY 4.0).",
+        "spektrafilm": "Por las LUTs de emulación de película basadas en espectros, de Andrea Volpato, que impulsan las emulaciones integradas de LightRaw. Con licencia CC BY-SA 4.0.",
+        "you": "Por usar y apoyar LightRaw. Tu interés mantiene vivo y en evolución este proyecto.",
         "youLabel": "Tú"
       },
       "title": "Agradecimientos especiales"
@@ -3866,7 +3866,7 @@
       "saved": "{{file}} guardado"
     },
     "gpuRenderer": {
-      "message": "La edición de vídeo necesita {{setting}}. Actívalo en {{settings}} › {{category}} y reinicia RapidRAW.",
+      "message": "La edición de vídeo necesita {{setting}}. Actívalo en {{settings}} › {{category}} y reinicia LightRaw.",
       "openSettings": "Abrir ajustes",
       "title": "Edición de vídeo no disponible"
     },
@@ -4540,7 +4540,7 @@
       "aiMasksFailed": "No se pudieron actualizar las máscaras de IA.",
       "analysisFailed": "No se pudo analizar el clip.",
       "frameFailed": "No se pudo mostrar este fotograma.",
-      "invalidProject": "No es un proyecto de vídeo de RapidRAW.",
+      "invalidProject": "No es un proyecto de vídeo de LightRaw.",
       "openFailed": "No se pudo abrir el proyecto.",
       "playbackFailed": "No se pudo reproducir.",
       "probeFailed_one": "No se pudo leer {{file}}.",

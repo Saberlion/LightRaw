@@ -1012,7 +1012,7 @@
         "importPresetsTitle": "プリセットをインポート",
         "legacyPreset": "レガシープリセット",
         "presetFile": "プリセットファイル",
-        "rapidRawPreset": "RapidRAWプリセット"
+        "rapidRawPreset": "LightRawプリセット"
       },
       "menu": {
         "configurePreset": "プリセットを構成",
@@ -1093,7 +1093,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW はこの RAW ファイルをデコードできなかったため、カメラに埋め込まれた JPEG プレビューを表示・編集しています。本来の RAW より画質が低く、編集の余裕も少なくなります。"
+      "embeddedPreview": "LightRaw はこの RAW ファイルをデコードできなかったため、カメラに埋め込まれた JPEG プレビューを表示・編集しています。本来の RAW より画質が低く、編集の余裕も少なくなります。"
     },
     "toolbar": {
       "history": "履歴",
@@ -1114,7 +1114,7 @@
     },
     "viewer": {
       "openFailed": "セカンドウィンドウを開けませんでした: {{error}}",
-      "windowTitle": "RapidRAW ビューアー"
+      "windowTitle": "LightRaw ビューアー"
     }
   },
   "export": {
@@ -1284,7 +1284,7 @@
     "close": {
       "cancel": "キャンセル",
       "closeAnyway": "このまま閉じる",
-      "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 RapidRAW を起動して Immich に接続できたときに送信されます。",
+      "message": "Immich への送信待ちの編集: {{number}}。編集内容はこのコンピューターに残り、次回 LightRaw を起動して Immich に接続できたときに送信されます。",
       "title": "Immich に未送信の編集"
     },
     "export": {
@@ -1659,7 +1659,7 @@
       "heading": "別のアプリから読み込む",
       "import": "読み込む",
       "keepSynced": "Lightroom と同期を続ける",
-      "keepSyncedTooltip": "Lightroom でこのカタログが閉じられているときに、RapidRAW がその変更を取り込みます。Lightroom に RapidRAW プラグインを入れると、ここでの変更もカタログに戻ります。",
+      "keepSyncedTooltip": "Lightroom でこのカタログが閉じられているときに、LightRaw がその変更を取り込みます。Lightroom に RapidRAW プラグインを入れると、ここでの変更もカタログに戻ります。",
       "menu": {
         "anotherApp": "別のアプリから読み込む…"
       },
@@ -1671,7 +1671,7 @@
       },
       "showPhotos": "写真を表示",
       "startFromEdits": "Lightroom の編集から始める",
-      "startFromEditsTooltip": "RapidRAW でまだ編集していない写真は、切り抜きと角度補正を含む Lightroom の編集から始まります。マスク、スポット修正、レンズ補正、カメラプロファイルは引き継がれません。",
+      "startFromEditsTooltip": "LightRaw でまだ編集していない写真は、切り抜きと角度補正を含む Lightroom の編集から始まります。マスク、スポット修正、レンズ補正、カメラプロファイルは引き継がれません。",
       "synced_other": "{{name}} から {{count}} 件の変更を適用しました",
       "title": {
         "captureone": "Capture One から読み込む",
@@ -2004,7 +2004,7 @@
     },
     "splash": {
       "addFolder": "フォルダを追加",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "セッションを続行",
       "contribute": "GitHubで貢献する",
       "descriptionAndroid": "圧倒的に高速な、GPUアクセラレーション対応RAW画像エディタ。ライブラリを開いて始めましょう。",
@@ -2725,7 +2725,7 @@
       "hideCollapsedPanels": "折りたたんだパネルを非表示",
       "hideCollapsedPanelsDesc": "折りたたんだサイドパネルを細い帯として残さず、非表示にします。下部バーまたはショートカットで再び開けます。",
       "nativeTitlebar": "OS標準のタイトルバー",
-      "nativeTitlebarDesc": "RapidRAW 独自のタイトルバーの代わりに、システムのウィンドウタイトルバーを使用します。",
+      "nativeTitlebarDesc": "LightRaw 独自のタイトルバーの代わりに、システムのウィンドウタイトルバーを使用します。",
       "neutralGreyCanvas": "ニュートラルグレーのキャンバス",
       "neutralGreyCanvasDesc": "テーマに関係なく、色と露出を判断しやすいニュートラルグレーの背景に写真を表示します。",
       "poppins": "Poppins",
@@ -2925,7 +2925,7 @@
         "neverApplied": "まだ変更を送信していません",
         "pluginMissing": "Lightroom プラグインがインストールされていません",
         "stopSyncing": "同期を停止",
-        "stopSyncingMessage": "RapidRAW は {{name}} からの変更の読み取りと、そこへの変更の送信を停止します。読み込み済みの写真、キーワード、アルバムはそのまま残ります。",
+        "stopSyncingMessage": "LightRaw は {{name}} からの変更の読み取りと、そこへの変更の送信を停止します。読み込み済みの写真、キーワード、アルバムはそのまま残ります。",
         "syncNow": "今すぐ同期",
         "title": "Lightroom Classic",
         "upToDate": "最新 · 前回の適用 {{date}}",
@@ -3118,7 +3118,7 @@
       "enableLivePreviews": "リアルタイムプレビューを有効化",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "動画には内蔵の FFmpeg {{version}} を使用します。",
-      "ffmpegDesc": "動画と音声のデコードとエンコードを行います。RapidRAW には専用のコピーが同梱されています。",
+      "ffmpegDesc": "動画と音声のデコードとエンコードを行います。LightRaw には専用のコピーが同梱されています。",
       "ffmpegMissing": "FFmpeg ライブラリを読み込めなかったため、動画は表示されません。",
       "hdr": {
         "gainMaps": "HDR 写真",
@@ -3216,7 +3216,7 @@
       "rawDecodingUnavailable": "この GPU では RAW デコードを実行できないため、RAW ファイルは CPU でデコードされます。",
       "renderScale": "レンダリングスケール",
       "renderScaleDesc": "ディスプレイに対する比率です。値を下げると高解像度の画面で高速になりますが、シャープさが低下します。",
-      "restartRequired": "これらの変更を適用するには RapidRAW を再起動してください。",
+      "restartRequired": "これらの変更を適用するには LightRaw を再起動してください。",
       "saveRelaunch": "保存して再起動",
       "smallThumbnailRes": "グリッドサムネイルの解像度",
       "smallThumbnailResDesc": "ライブラリのグリッドに表示するサムネイルのサイズです。大きいほど鮮明ですが、生成に時間がかかります。",
@@ -3266,7 +3266,7 @@
       "title": "キーワード"
     },
     "thanks": {
-      "description": "RapidRAWの開発において、非常に重要な役割を果たしてくれた以下のプロジェクトに心より感謝いたします:",
+      "description": "LightRawの開発において、非常に重要な役割を果たしてくれた以下のプロジェクトに心より感謝いたします:",
       "list": {
         "birefnet": "AIによる手前の自動検出を支える、高解像度のセグメンテーションモデルを提供しています。",
         "darktable": "一部の実装において参考にさせていただきました。",
@@ -3279,16 +3279,16 @@
         "fftformer": "手ぶれ軽減を支えるAIぼけ除去モデル（RealBlurデータセットで学習、MIT）を提供しています。",
         "lama": "コンテンツに応じた塗りつぶしやオブジェクト削除を実現する、シンプルかつ強力な画像インペインティングモデルを提供しています。",
         "lensfun": "自動レンズ補正に不可欠な、オープンソースライブラリと膨大なデータベースを提供しています。",
-        "libgphoto2": "RapidRAW のテザリングおよびリモート撮影機能を支える、包括的なカメラ通信ライブラリを提供してくださったことに。",
+        "libgphoto2": "LightRaw のテザリングおよびリモート撮影機能を支える、包括的なカメラ通信ライブラリを提供してくださったことに。",
         "mediapipe": "AI顔マスクを支える高速な顔ランドマークおよびセグメンテーションモデルに。",
         "negpy": "ネガ反転アルゴリズムのヒントとなりました。",
         "nind": "AIノイズ低減機能を支えるAIモデルを提供しています。",
         "parakeet": "動画の自動キャプションを作成する音声認識モデルを提供しています (CC BY 4.0、ONNX エクスポートは istupakov による)。",
         "rawler": "RAWファイル処理の基盤となる優れたRustライブラリを提供しています。",
         "sam2": "AI被写体検出機能の基盤となるモデルを提供しています。",
-        "span": "RapidRAWのAI 2倍拡大機能RapidResのベースとなるAIモデルです。RapidRAWが独自のRAW処理に合わせてファインチューニングしています（Philip Hofmann作、CC BY 4.0）。",
-        "spektrafilm": "RapidRAW の内蔵フィルムエミュレーションを支える、Andrea Volpato 氏によるスペクトルベースのフィルムエミュレーション LUT を提供してくださったことに。ライセンスは CC BY-SA 4.0 です。",
-        "you": "RapidRAWをご利用、ご支援いただきありがとうございます。皆様のご関心こそが、プロジェクトの存続と発展の支えです。",
+        "span": "LightRawのAI 2倍拡大機能RapidResのベースとなるAIモデルです。LightRawが独自のRAW処理に合わせてファインチューニングしています（Philip Hofmann作、CC BY 4.0）。",
+        "spektrafilm": "LightRaw の内蔵フィルムエミュレーションを支える、Andrea Volpato 氏によるスペクトルベースのフィルムエミュレーション LUT を提供してくださったことに。ライセンスは CC BY-SA 4.0 です。",
+        "you": "LightRawをご利用、ご支援いただきありがとうございます。皆様のご関心こそが、プロジェクトの存続と発展の支えです。",
         "youLabel": "皆様"
       },
       "title": "特別な謝辞"
@@ -3723,7 +3723,7 @@
       "saved": "{{file}} を保存しました"
     },
     "gpuRenderer": {
-      "message": "動画編集には{{setting}}が必要です。{{settings}} › {{category}} でオンにしてから、RapidRAW を再起動してください。",
+      "message": "動画編集には{{setting}}が必要です。{{settings}} › {{category}} でオンにしてから、LightRaw を再起動してください。",
       "openSettings": "設定を開く",
       "title": "動画編集を利用できません"
     },
@@ -4378,7 +4378,7 @@
       "aiMasksFailed": "AI マスクを更新できませんでした。",
       "analysisFailed": "クリップを解析できませんでした。",
       "frameFailed": "このフレームを表示できませんでした。",
-      "invalidProject": "RapidRAW の動画プロジェクトではありません。",
+      "invalidProject": "LightRaw の動画プロジェクトではありません。",
       "openFailed": "プロジェクトを開けませんでした。",
       "playbackFailed": "再生できませんでした。",
       "probeFailed_one": "{{file}} を読み込めませんでした。",

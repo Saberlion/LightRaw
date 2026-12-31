@@ -1012,7 +1012,7 @@
         "importPresetsTitle": "Voorinstellingen importeren",
         "legacyPreset": "Verouderde voorinstelling",
         "presetFile": "Voorinstellingsbestand",
-        "rapidRawPreset": "RapidRAW-voorinstelling"
+        "rapidRawPreset": "LightRaw-voorinstelling"
       },
       "menu": {
         "configurePreset": "Voorinstelling configureren",
@@ -1093,7 +1093,7 @@
       }
     },
     "toasts": {
-      "embeddedPreview": "RapidRAW kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
+      "embeddedPreview": "LightRaw kon dit RAW-bestand niet decoderen, dus je ziet en bewerkt de ingesloten JPEG-preview van de camera. Verwacht een lagere kwaliteit en minder bewerkingsruimte dan bij een echte RAW."
     },
     "toolbar": {
       "history": "Geschiedenis",
@@ -1114,7 +1114,7 @@
     },
     "viewer": {
       "openFailed": "Kan het tweede venster niet openen: {{error}}",
-      "windowTitle": "RapidRAW-viewer"
+      "windowTitle": "LightRaw-viewer"
     }
   },
   "export": {
@@ -1284,7 +1284,7 @@
     "close": {
       "cancel": "Annuleren",
       "closeAnyway": "Toch sluiten",
-      "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra RapidRAW weer draait en Immich bereikbaar is.",
+      "message": "Bewerkingen die op Immich wachten: {{number}}. Ze blijven op deze computer en worden verstuurd zodra LightRaw weer draait en Immich bereikbaar is.",
       "title": "Bewerkingen nog niet in Immich"
     },
     "export": {
@@ -1663,7 +1663,7 @@
       "heading": "Importeren uit andere app",
       "import": "Importeren",
       "keepSynced": "Gesynchroniseerd houden met Lightroom",
-      "keepSyncedTooltip": "RapidRAW neemt wijzigingen in deze catalogus over zodra Lightroom hem gesloten heeft. Met de RapidRAW-plug-in in Lightroom gaan wijzigingen van hier ook terug naar de catalogus.",
+      "keepSyncedTooltip": "LightRaw neemt wijzigingen in deze catalogus over zodra Lightroom hem gesloten heeft. Met de RapidRAW-plug-in in Lightroom gaan wijzigingen van hier ook terug naar de catalogus.",
       "menu": {
         "anotherApp": "Importeren uit andere app…"
       },
@@ -1675,7 +1675,7 @@
       },
       "showPhotos": "Foto's tonen",
       "startFromEdits": "Beginnen vanaf Lightroom-bewerkingen",
-      "startFromEditsTooltip": "Foto’s die nog niet in RapidRAW zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden en rechtzetten. Maskers, vlekverwijdering, lenscorrecties en cameraprofielen worden niet overgenomen.",
+      "startFromEditsTooltip": "Foto’s die nog niet in LightRaw zijn bewerkt, beginnen met hun Lightroom-bewerkingen, inclusief uitsnijden en rechtzetten. Maskers, vlekverwijdering, lenscorrecties en cameraprofielen worden niet overgenomen.",
       "synced_one": "{{count}} wijziging uit {{name}} toegepast",
       "synced_other": "{{count}} wijzigingen uit {{name}} toegepast",
       "title": {
@@ -2027,7 +2027,7 @@
     },
     "splash": {
       "addFolder": "Map toevoegen",
-      "brand": "RapidRAW",
+      "brand": "LightRaw",
       "continueSession": "Sessie voortzetten",
       "contribute": "Bijdragen op GitHub",
       "descriptionAndroid": "Een razendsnelle, GPU-versnelde RAW-beeldeditor. Open de bibliotheek om te beginnen.",
@@ -2750,7 +2750,7 @@
       "hideCollapsedPanels": "Ingeklapte panelen verbergen",
       "hideCollapsedPanelsDesc": "Ingeklapte zijpanelen verdwijnen in plaats van een smalle strook achter te laten. Open ze opnieuw via de onderste balk of met hun sneltoetsen.",
       "nativeTitlebar": "Systeemeigen titelbalk",
-      "nativeTitlebarDesc": "Gebruikt de venstertitelbalk van het systeem in plaats van die van RapidRAW.",
+      "nativeTitlebarDesc": "Gebruikt de venstertitelbalk van het systeem in plaats van die van LightRaw.",
       "neutralGreyCanvas": "Neutraal grijs canvas",
       "neutralGreyCanvasDesc": "Toont foto's op neutraal grijs om kleur en belichting te beoordelen, ongeacht het thema.",
       "poppins": "Poppins",
@@ -2952,7 +2952,7 @@
         "neverApplied": "Nog geen wijzigingen verzonden",
         "pluginMissing": "Lightroom-plug-in niet geïnstalleerd",
         "stopSyncing": "Synchronisatie stoppen",
-        "stopSyncingMessage": "RapidRAW leest dan geen wijzigingen meer uit {{name}} en stuurt er geen meer naartoe. Al geïmporteerde foto’s, trefwoorden en albums blijven behouden.",
+        "stopSyncingMessage": "LightRaw leest dan geen wijzigingen meer uit {{name}} en stuurt er geen meer naartoe. Al geïmporteerde foto’s, trefwoorden en albums blijven behouden.",
         "syncNow": "Nu synchroniseren",
         "title": "Lightroom Classic",
         "upToDate": "Bijgewerkt · laatst toegepast {{date}}",
@@ -3146,7 +3146,7 @@
       "enableLivePreviews": "Live voorbeelden inschakelen",
       "ffmpeg": "FFmpeg",
       "ffmpegBundledDesc": "Video's gebruiken de ingebouwde FFmpeg {{version}}.",
-      "ffmpegDesc": "Decodeert en codeert video en audio. RapidRAW levert een eigen kopie mee.",
+      "ffmpegDesc": "Decodeert en codeert video en audio. LightRaw levert een eigen kopie mee.",
       "ffmpegMissing": "De FFmpeg-bibliotheken konden niet worden geladen, dus video's blijven verborgen.",
       "hdr": {
         "gainMaps": "HDR-foto's",
@@ -3244,7 +3244,7 @@
       "rawDecodingUnavailable": "Deze GPU kan de RAW-decodering niet uitvoeren, dus RAW-bestanden worden op de CPU gedecodeerd.",
       "renderScale": "Renderresolutieschaal",
       "renderScaleDesc": "Ten opzichte van je scherm. Lagere waarden zijn sneller op schermen met hoge resolutie, maar minder scherp.",
-      "restartRequired": "Start RapidRAW opnieuw om deze wijzigingen toe te passen.",
+      "restartRequired": "Start LightRaw opnieuw om deze wijzigingen toe te passen.",
       "saveRelaunch": "Opslaan & opnieuw starten",
       "smallThumbnailRes": "Rasterminiatuurresolutie",
       "smallThumbnailResDesc": "Grootte van de miniaturen in het bibliotheekraster. Hoger is scherper, maar duurt langer om te maken.",
@@ -3295,7 +3295,7 @@
       "title": "Trefwoorden"
     },
     "thanks": {
-      "description": "Veel dank aan de volgende projecten die zeer belangrijk waren bij de ontwikkeling van RapidRAW:",
+      "description": "Veel dank aan de volgende projecten die zeer belangrijk waren bij de ontwikkeling van LightRaw:",
       "list": {
         "birefnet": "Voor het segmentatiemodel met hoge resolutie dat de AI-voorgronddetectie aandrijft.",
         "darktable": "Voor enkele referentie-implementaties die delen van dit werk hebben geleid.",
@@ -3308,16 +3308,16 @@
         "fftformer": "Voor het AI-model voor het verwijderen van onscherpte achter Bewegingsonscherpte verminderen, getraind op de RealBlur-dataset (MIT).",
         "lama": "Voor het krachtige en eenvoudige afbeeldingsinpainting-model dat inhoudsgebaseerde opvulling en objectverwijdering mogelijk maakt.",
         "lensfun": "Voor de onschatbare open-source bibliotheek en uitgebreide database voor automatische lenscorrectie.",
-        "libgphoto2": "Voor de uitgebreide cameracommuicatiebibliotheek die het tethering- en afstandsbedieningssysteem van RapidRAW aandrijft.",
+        "libgphoto2": "Voor de uitgebreide cameracommuicatiebibliotheek die het tethering- en afstandsbedieningssysteem van LightRaw aandrijft.",
         "mediapipe": "Voor de snelle gezichtslandmark- en segmentatiemodellen achter de AI-gezichtsmaskers.",
         "negpy": "Voor de inspiratie achter de negatief-omzetlogica.",
-        "nind": "Voor het leveren van AI-modellen die de AI-ruisonderdrukkingsmogelijkheden in RapidRAW aandrijven.",
+        "nind": "Voor het leveren van AI-modellen die de AI-ruisonderdrukkingsmogelijkheden in LightRaw aandrijven.",
         "parakeet": "Voor het spraakherkenningsmodel dat automatische video-ondertitels maakt (CC BY 4.0, ONNX-export door istupakov).",
         "rawler": "Voor de uitstekende Rust-crate die de basis vormt voor RAW-bestandsverwerking in dit project.",
         "sam2": "Voor het leveren van het basismodel dat wordt gebruikt voor de AI-onderwerpdetectiemogelijkheden.",
-        "span": "Voor het basis-AI-model achter RapidRes, de 2x AI-vergroting van RapidRAW, door RapidRAW verfijnd op de eigen RAW-verwerking (door Philip Hofmann, CC BY 4.0).",
-        "spektrafilm": "Voor de spectraalgebaseerde filmemulatie-LUT's door Andrea Volpato, gebruikt voor de ingebouwde filmemulaties van RapidRAW. Gelicenseerd onder CC BY-SA 4.0.",
-        "you": "Voor het gebruiken en ondersteunen van RapidRAW. Uw interesse houdt dit project levend en evoluerend.",
+        "span": "Voor het basis-AI-model achter RapidRes, de 2x AI-vergroting van LightRaw, door LightRaw verfijnd op de eigen RAW-verwerking (door Philip Hofmann, CC BY 4.0).",
+        "spektrafilm": "Voor de spectraalgebaseerde filmemulatie-LUT's door Andrea Volpato, gebruikt voor de ingebouwde filmemulaties van LightRaw. Gelicenseerd onder CC BY-SA 4.0.",
+        "you": "Voor het gebruiken en ondersteunen van LightRaw. Uw interesse houdt dit project levend en evoluerend.",
         "youLabel": "U"
       },
       "title": "Speciale dank"
@@ -3753,7 +3753,7 @@
       "saved": "{{file}} opgeslagen"
     },
     "gpuRenderer": {
-      "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start RapidRAW opnieuw.",
+      "message": "Videobewerking vereist {{setting}}. Schakel het in via {{settings}} › {{category}} en start LightRaw opnieuw.",
       "openSettings": "Instellingen openen",
       "title": "Videobewerking niet beschikbaar"
     },
@@ -4410,7 +4410,7 @@
       "aiMasksFailed": "Kon de AI-maskers niet bijwerken.",
       "analysisFailed": "Kon de clip niet analyseren.",
       "frameFailed": "Kon dit frame niet tonen.",
-      "invalidProject": "Geen RapidRAW-videoproject.",
+      "invalidProject": "Geen LightRaw-videoproject.",
       "openFailed": "Kon project niet openen.",
       "playbackFailed": "Kon niet afspelen.",
       "probeFailed_one": "Kon {{file}} niet lezen.",
