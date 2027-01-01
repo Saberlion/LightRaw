@@ -53,6 +53,9 @@ for n in g.node:
     shp = const(p+"shp", np.array([1, -1] + [1]*(rank-2), np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
     norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"
+    # numerically stable centered form: var = E[(x-mean)^2]. (Affine y=x*A+B and
+    # var=E[x^2]-mean^2 variants were tried; on Mate 80 all decomposition forms inflate
+    # subgraph memory ~1.4GB for large feature maps, so form does not solve the memory.)
     nn = [
         reducemean(x, mean, axes_list, p),
         helper.make_node("Sub", [x, mean], [cent]),
