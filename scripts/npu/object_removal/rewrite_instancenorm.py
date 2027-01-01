@@ -1,9 +1,16 @@
-"""Rewrite ONNX InstanceNormalization into standard ops (Mate 80 NPUCL lacks the
-instancenorm kernel). Rank-aware: normalize over dims [2..rank-1] (spatial), for
-each (N,C). Uses Sqrt+Div (Rsqrt is not in opset 18).
-usage: rewrite_osor_in.py <in.onnx> <out.onnx> [check]
+"""Rewrite ONNX InstanceNormalization into standard ops for devices whose NPUCL
+lacks the instancenorm kernel (e.g. Kirin9030 / Mate 80).
+
+Key: a rank-3 input [N,C,L] with huge L makes the NPUCL inflate subgraph memory
+~16x (1.4GB for an 84MB tensor). Reshaping to a rank-4 BALANCED spatial shape
+[N,C,h,w] (h*w=L) before normalizing brings it back to ~169MB. So for rank != 4
+we reshape to balanced rank-4, normalize over [2,3], reshape back.
+
+Numerically stable centered form: var = E[(x-mean)^2]; y=(x-mean)/sqrt(var+eps)*s+b.
+ReduceMean axes is an attribute for opset<18, a second input for opset>=18.
+usage: rewrite_instancenorm.py <in.onnx> <out.onnx> [check]
 """
-import sys
+import sys, math
 import numpy as np
 import onnx
 from onnx import helper, numpy_helper, shape_inference
@@ -26,15 +33,20 @@ def const(name, arr):
     return name
 
 def reducemean(inp, out, axes_list, p):
-    # opset >= 18 takes axes as a second input; older opsets use an attribute.
     if opset >= 18:
         ax = const(p + inp + "_axes", np.array(axes_list, np.int64))
         return helper.make_node("ReduceMean", [inp, ax], [out], keepdims=1)
     return helper.make_node("ReduceMean", [inp], [out], axes=axes_list, keepdims=1)
 
+def balanced(L):
+    for d in range(int(math.isqrt(L)), 0, -1):
+        if L % d == 0:
+            return d, L // d
+    return 1, L
+
 new_nodes = []
 cnt = 0
-ranks = {}
+info = {}
 for n in g.node:
     if n.op_type != "InstanceNormalization":
         new_nodes.append(n)
@@ -42,23 +54,31 @@ for n in g.node:
     x, s, b = n.input[0], n.input[1], n.input[2]
     eps = next((a.f for a in n.attribute if a.name == "epsilon"), 1e-5)
     y = n.output[0]
-    sh = shapes.get(x)
-    rank = len(sh) if sh else 4
-    if rank < 3:
-        rank = 4
-    ranks[rank] = ranks.get(rank, 0) + 1
+    sh = shapes.get(x) or [1, -1, -1]
+    rank = len(sh)
     p = f"in{cnt}_"
-    axes_list = list(range(2, rank))
+    # work in balanced rank-4 to avoid NPUCL rank-3 memory inflation
+    if rank == 4 and all(isinstance(d, int) for d in sh):
+        xin = x; work = sh; pre = []; post = []
+    else:
+        N, C = sh[0], sh[1]
+        L = 1
+        for d in sh[2:]:
+            L *= (d if isinstance(d, int) else 1)
+        h, w = balanced(L)
+        work = [N if isinstance(N, int) else 1, C if isinstance(C, int) else -1, h, w]
+        xw = p + "x4"
+        pre = [helper.make_node("Reshape", [x, const(p+"sh4", np.array(work, np.int64))], [xw])]
+        xin = xw
+        post = [helper.make_node("Reshape", [p+"y4", const(p+"shback", np.array(sh, np.int64))], [y])]
+    axes_list = [2, 3]
     eps_c = const(p+"eps", np.array(eps, np.float32))
-    shp = const(p+"shp", np.array([1, -1] + [1]*(rank-2), np.int64))
+    shp = const(p+"shp", np.array([1, -1, 1, 1], np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
-    norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"
-    # numerically stable centered form: var = E[(x-mean)^2]. (Affine y=x*A+B and
-    # var=E[x^2]-mean^2 variants were tried; on Mate 80 all decomposition forms inflate
-    # subgraph memory ~1.4GB for large feature maps, so form does not solve the memory.)
+    norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"; y4=p+"y4"
     nn = [
-        reducemean(x, mean, axes_list, p),
-        helper.make_node("Sub", [x, mean], [cent]),
+        reducemean(xin, mean, axes_list, p),
+        helper.make_node("Sub", [xin, mean], [cent]),
         helper.make_node("Mul", [cent, cent], [sq]),
         reducemean(sq, var, axes_list, p),
         helper.make_node("Add", [var, eps_c], [ve]),
@@ -67,15 +87,16 @@ for n in g.node:
         helper.make_node("Reshape", [s, shp], [sb]),
         helper.make_node("Reshape", [b, shp], [bb]),
         helper.make_node("Mul", [norm, sb], [sc]),
-        helper.make_node("Add", [sc, bb], [y]),
+        helper.make_node("Add", [sc, bb], [y4 if post else y]),
     ]
-    new_nodes.extend(nn)
+    new_nodes.extend(pre + nn + post)
+    info[f"rank{rank}"] = info.get(f"rank{rank}", 0) + 1
     cnt += 1
 del g.node[:]
 g.node.extend(new_nodes)
 del g.value_info[:]
 onnx.save(m, dst)
-print(f"rewrote {cnt} InstanceNormalization; ranks={ranks}; nodes now {len(g.node)}")
+print(f"rewrote {cnt} InstanceNormalization; {info}; nodes now {len(g.node)}")
 
 if do_check:
     import onnxruntime as ort
