@@ -97,6 +97,7 @@ int main(int argc,char**argv){
       loadsum+=now_ms()-l0;
       double a=now_ms(); st=run(mgr,in,(unsigned)ni,&out0,1); double b=now_ms(); runsum+=b-a;
       if(st){fprintf(stderr,"seg %d (%s) run failed: %d\n",s,segfile[s],st);return 5;}
+      printf("seg %2d %-34s run %7.1f ms  load %6.0f ms\n",s,segfile[s],b-a,now_ms()-l0-(b-a)); fflush(stdout);
       memcpy(buf[outidx[s]],bdata(out0),bufsz[outidx[s]]);
       for(int i=0;i<ni;i++) bfree(&in[i]); bfree(&out0);
       deinit(mgr); bmod(&model); mgrd(&mgr); optd(&opt);
