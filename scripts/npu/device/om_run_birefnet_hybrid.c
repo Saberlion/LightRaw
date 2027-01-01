@@ -8,7 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 #include "onnxruntime_c_api.h"
+
+/* Built-in CPU DeformableSample (deform_sample.c), replaces ORT GridSample kernels. */
+void deformable_sample(const unsigned char*,const unsigned char*,const unsigned char*,unsigned char*,int,int,int,int,int,int);
 
 typedef void *(*RestoreModel)(const char *);
 typedef int (*TensorCount)(void *);
@@ -26,7 +30,7 @@ typedef void *(*BufferData)(const void *);
 enum { MAX_T = 64, MAX_B = 256, MAX_ID = 32, MAX_NAME = 512, MAX_STEPS = 256, MAX_M = 64, MAX_LINE = 4096 };
 typedef struct { char id[MAX_ID]; unsigned char *data; size_t size; int64_t shape[8]; int ndim; int consumers; } Blob;
 typedef struct {
-    char path[MAX_NAME]; int is_ort; int ni, no;
+    char path[MAX_NAME]; int is_ort; int is_deform; int d_hp, d_k; int ni, no;
     void *model, *mgr, *opt; void *inbuf[MAX_T], *outbuf[MAX_T]; size_t insz[MAX_T], outsz[MAX_T];
     int64_t inshape[MAX_T][8]; int innd[MAX_T];
     OrtSession *sess; int64_t oshape[MAX_T][8]; int onnd[MAX_T]; int odt[MAX_T]; int idt[MAX_T];
@@ -59,7 +63,9 @@ int main(int argc,char**argv){
     Model*mod=model_get(dir,m);
     if(!mod){ mod=&models[nmodels++]; memset(mod,0,sizeof*mod);
       if(m[0]=='/') snprintf(mod->path,sizeof mod->path,"%s",m); else snprintf(mod->path,sizeof mod->path,"%s/%s",dir,m);
-      const char*dot=strrchr(m,'.'); mod->is_ort = dot && !strcmp(dot,".onnx"); }
+      const char*dot=strrchr(m,'.'); mod->is_ort = dot && !strcmp(dot,".onnx");
+      mod->is_deform = dot && !strcmp(dot,".deform");
+      if(mod->is_deform){ const char*us=strrchr(m,'_'); int hp=0,k=0; if(us&&sscanf(us+1,"%dx%d",&hp,&k)==2){mod->d_hp=hp;mod->d_k=k;} mod->ni=3; mod->no=1; } }
     st->m=mod; st->n_in=split_ids(in,st->in,MAX_T); st->n_out=split_ids(out,st->out,MAX_T); nsteps++;
   }
   fclose(pf);
@@ -94,6 +100,7 @@ int main(int argc,char**argv){
   double t0=now_ms();
   for(int i=0;i<nmodels;i++){
     Model*m=&models[i]; double a=now_ms();
+    if(m->is_deform){ fprintf(stderr,"loaded %-26s DEFORM hp=%d k=%d in/out 3/1\n",strrchr(m->path,'/')?strrchr(m->path,'/')+1:m->path,m->d_hp,m->d_k); continue; }
     if(m->is_ort){
       OrtStatus*st=g->CreateSession(env,m->path,opts,&m->sess);
       if(st){fprintf(stderr,"ORT session %s: %s\n",m->path,g->GetErrorMessage(st));return 2;}
@@ -124,7 +131,16 @@ int main(int argc,char**argv){
       Step*st=&steps[s]; Model*m=st->m;
       if(st->n_in!=m->ni||st->n_out!=m->no){fprintf(stderr,"step %d plan %d/%d model %d/%d\n",s,st->n_in,st->n_out,m->ni,m->no);return 6;}
       double a=now_ms();
-      if(m->is_ort){
+      if(m->is_deform){
+        Blob*bf=blob_find(st->in[0]); Blob*bl=blob_find(st->in[1]); Blob*bm=blob_find(st->in[2]);
+        if(!bf||!bl||!bm||!bf->data||!bl->data||!bm->data){fprintf(stderr,"deform step %d missing input\n",s);return 6;}
+        int hp=m->d_hp, wp=m->d_hp, k=m->d_k;
+        int c=(int)(bf->size/(2*(size_t)hp*wp));
+        int hw=(int)(bl->size/(8*(size_t)k)); int h=(int)(sqrt((double)hw)+0.5); int w=h;
+        Blob*bo=blob_get(st->out[0]); free(bo->data); bo->size=(size_t)c*k*hw*2; bo->data=malloc(bo->size);
+        deformable_sample(bf->data,bl->data,bm->data,bo->data,c,k,h,w,hp,wp);
+        bo->ndim=4; bo->shape[0]=1; bo->shape[1]=c*k; bo->shape[2]=h; bo->shape[3]=w;
+      } else if(m->is_ort){
         OrtValue*iv[MAX_T]={0},*ov[MAX_T]={0}; const char*inm[MAX_T]; char*onm[MAX_T];
         for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]); if(!b||!b->data){fprintf(stderr,"step %d input %s missing\n",s,st->in[k]);return 6;}
           char*nm=NULL; g->SessionGetInputName(m->sess,k,oalloc,&nm); inm[k]=nm;
