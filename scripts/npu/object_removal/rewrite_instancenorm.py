@@ -33,6 +33,11 @@ def const(name, arr):
     return name
 
 def reducemean(inp, out, axes_list, p):
+    # NOTE: Mate 80 NPUCL supports neither fe_lib nor elementary_lib ReduceMean for the
+    # OSOR shapes (many CPU islands -> >9 partitions -> whole-graph CPU rollback).
+    # GlobalAveragePool was tried as an NPU-friendly mean but restore-fails (NZ format).
+    # ReduceMean keeps the graph runnable (CPU fallback); a supported mean-reduction for
+    # large spatial InstanceNorm on Mate 80 is still open.
     if opset >= 18:
         ax = const(p + inp + "_axes", np.array(axes_list, np.int64))
         return helper.make_node("ReduceMean", [inp, ax], [out], keepdims=1)

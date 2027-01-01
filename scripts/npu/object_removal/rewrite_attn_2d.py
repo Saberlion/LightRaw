@@ -64,7 +64,30 @@ for smname, (qk, sm, av, M, K, N, D) in trios.items():
         helper.make_node("MatMul", [q2, k2], [scores2]),
         helper.make_node("Softmax", [scores2], [attn2], axis=-1),
         helper.make_node("Reshape", [v4, const(p+"sv2", [M, D])], [v2]),
-        helper.make_node("MatMul", [attn2, v2], [out2]),
+    ]
+    # attn@V: MatMul(attn2[M,N], v2[M,D]) has k=M; Mate 80 rejects k>9000 -> split-K.
+    if M > 9000:
+        csz = 4608
+        parts = []
+        c0 = 0
+        ci = 0
+        while c0 < M:
+            c1 = min(M, c0 + csz)
+            a_s = p+f"as{ci}"; v_s = p+f"vs{ci}"; pt = p+f"pt{ci}"
+            nn.append(helper.make_node("Slice", [attn2, const(p+f"ac0_{ci}",[c0]), const(p+f"ac1_{ci}",[c1]), const(p+f"aax_{ci}",[1])], [a_s]))
+            nn.append(helper.make_node("Slice", [v2, const(p+f"vc0_{ci}",[c0]), const(p+f"vc1_{ci}",[c1]), const(p+f"vax_{ci}",[0])], [v_s]))
+            nn.append(helper.make_node("MatMul", [a_s, v_s], [pt]))
+            parts.append(pt)
+            c0 = c1; ci += 1
+        acc = parts[0]
+        for j in range(1, len(parts)):
+            nxt = p+f"sum{j}"
+            nn.append(helper.make_node("Add", [acc, parts[j]], [nxt]))
+            acc = nxt
+        nn.append(helper.make_node("Identity", [acc], [out2]))
+    else:
+        nn.append(helper.make_node("MatMul", [attn2, v2], [out2]))
+    nn += [
         helper.make_node("Reshape", [out2, const(p+"so4", [1, 1, M, D])], [out4]),
     ]
     replace[qk.name] = nn
