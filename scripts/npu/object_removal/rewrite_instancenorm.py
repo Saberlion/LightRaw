@@ -19,10 +19,18 @@ try:
 except Exception:
     shapes = {}
 g = m.graph
+opset = max((o.version for o in m.opset_import if o.domain in ("", "ai.onnx")), default=13)
 
 def const(name, arr):
     g.initializer.append(numpy_helper.from_array(np.asarray(arr), name))
     return name
+
+def reducemean(inp, out, axes_list, p):
+    # opset >= 18 takes axes as a second input; older opsets use an attribute.
+    if opset >= 18:
+        ax = const(p + inp + "_axes", np.array(axes_list, np.int64))
+        return helper.make_node("ReduceMean", [inp, ax], [out], keepdims=1)
+    return helper.make_node("ReduceMean", [inp], [out], axes=axes_list, keepdims=1)
 
 new_nodes = []
 cnt = 0
@@ -40,16 +48,16 @@ for n in g.node:
         rank = 4
     ranks[rank] = ranks.get(rank, 0) + 1
     p = f"in{cnt}_"
-    axes = const(p+"axes", np.array(list(range(2, rank)), np.int64))
+    axes_list = list(range(2, rank))
     eps_c = const(p+"eps", np.array(eps, np.float32))
     shp = const(p+"shp", np.array([1, -1] + [1]*(rank-2), np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
     norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"
     nn = [
-        helper.make_node("ReduceMean", [x, axes], [mean], keepdims=1),
+        reducemean(x, mean, axes_list, p),
         helper.make_node("Sub", [x, mean], [cent]),
         helper.make_node("Mul", [cent, cent], [sq]),
-        helper.make_node("ReduceMean", [sq, axes], [var], keepdims=1),
+        reducemean(sq, var, axes_list, p),
         helper.make_node("Add", [var, eps_c], [ve]),
         helper.make_node("Sqrt", [ve], [std]),
         helper.make_node("Div", [cent, std], [norm]),
