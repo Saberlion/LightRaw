@@ -4,6 +4,7 @@ CPU). Numerically identical for batch=1, head=1.
 usage: rewrite_osor_attn.py <in.onnx> <out.onnx> [check]
 """
 import sys
+import os
 import numpy as np
 import onnx
 from onnx import helper, numpy_helper, shape_inference
@@ -67,7 +68,7 @@ for smname, (qk, sm, av, M, K, N, D) in trios.items():
     ]
     # attn@V: MatMul(attn2[M,N], v2[M,D]) has k=M; Mate 80 rejects k>9000 -> split-K.
     if M > 9000:
-        csz = 4608
+        csz = int(os.environ.get("ATTN_CSZ", "4608"))
         parts = []
         c0 = 0
         ci = 0
