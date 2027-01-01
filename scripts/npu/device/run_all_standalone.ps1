@@ -28,6 +28,20 @@ foreach ($m in $single) {
     $results += [pscustomobject]@{ Model = $m; Ms = $run }
     "{0,-46} {1}" -f $m, $run
 }
+# Additional verified NPU models under npu-models/ (not the release bundle): U2Net
+# segmentation (POC) and the SAM ViT-b mask decoder (app uses ORT; the NPU .om runs).
+$extra = @(
+    "$repo\npu-models\om\poc\u2net.om",
+    "$repo\npu-models\om\kirinx90\sam_vit_b_decoder.om"
+)
+foreach ($m in $extra) {
+    $leaf = [IO.Path]::GetFileName($m)
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_standalone.ps1" -Model $m -Target $Target -Runs 2 2>&1
+    $run = ($out | Where-Object { $_ -match 'run 2:' }) -replace '.*Run = 0,\s*', '' -replace '\s*ms.*', ''
+    if (-not $run) { $run = 'FAIL' }
+    $results += [pscustomobject]@{ Model = $leaf; Ms = $run }
+    "{0,-46} {1}" -f $leaf, $run
+}
 if (-not $SkipChains) {
     ""
     "=== chains (own runners) ==="
