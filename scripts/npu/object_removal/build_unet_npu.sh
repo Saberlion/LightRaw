@@ -24,7 +24,12 @@ grep -E 'budget|seg[0-9]:' unet_npu_seg.log | head -10
 if [ "${COMPILE:-0}" = "1" ]; then
   for f in "$D"/unet_seg*.onnx; do
     name=$(basename "$f" .onnx)
-    bash /mnt/c/workspace/LightRaw/scripts/npu/esam3_decoder/4_omg_compile.sh "$f" "$name" om > "$D/${name}_compile.log" 2>&1 || { tail -20 "$D/$name.log"; exit 1; }
+    src="$f"
+    if [ "${UNSHARE:-0}" = "1" ]; then
+      "$PY" /mnt/c/workspace/LightRaw/scripts/npu/esam3_decoder/6_unshare_inits.py "$f" "$D/${name}_u.onnx" || exit 1
+      src="$D/${name}_u.onnx"
+    fi
+    bash /mnt/c/workspace/LightRaw/scripts/npu/esam3_decoder/4_omg_compile.sh "$src" "$name" om > "$D/${name}_compile.log" 2>&1 || { tail -20 "$D/$name.log"; exit 1; }
     grep -E 'omg rc|not supported in npucl store' "$D/${name}_compile.log" | head -2
   done
 fi
