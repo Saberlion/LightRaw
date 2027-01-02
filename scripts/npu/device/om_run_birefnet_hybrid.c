@@ -31,7 +31,7 @@ typedef size_t (*BufferSize)(const void *);
 typedef void *(*BufferData)(const void *);
 
 enum { MAX_T = 64, MAX_B = 256, MAX_ID = 256, MAX_NAME = 512, MAX_STEPS = 256, MAX_M = 64, MAX_LINE = 4096 };
-typedef struct { char id[MAX_ID]; unsigned char *data; size_t size; int64_t shape[8]; int ndim; int consumers; int produced; } Blob;
+typedef struct { char id[MAX_ID]; unsigned char *data; size_t size; int64_t shape[8]; int ndim; int consumers; int produced; int view; } Blob;
 typedef struct {
     char path[MAX_NAME]; int is_ort; int is_deform; int d_hp, d_k; int ni, no;
     void *model, *mgr, *opt; void *inbuf[MAX_T], *outbuf[MAX_T]; size_t insz[MAX_T], outsz[MAX_T];
@@ -47,6 +47,7 @@ static double now_ms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t)
 static void die(const char*m,const char*x){ fprintf(stderr,"%s: %s\n",m,x); exit(1); }
 static Blob *blob_find(const char*id){ for(int i=0;i<nblobs;i++) if(!strcmp(blobs[i].id,id)) return &blobs[i]; return NULL; }
 static Blob *blob_get(const char*id){ Blob*b=blob_find(id); if(b) return b; if(nblobs>=MAX_B) die("too many blobs",id); b=&blobs[nblobs++]; memset(b,0,sizeof*b); strncpy(b->id,id,MAX_ID-1); return b; }
+static void free_owned(Blob*b){ if(b->data&&!b->view) free(b->data); b->data=NULL; b->view=0; b->size=0; }
 static int split_ids(char*s,char dst[][MAX_ID],int max){ int n=0; char*t=strtok(s,","); while(t&&n<max){ strncpy(dst[n],t,MAX_ID-1); dst[n][MAX_ID-1]=0; n++; t=strtok(NULL,","); } return n; }
 static Model *model_get(const char*dir,const char*name){ for(int i=0;i<nmodels;i++){ const char*p=strrchr(models[i].path,'/'); if(!strcmp(p?p+1:models[i].path,name)) return &models[i]; } return NULL; }
 static int esz_of(int dt){ switch(dt){ case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: return 2; case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64: case ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE: return 8; case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8: case ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL: case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8: return 1; default: return 4; } }
@@ -153,7 +154,7 @@ int main(int argc,char**argv){
         int hp=m->d_hp, wp=m->d_hp, k=m->d_k;
         int c=(int)(bf->size/(2*(size_t)hp*wp));
         int hw=(int)(bl->size/(8*(size_t)k)); int h=(int)(sqrt((double)hw)+0.5); int w=h;
-        Blob*bo=blob_get(st->out[0]); free(bo->data); bo->size=(size_t)c*k*hw*2; bo->data=malloc(bo->size);
+        Blob*bo=blob_get(st->out[0]); free_owned(bo); bo->size=(size_t)c*k*hw*2; bo->data=malloc(bo->size);
         deformable_sample(bf->data,bl->data,bm->data,bo->data,c,k,h,w,hp,wp);
         bo->ndim=4; bo->shape[0]=1; bo->shape[1]=c*k; bo->shape[2]=h; bo->shape[3]=w;
       } else if(m->is_ort){
@@ -168,7 +169,7 @@ int main(int argc,char**argv){
         for(int k=0;k<st->n_out;k++){ void*od=NULL; g->GetTensorMutableData(ov[k],&od);
           OrtTensorTypeAndShapeInfo*info=NULL; g->GetTensorTypeAndShape(ov[k],&info); size_t numel=0,nd=0; g->GetTensorShapeElementCount(info,&numel); g->GetDimensionsCount(info,&nd);
           int64_t sh[8]; g->GetDimensions(info,sh,nd<8?nd:8); ONNXTensorElementDataType dt; g->GetTensorElementType(info,&dt); size_t bytes=numel*esz_of(dt);
-          Blob*b=blob_get(st->out[k]); free(b->data); b->data=malloc(bytes); memcpy(b->data,od,bytes); b->size=bytes; b->ndim=nd; for(int j=0;j<nd&&j<8;j++) b->shape[j]=sh[j];
+          Blob*b=blob_get(st->out[k]); free_owned(b); b->data=malloc(bytes); memcpy(b->data,od,bytes); b->size=bytes; b->ndim=nd; for(int j=0;j<nd&&j<8;j++) b->shape[j]=sh[j];
           g->ReleaseTensorTypeAndShapeInfo(info); }
         for(int k=0;k<st->n_in;k++) if(iv[k]) g->ReleaseValue(iv[k]);
         for(int k=0;k<st->n_out;k++) if(ov[k]) g->ReleaseValue(ov[k]);
@@ -197,7 +198,16 @@ int main(int argc,char**argv){
         if(getenv("SYNC_INPUTS")){ struct timespec sync_ts={0,200000000}; nanosleep(&sync_ts,NULL); }
         int rc=run(m->mgr,m->inbuf,(unsigned)m->ni,m->outbuf,(unsigned)m->no);
         if(rc){fprintf(stderr,"NPU run step %d rc=%d\n",s,rc);return 7;}
-        for(int k=0;k<st->n_out;k++){ Blob*b=blob_get(st->out[k]); free(b->data); b->data=malloc(m->outsz[k]); memcpy(b->data,bdata(m->outbuf[k]),m->outsz[k]); b->size=m->outsz[k];
+        for(int k=0;k<st->n_out;k++){ Blob*b=blob_get(st->out[k]);
+          if(!stream&&getenv("ZERO_COPY_NPU_OUT")){
+            /* Borrow the resident NPU output buffer instead of copying it to a
+             * second host allocation. The next step still copies once into its
+             * NPU input. Stream mode frees the buffer below, so it must copy. */
+            if(!b->view) free(b->data); b->data=(unsigned char*)bdata(m->outbuf[k]); b->view=1;
+          } else {
+            if(!b->view) free(b->data); b->view=0; b->data=malloc(m->outsz[k]); memcpy(b->data,bdata(m->outbuf[k]),m->outsz[k]);
+          }
+          b->size=m->outsz[k];
           const void*d=odesc(m->model,k); b->ndim=dnum?dnum((void*)d):0; for(int j=0;j<b->ndim&&j<8;j++) b->shape[j]=ddim((void*)d,j); }
         if(stream){
           for(int k=0;k<m->ni;k++) if(bfree)bfree(&m->inbuf[k]);
@@ -207,7 +217,7 @@ int main(int argc,char**argv){
         }
       }
       printf("  step %2d %-24s %8.1f ms\n",s,strrchr(m->path,'/')?strrchr(m->path,'/')+1:m->path,now_ms()-a);
-      for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]); if(b&&b->produced&&strcmp(b->id,"in")){ b->consumers--; if(b->consumers==0){free(b->data);b->data=NULL;b->size=0;} } }
+      for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]); if(b&&b->produced&&strcmp(b->id,"in")){ b->consumers--; if(b->consumers==0)free_owned(b); } }
     }
     Blob*fin=blob_find("final");
     if(fin&&fin->data){ FILE*f=fopen(outpath,"wb"); if(f){fwrite(fin->data,1,fin->size,f);fclose(f);} }

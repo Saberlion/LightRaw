@@ -96,7 +96,7 @@ def run_birefnet(target: str, *, iters: int = 1) -> None:
         push(target, work / "chain_xe90" / f"phase_{i}.om", f"{dev}/phase_{i}.om")
     push(target, work / "chain" / "chain_plan_m80_deform.txt", f"{dev}/chain_plan_m80_deform.txt")
     _run(target, dev,
-         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ./om_run_birefnet_hybrid chain_plan_m80_deform.txt input.bin biref_out.bin {iters} 2>&1",
+         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ZERO_COPY_NPU_OUT=1 ./om_run_birefnet_hybrid chain_plan_m80_deform.txt input.bin biref_out.bin {iters} 2>&1",
          r"LOADED|RUN|step|failed|missing|DEFORM|exit")
 
 
