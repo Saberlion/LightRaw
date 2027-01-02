@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#include <unistd.h>
 #include "onnxruntime_c_api.h"
 
 /* Built-in CPU DeformableSample (deform_sample.c), replaces ORT GridSample kernels. */
@@ -191,6 +192,9 @@ int main(int argc,char**argv){
           if(!b||!b->data){fprintf(stderr,"step %d input %s missing\n",s,st->in[k]);return 6;}
           if(b->size!=m->insz[k]){fprintf(stderr,"step %d input %s size %zu != %zu\n",s,st->in[k],b->size,m->insz[k]);return 6;}
           memcpy(bdata(m->inbuf[k]),b->data,b->size); }
+        /* Optional workaround for the HIAI ION cache-coherency issue documented in
+         * kirin-npu-cann-op-adapt: let CPU writes reach memory before the NPU reads. */
+        if(getenv("SYNC_INPUTS")){ struct timespec sync_ts={0,200000000}; nanosleep(&sync_ts,NULL); }
         int rc=run(m->mgr,m->inbuf,(unsigned)m->ni,m->outbuf,(unsigned)m->no);
         if(rc){fprintf(stderr,"NPU run step %d rc=%d\n",s,rc);return 7;}
         for(int k=0;k<st->n_out;k++){ Blob*b=blob_get(st->out[k]); free(b->data); b->data=malloc(m->outsz[k]); memcpy(b->data,bdata(m->outbuf[k]),m->outsz[k]); b->size=m->outsz[k];
