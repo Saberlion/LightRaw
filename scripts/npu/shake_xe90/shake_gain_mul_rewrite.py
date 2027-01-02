@@ -23,6 +23,9 @@ def main():
                     help="make gain data-dependent (x input-derived scalar 1.0) so OMG cannot "
                          "constant-fold the Tile into a huge weight; keeps the model small")
     ap.add_argument("--input", default="input", help="graph input name for the dynamic scalar")
+    ap.add_argument("--transpose", action="store_true",
+                    help="rewrite via transpose to last-dim broadcast Mul (no Tile materialization, "
+                         "keeps model small) instead of Tile+same-shape Mul")
     a = ap.parse_args()
     m = shape_inference.infer_shapes(onnx.load(a.src), check_type=False, strict_mode=False)
     g = m.graph
@@ -53,6 +56,16 @@ def main():
             x, gain = n.input
             sx, sg = shapes.get(x), shapes.get(gain)
             if sx and sg and len(sx) == 3 and len(sg) == 3 and sg[1] == 1 and sx[1] != 1 and sx[0] == sg[0] and sx[2] == sg[2]:
+                if a.transpose:
+                    xt = f"/npu_rw/gain_xt_{count}"
+                    gt = f"/npu_rw/gain_gt_{count}"
+                    mt = f"/npu_rw/gain_mt_{count}"
+                    new_nodes.append(helper.make_node("Transpose", [x], [xt], perm=[0, 2, 1], name=f"/npu_rw/gain_xt_{count}"))
+                    new_nodes.append(helper.make_node("Transpose", [gain], [gt], perm=[0, 2, 1], name=f"/npu_rw/gain_gt_{count}"))
+                    new_nodes.append(helper.make_node("Mul", [xt, gt], [mt], name=f"/npu_rw/gain_mt_{count}"))
+                    new_nodes.append(helper.make_node("Transpose", [mt], [n.output[0]], perm=[0, 2, 1], name=n.name + "_tr"))
+                    count += 1
+                    continue
                 reps_name = f"/npu_rw/gain_reps_{count}"
                 tile_out = f"/npu_rw/gain_tile_{count}"
                 g.initializer.append(numpy_helper.from_array(np.array([1, sx[1], 1], np.int64), reps_name))
