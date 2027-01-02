@@ -78,6 +78,20 @@ Mate 80 上 stage0 从约 997ms 降到 945–958ms，layout 从约 296ms 降到 
 6 段链约 1.82s（原约 1.86–1.93s），最终 4 个输出与 `stage0_nopadv` 链逐位相同。
 Python 运行入口默认使用该文件，可用环境变量 `NPU_ESAM3_STAGE0=stage0_nopadv.om` 回退做 A/B。
 
+### stage5：头布局 + 连续 Reshape 折叠
+
+`build_mate80_stage5.sh` 从 `stage5_inrw.onnx` 依次执行两步，每步都要求 CPU ORT
+四个输出逐位相同、0 NaN/Inf：
+
+1. `fold_head_transpose.py`：折叠 1 条头布局链，185→184 节点；
+2. `fold_consecutive_reshapes.py`：绕过 5 个连续 Reshape，184→179 节点。
+
+单段从约 385ms 降到 332–361ms，四个输出与 `stage5_inrw` 逐位相同；profile 的
+layout 时间约 103.7→53.8ms。完整链约 1.72s，最终四输出保持逐位相同。
+独立 Python/PS1 入口默认 `stage5_layout2.om`；Python 可用
+`NPU_ESAM3_STAGE5=stage5_inrw.om` 回退。stage1 的同类单链改写只快约 0.9ms，
+未扩散到其它小段。
+
 ## 步骤说明
 
 | 步骤 | 做什么 |
