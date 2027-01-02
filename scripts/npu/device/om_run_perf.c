@@ -36,7 +36,7 @@ int main(int argc,char**argv){
   int ni=inputs(model),no=outputs(model);
   if(ni!=argc-3){fprintf(stderr,"need %d inputs got %d\n",ni,argc-3);return 64;}
   void*mgr=mgrc(); void*opt=optc();
-  if(setperf){ int rc=setperf(opt,4); fprintf(stderr,"SetPerfMode(4) rc=%d\n",rc); } else fprintf(stderr,"SetPerfMode symbol absent\n");
+  if(setperf){ int mode=4; const char*env=getenv("PERF_MODE"); if(env)mode=atoi(env); int rc=setperf(opt,mode); fprintf(stderr,"SetPerfMode(%d) rc=%d\n",mode,rc); } else fprintf(stderr,"SetPerfMode symbol absent\n");
   /* Optional runtime profiling: OM_PROFILE_DIR=<dir> asks the runtime (via its
    * "operation and maintenance" options, type 1 = profiling) to write profiling data for
    * this model into <dir>. The files it writes are what the per-kernel analysis uses. */
