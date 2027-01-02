@@ -42,8 +42,15 @@ def run_sam(target: str, *, input_file: str = "", iters: int = 1, pull_out: bool
     segments = sorted(MODELS.glob("sam_vit_b_chain_*.om"))
     if not segments:
         raise FileNotFoundError("no SAM chain segments")
-    _push_all(target, segments, dev)
-    print(f"pushed {len(segments)} segments")
+    chunk_mode = os.environ.get("NPU_SAM_CHUNKS", "fold")
+    if chunk_mode not in ("original", "fold"):
+        raise ValueError("NPU_SAM_CHUNKS must be 'original' or 'fold'")
+    for file in segments:
+        source = file
+        if chunk_mode == "fold" and re.fullmatch(r"sam_vit_b_chain_blk\d+_chunk\d+_om\.om", file.name):
+            source = host_work_path("samxe", "mate80_chunks", file.name)
+        push(target, source, f"{dev}/{file.name}")
+    print(f"pushed {len(segments)} segments (chunks={chunk_mode})")
     if input_file:
         push(target, input_file, f"{dev}/sam_in.bin")
         _verify_md5(target, Path(input_file), f"{dev}/sam_in.bin")

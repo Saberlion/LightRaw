@@ -59,3 +59,24 @@ bash $S/build_chain.sh 3             # 可选：2_split.py 按块切成 4 段并
 在做到这一点之前，XE90 上继续使用 29 段链（每一段的分区数都满足要求）。
 剩下的 `Reshape` 是模型结构里固有的（每个块都有多次形状重排），靠改写很难压到 9 个分区以内。
 另外，单个注意力块在 NPU 上的中间数据本身就很大，现有 29 段链正是为此把 4 个全局注意力块各拆成了 4 份。
+
+## Mate 80：全局 chunk 输出截断 + 连续 Reshape 折叠（2027-01-02）
+
+从保留的 `sam_chunk5.onnx` 重建 16 个全局 query chunk：
+
+1. `extract_global_chunk.py --chain-output` 在已有的 head-first `[1,12,1024,64]`
+   Reshape 处截断，输出名与发布链 `sam4d_ch{B}_oc{C}` 一致；不再转到整图 Concat
+   所需的 NHWC。用于整图分区控制的 `dynamic_one` 链替换为其精确常量 1，因此
+   每段只需一个块激活输入。代表段对完整图 ORT（含输出布局变换）逐位一致。
+2. `fold_consecutive_reshapes.py --verify` 每段再折叠 4 个直接相连的 Reshape，
+   节点 49→45；全部 16 段均通过同输入 ORT 逐位验证。
+3. `build_mate80_chunks.sh` 一键重建并生成 `mate80_chunks/sha256.txt`。
+
+Mate 80 代表段从发布版约 206–214ms 降到 154–173ms，对发布版 cos=0.99999954、
+0 NaN/Inf；profile 内核 27→18、layout 内核 19→10。29 段零输入链 run sum
+约 4.95→4.16s，wall 约 12.83→12.09s。固定种子图像下候选对 CPU golden
+cos=0.99999426、meanabs=0.00034064，略优于原链的 0.99999411/0.00034515。
+
+`script/npu/mate80` 的独立链默认使用这些折叠段；设 `NPU_SAM_CHUNKS=original`
+可回退发布版做 A/B。此路径不改变 XE90 单图探索结论，也不表示 release/HAP
+模型包已被替换。

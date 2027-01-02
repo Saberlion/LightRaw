@@ -41,6 +41,7 @@ python script/npu/mate80/build_heavy.py --model seg3
 
 | 模型 | 实测 | 验证说明 |
 |---|---:|---|
+| SAM 29 段链 | run sum 约 4.16s；wall 约 12.09s | 固定种子输入对 CPU golden cos=0.99999426、0 NaN/Inf；默认折叠 16 个全局 chunk |
 | ESAM3 6 段链 | 约 1.82s | 最终 4 输出与原始链逐位相同、0 NaN/Inf；stage0 默认 `stage0_head4d.om` |
 | OSOR UNet | 42.95s | 0 NaN/Inf；对 CPU golden cos=0.991441，近似精度，未做真实图像目视验证 |
 | shake 原始分段链 | 39.86s | 0 NaN/Inf；对 CPU 零输入 golden cos=0.998209 |
@@ -49,3 +50,5 @@ python script/npu/mate80/build_heavy.py --model seg3
 完整模型清单、提速记录和限制见 `docs/npu/MATE80_PORTING.md`。
 ESAM3 stage0 可用 `NPU_ESAM3_STAGE0=stage0_nopadv.om` 选择旧版做 A/B；重建命令见
 `scripts/npu/esam3_decoder/build_mate80_stage0.sh`。
+SAM 全局 chunk 可用 `NPU_SAM_CHUNKS=original` 回退发布版；一键重建见
+`scripts/npu/sam_xe90/build_mate80_chunks.sh`。
