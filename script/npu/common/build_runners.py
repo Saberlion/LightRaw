@@ -54,6 +54,7 @@ RUNNERS = (
     Runner("om_run_perf", ("om_run_perf.c",), ("-ldl",)),
     Runner("om_contract", ("om_contract.c",), ("-ldl",)),
     Runner("om_run_optout", ("om_run_optout.c",), ("-ldl",)),
+    Runner("om_fm_probe", ("om_fm_probe.c",), ("-ldl",)),
     Runner("om_run_sam_chain", ("om_run_sam_chain.c",), ("-ldl",)),
     Runner("om_run_birefnet_chain", ("om_run_birefnet_chain.c",), ("-ldl",)),
     Runner(
