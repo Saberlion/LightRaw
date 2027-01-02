@@ -5,6 +5,8 @@
  *        REUSE_PLAN=p  -> TuningConfig.SetDeviceMemoryReusePlan (1 = LOW: more memory,
  *                         faster; 2 = HIGH: less memory, slower), attached through
  *                         ModelBuildOptions on the init options.
+ *        PRECISION_MODE=0|1 -> ModelBuildOptions.SetPrecisionModeOption
+ *        FORMAT_MODE=n     -> ModelBuildOptions.SetFormatModeOption
  *        PERF=m        -> perf mode (default 4)
  * The HCL setters are resolved by name at runtime; a missing symbol is reported
  * and skipped. Their signatures were inferred from the naming convention and
@@ -23,6 +25,7 @@ typedef size_t (*BufferSize)(const void *);
 typedef void *(*BufferData)(const void *);
 typedef int (*RunModel)(const void *, void **, unsigned, void **, unsigned);
 typedef int (*SetInt)(void *, int);
+typedef int (*GetOne)(void *);
 typedef int (*SetPtr)(void *, void *);
 enum { MAX_TENSORS = 256 };
 static void *sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : 0; }
@@ -66,6 +69,19 @@ int main(int argc,char**argv){
       int r1=setplan(t,plan); int r2=settune(b,t); int r3=setbuild(opt,b);
       fprintf(stderr,"ReusePlan(%d): tuning rc=%d, attach rc=%d, build-opt rc=%d\n",plan,r1,r2,r3);
     } else fprintf(stderr,"ReusePlan symbols incomplete\n");
+  }
+  int precision=env_int("PRECISION_MODE",-1), format=env_int("FORMAT_MODE",-1);
+  if(precision>=0||format>=0){
+    SetInt setprec=(SetInt)sym(hcl,"HIAI_HCL_ModelBuildOptions_SetPrecisionModeOption");
+    SetInt setfmt=(SetInt)sym(hcl,"HIAI_HCL_ModelBuildOptions_SetFormatModeOption");
+    GetOne getprec=(GetOne)sym(hcl,"HIAI_HCL_ModelBuildOptions_GetPrecisionModeOption");
+    GetOne getfmt=(GetOne)sym(hcl,"HIAI_HCL_ModelBuildOptions_GetFormatModeOption");
+    if(buildc&&setbuild){
+      void*b=buildc();
+      if(precision>=0){int rc=setprec?setprec(b,precision):-999;fprintf(stderr,"PrecisionMode(%d) rc=%d get=%d\n",precision,rc,getprec?getprec(b):-999);}
+      if(format>=0){int rc=setfmt?setfmt(b,format):-999;fprintf(stderr,"FormatMode(%d) rc=%d get=%d\n",format,rc,getfmt?getfmt(b):-999);}
+      int rc=setbuild(opt,b); fprintf(stderr,"attach build options rc=%d\n",rc);
+    } else fprintf(stderr,"build option symbols incomplete\n");
   }
   struct timespec ta,tb; clock_gettime(CLOCK_MONOTONIC,&ta);
   int st=init(mgr,opt,model,NULL); clock_gettime(CLOCK_MONOTONIC,&tb);
