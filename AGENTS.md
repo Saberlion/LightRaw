@@ -21,6 +21,14 @@ Rust — always in `src-tauri/` (no workspace; `rust-toolchain.toml` pinning Rus
 
 - CI hard gates, exact commands: `cargo fmt -p RapidRAW -- --check` and `cargo clippy --all-targets --all-features -- -D warnings`
 
+## Standalone NPU delivery scripts
+
+- **`script/npu/` is the supported entrypoint for running NPU models as device executables without HAP integration.** It is classified by chip: `mate80/` (Kirin9030), `x90/`, `xe90/`; shared host/device helpers and diagnostics live in `common/`. See `script/npu/README.md` for commands and prerequisites.
+- **All delivery entrypoints in `script/npu/` are cross-platform Python 3.10+ using only the standard library.** Do not add PowerShell entrypoints there, and do not invoke PowerShell/pwsh from the Python implementations. `common/device.py` owns hdc invocation, WSL/host path conversion, push/pull, zero-input creation and log filtering; reuse it instead of re-implementing subprocess calls.
+- `common/build_runners.py` rebuilds device binaries from `scripts/npu/device/` into `tmp-npu/devbin/`. **`tmp-npu` is a disposable/rebuildable cache for binaries, models, inputs and golden outputs — never add hand-written scripts or make it the only copy of a deliverable.** Real input pushes must be verified (the Mate 80 flows use MD5) rather than assuming hdc succeeded.
+- Model rewrite/compile pipelines remain in `scripts/npu/<model>/`; `script/npu/` reuses them instead of maintaining a second implementation. Mate 80 chain deployment/dataflow lives in `script/npu/mate80/npu_flows.py`; expose new chains through `run_all.py` / `run_heavy.py`, update `script/npu/README.md` and the relevant `docs/npu/` record.
+- Verification for these scripts: compile-check every changed Python file, run its `--help`, then exercise the affected model on the target device with the golden-test rules below. A host-only or shell-only result is not a substitute for the required on-device numerical validation.
+
 ## No test suite
 
 No frontend tests, no Rust unit tests. Verification = lint + typecheck + clippy + fmt check + `i18n:check`, then manually exercising the affected surface in the running app. UI smoothness changes: scripted replay in `bench/` (see `bench/README.md`; only same-machine scripted-vs-scripted runs are comparable). Frontend changes additionally get a pass of the `vercel-react-best-practices` skill (repo-local): re-render hygiene (memo comparators, store selector granularity, no inline component definitions), lazy construction of expensive derived trees, effect cleanup — the class of regressions this repo has no automated net for. **One mandatory exception: AI model golden tests (next section).**
