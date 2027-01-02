@@ -43,6 +43,16 @@ def reducemean(inp, out, axes_list, p, work, in_dtype, is_var=False):
     # reshape [N,C,1,1], divide by h*w. Only 2 MatMuls (no split-K node explosion).
     N, C, h, w = work
     mode = os.environ.get("IN_VAR_OP") if is_var else os.environ.get("IN_MEAN_OP")
+    if mode == "avgpool1d":
+        nodes = []
+        pool_in, pool_out = inp, out
+        if in_dtype == 10:
+            pool_in, pool_out = p + out + "_pin32", p + out + "_pout32"
+            nodes.append(helper.make_node("Cast", [inp], [pool_in], to=1))
+        nodes += pool1d(pool_in, pool_out, w, p + out)
+        if in_dtype == 10:
+            nodes.append(helper.make_node("Cast", [pool_out], [out], to=10))
+        return nodes
     if mode == "reducesum":
         nodes = []
         sum_in, sum_out = inp, p + out + "_sum"
@@ -58,20 +68,26 @@ def reducemean(inp, out, axes_list, p, work, in_dtype, is_var=False):
         if in_dtype == 10:
             nodes.append(helper.make_node("Cast", [div_out], [out], to=10))
         return nodes
-    if mode == "avgpool2":
+    if mode in ("avgpool2", "avgpool_safe"):
         pool_in = inp
         nodes = []
         if in_dtype == 10:
             pool_in = p + out + "_pin32"
             nodes.append(helper.make_node("Cast", [inp], [pool_in], to=1))
         mid = p + out + "_mid"
-        nodes.append(helper.make_node("AveragePool", [pool_in], [mid], kernel_shape=[1, w],
-                                      strides=[1, w], pads=[0, 0, 0, 0], count_include_pad=0))
+        if mode == "avgpool_safe":
+            nodes += pool_axis(pool_in, mid, w, 3, p + out + "_w")
+        else:
+            nodes.append(helper.make_node("AveragePool", [pool_in], [mid], kernel_shape=[1, w],
+                                          strides=[1, w], pads=[0, 0, 0, 0], count_include_pad=0))
         pool_out = out
         if in_dtype == 10:
             pool_out = p + out + "_pout32"
-        nodes.append(helper.make_node("AveragePool", [mid], [pool_out], kernel_shape=[h, 1],
-                                      strides=[h, 1], pads=[0, 0, 0, 0], count_include_pad=0))
+        if mode == "avgpool_safe":
+            nodes += pool_axis(mid, pool_out, h, 2, p + out + "_h")
+        else:
+            nodes.append(helper.make_node("AveragePool", [mid], [pool_out], kernel_shape=[h, 1],
+                                          strides=[h, 1], pads=[0, 0, 0, 0], count_include_pad=0))
         if in_dtype == 10:
             nodes.append(helper.make_node("Cast", [pool_out], [out], to=10))
         return nodes
@@ -118,6 +134,43 @@ def balanced(L):
             return d, L // d
     return 1, L
 
+def pool_axis(inp, out, axis_len, axis, p):
+    """Exact mean along W or H using AveragePool kernels no wider than 256."""
+    tile = axis_len
+    for d in range(min(256, axis_len), 0, -1):
+        if axis_len % d == 0:
+            tile = d
+            break
+    kernel = [1, tile] if axis == 3 else [tile, 1]
+    if tile == axis_len:
+        return [helper.make_node("AveragePool", [inp], [out], kernel_shape=kernel,
+                                 strides=kernel, pads=[0, 0, 0, 0], count_include_pad=0)]
+    tiles = axis_len // tile
+    mid = p + "_mid"
+    kernel2 = [1, tiles] if axis == 3 else [tiles, 1]
+    return [helper.make_node("AveragePool", [inp], [mid], kernel_shape=kernel,
+                             strides=kernel, pads=[0, 0, 0, 0], count_include_pad=0),
+            helper.make_node("AveragePool", [mid], [out], kernel_shape=kernel2,
+                             strides=kernel2, pads=[0, 0, 0, 0], count_include_pad=0)]
+
+def pool1d(inp, out, length, p):
+    """Exact mean of rank-3 [N,C,L] without reshaping to rank-4."""
+    nodes = []
+    cur, cur_len = inp, length
+    stage = 0
+    while cur_len > 1:
+        tile = cur_len
+        for d in range(min(256, cur_len), 0, -1):
+            if cur_len % d == 0:
+                tile = d
+                break
+        nxt = out if cur_len == tile else f"{p}_s{stage}"
+        nodes.append(helper.make_node("AveragePool", [cur], [nxt], kernel_shape=[tile],
+                                      strides=[tile], count_include_pad=0))
+        cur, cur_len = nxt, cur_len // tile
+        stage += 1
+    return nodes
+
 new_nodes = []
 cnt = 0
 info = {}
@@ -134,6 +187,13 @@ for n in g.node:
     # work in balanced rank-4 to avoid NPUCL rank-3 memory inflation
     if rank == 4 and all(isinstance(d, int) for d in sh):
         xin = x; work = sh; pre = []; post = []
+    elif os.environ.get("IN_MEAN_OP") == "avgpool1d" and os.environ.get("IN_VAR_OP") == "avgpool1d":
+        N, C = sh[0], sh[1]
+        L = 1
+        for d in sh[2:]:
+            L *= (d if isinstance(d, int) and d > 0 else 1)
+        work = [N, C, 1, L]
+        xin = x; pre = []; post = []
     else:
         N, C = sh[0], sh[1]
         L = 1
@@ -151,7 +211,8 @@ for n in g.node:
     in_dtype = dtypes.get(x)
     np_dtype = np.float16 if in_dtype == 10 else np.float32
     eps_c = const(p+"eps", np.array(eps, np_dtype))
-    shp = const(p+"shp", np.array([1, -1, 1, 1], np.int64))
+    shp_values = [1, -1, 1] if (os.environ.get("IN_MEAN_OP") == "avgpool1d" and os.environ.get("IN_VAR_OP") == "avgpool1d") else [1, -1, 1, 1]
+    shp = const(p+"shp", np.array(shp_values, np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
     norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"; y4=p+"y4"
     nn = []

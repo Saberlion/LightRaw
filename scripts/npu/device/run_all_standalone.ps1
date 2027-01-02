@@ -1,8 +1,8 @@
 # Master standalone deployment: run all verified adapted models on the phone via
 # executable (no HAP). Single-file models via run_standalone.ps1; the three chains
 # (SAM / ESAM3 / BiRefNet) have their own runners. Produces a timing summary.
-# usage: run_all_standalone.ps1 [-Target <id>] [-SkipChains]
-param([string]$Target = '62U0125625000003', [switch]$SkipChains)
+# usage: run_all_standalone.ps1 [-Target <id>] [-SkipChains] [-IncludeHeavy]
+param([string]$Target = '62U0125625000003', [switch]$SkipChains, [switch]$IncludeHeavy)
 $ErrorActionPreference = 'Continue'
 $repo = 'C:\workspace\LightRaw'
 $models = "$repo\src-tauri\libs\ohos\models"
@@ -47,7 +47,13 @@ if (-not $SkipChains) {
     "=== chains (own runners) ==="
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_sam_chain.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'iter|wrote' }
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_esam3_staged.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'iter|wrote' }
-    & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_birefnet_hybrid.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'RUN|wrote' }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_birefnet_deform.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'RUN|wrote' }
+    if ($IncludeHeavy) {
+        "=== heavy NPU chains (OSOR / shake) ==="
+        & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_osor_decoder.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'RUN|failed|missing' }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_shake_npu.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'RUN|failed|missing' }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File "$dev\run_osor_unet_npu.ps1" -Target $Target -Iters 1 2>&1 | Where-Object { $_ -match 'RUN|failed|missing' }
+    }
 }
 ""
 "=== summary ==="
