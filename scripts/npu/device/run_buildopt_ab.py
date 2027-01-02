@@ -40,6 +40,8 @@ def main():
             env = ""
         elif mode.startswith("tuning"):
             env = f"TUNING_STRATEGY={mode[6:]}"
+        elif mode.startswith("cores"):
+            env = f"NPU_CORES={mode[5:]}"
         elif mode.startswith("format"):
             env = f"FORMAT_MODE={mode[6:]}"
         else:
