@@ -140,12 +140,15 @@ def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_fil
         with open(work / "shake_mix_plan.txt", "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(mixed) + "\n")
     elif seg5_lnu:
-        # Default: swap only seg5 for the validated LN-unshared variant (device-correct,
-        # cos 0.9999647 vs original seg5, ~1.8s vs ~7.7s). All other segs stay original.
-        # The full-chain output stays faithful to the original chain (cos ~0.9957).
+        # Default fast chain: seg5 -> LN-unshared (device-correct, ~1.8s vs ~7.7s) and
+        # seg3 -> gain-Mul rewrite (broadcast Mul -> Tile+same-shape Mul removes CPU
+        # islands, NPU ~0.7s vs CPUCL ~6.6s). seg4 gain rewrite is NOT used: its ~1GB
+        # model restore outweighs the NPU gain. Chain stays faithful (cos ~0.995 vs CPU
+        # golden); ~44s -> ~31s. --shake-original restores the pure original chain.
         lines = (work / "shake_plan.txt").read_text(encoding="utf-8").splitlines()
         swapped = [re.sub(r"^shake_seg5\.om ", "shake_seg5_lnu.om ", line) for line in lines]
-        plan_name = "shake_seg5lnu_plan.txt"
+        swapped = [re.sub(r"^shake_seg3\.om ", "shake_seg3_gain.om ", line) for line in swapped]
+        plan_name = "shake_fast_plan.txt"
         with open(work / plan_name, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(swapped) + "\n")
     mkdir(target, dev)
@@ -156,6 +159,7 @@ def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_fil
         push(target, work / "shake_seg4.om", f"{dev}/shake_seg4.om")
     elif seg5_lnu:
         push(target, work / "shake_seg5_lnu.om", f"{dev}/shake_seg5_lnu.om")
+        push(target, work / "shake_seg3_gain.om", f"{dev}/shake_seg3_gain.om")
     push(target, work / plan_name, f"{dev}/{plan_name}")
     sync = ""
     if input_file:

@@ -44,7 +44,7 @@ python script/npu/mate80/build_heavy.py --model seg3
 | SAM 29 段链 | run sum 约 4.16s；wall 约 12.09s | 固定种子输入对 CPU golden cos=0.99999426、0 NaN/Inf；默认折叠 16 个全局 chunk |
 | ESAM3 6 段链 | 约 1.65–1.80s | 对 CPU ORT 整解码器 golden 掩码 cos=0.99995、0 NaN/Inf；默认 `stage0_head4d.om` + `stage5_ln_layout.om`（原生 LN，修复旧分解 fp16 溢出） |
 | OSOR UNet | 42.95s | 0 NaN/Inf；对 CPU golden cos=0.991441，近似精度，未做真实图像目视验证 |
-| shake 分段链（默认 seg5 LN-拆共用权重） | 约 35s | 0 NaN/Inf；输出对原始链 cos=0.99569、meanabs=1.3e-5；seg5 约 1.8s（原 7.7s）；`--shake-original` 回退纯原始（约 44s） |
+| shake 分段链（默认 seg3 gain-Mul + seg5 LN-拆共用） | 约 30s | 0 NaN/Inf；对 CPU 零输入 golden cos=0.99510、meanabs=1.5e-5；seg3 CPUCL→NPU、seg5 ~1.8s；`--shake-original` 回退纯原始（约 44s） |
 | OSOR decoder（seg3 为 CPUCL 回退） | 19.1s | 0 NaN/Inf；seg3 对原始 ORT cos=0.99999988；不是全 NPU |
 
 完整模型清单、提速记录和限制见 `docs/npu/MATE80_PORTING.md`。
@@ -57,3 +57,5 @@ ESAM3 stage5 默认原生 LN 版 `stage5_ln_layout.om`；`NPU_ESAM3_STAGE5=stage
 一键重建见 `scripts/npu/esam3_decoder/build_mate80_stage5.sh`（`decomp` 参数复现旧版）。
 shake seg5 默认 LN-拆共用权重版 `shake_seg5_lnu.om`；一键重建见
 `scripts/npu/shake_xe90/build_mate80_seg5lnu.sh`。
+shake seg3 默认 gain-Mul 改写版 `shake_seg3_gain.om`（CPUCL→NPU）；一键重建见
+`scripts/npu/shake_xe90/build_mate80_seggain.sh`（默认 seg 3）。
