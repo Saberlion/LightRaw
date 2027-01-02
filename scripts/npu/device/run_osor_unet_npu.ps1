@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Continue'
 $repo = 'C:\workspace\LightRaw'
 $Dev = '/data/local/tmp/osor_unet_npu'
 $w = '\\wsl.localhost\Ubuntu-24.04\home\w\cann92\work\osor\unet_npu_segs'
-wsl -d Ubuntu-24.04 -- /home/w/cann92/venv310/bin/python "$repo\scripts\npu\object_removal\make_unet_plan.py" /home/w/cann92/work/osor/unet_npu_segs /home/w/cann92/work/osor/unet_npu_segs/unet_plan.txt 2>$null | Out-Null
+wsl -d Ubuntu-24.04 -- /home/w/cann92/venv310/bin/python /mnt/c/workspace/LightRaw/scripts/npu/object_removal/make_unet_plan.py /home/w/cann92/work/osor/unet_npu_segs /home/w/cann92/work/osor/unet_npu_segs/unet_plan.txt 2>$null | Out-Null
 hdc -t $Target shell "mkdir -p $Dev" 2>$null | Out-Null
 hdc -t $Target file send "$repo\tmp-npu\devbin\om_run_birefnet_hybrid" "$Dev/om_run_birefnet_hybrid" 2>&1 | Out-Null
 hdc -t $Target file send "$repo\src-tauri\libs\ohos\arm64-v8a\libonnxruntime.so" "$Dev/libonnxruntime.so" 2>&1 | Out-Null

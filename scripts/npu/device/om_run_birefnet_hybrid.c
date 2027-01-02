@@ -29,7 +29,7 @@ typedef void *(*CreateBuffer)(const void *);
 typedef size_t (*BufferSize)(const void *);
 typedef void *(*BufferData)(const void *);
 
-enum { MAX_T = 64, MAX_B = 256, MAX_ID = 128, MAX_NAME = 512, MAX_STEPS = 256, MAX_M = 64, MAX_LINE = 4096 };
+enum { MAX_T = 64, MAX_B = 256, MAX_ID = 256, MAX_NAME = 512, MAX_STEPS = 256, MAX_M = 64, MAX_LINE = 4096 };
 typedef struct { char id[MAX_ID]; unsigned char *data; size_t size; int64_t shape[8]; int ndim; int consumers; int produced; } Blob;
 typedef struct {
     char path[MAX_NAME]; int is_ort; int is_deform; int d_hp, d_k; int ni, no;

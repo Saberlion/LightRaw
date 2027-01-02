@@ -33,6 +33,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--budget-mb", type=float, default=800.0)
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--cuts", default="", help="comma-separated node indices overriding the weight budget")
     args = ap.parse_args()
 
     src_dir = os.path.dirname(os.path.abspath(args.src))
@@ -84,14 +85,19 @@ def main():
     print(f"total weight bytes {total_w / 2**20:.0f} MiB in {len(first_use)} initializers")
 
     budget = args.budget_mb * 2**20
-    cuts = [0]
-    acc = 0
-    for idx in range(n0):
-        if acc + wbytes[idx] > budget and idx > cuts[-1] and acc > 0:
-            cuts.append(idx)
-            acc = 0
-        acc += wbytes[idx]
-    cuts.append(n0)
+    if args.cuts:
+        cuts = [0] + sorted(set(int(x) for x in args.cuts.split(",") if x.strip())) + [n0]
+        if any(c <= 0 or c >= n0 for c in cuts[1:-1]):
+            raise ValueError(f"cuts must be within 1..{n0-1}: {cuts}")
+    else:
+        cuts = [0]
+        acc = 0
+        for idx in range(n0):
+            if acc + wbytes[idx] > budget and idx > cuts[-1] and acc > 0:
+                cuts.append(idx)
+                acc = 0
+            acc += wbytes[idx]
+        cuts.append(n0)
 
     # crossing tensors at each cut
     def crossing(cut):
