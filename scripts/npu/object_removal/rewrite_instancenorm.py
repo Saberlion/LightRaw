@@ -17,6 +17,9 @@ Experimental: IN_OP=affine uses E[x^2]-mean^2 and folds normalization into y=x*a
 IN_OP=affine_scaled scales x by 1/256 before squaring to avoid FP16 overflow.
 These change accumulation order and must pass device and full-chain golden tests;
 on Mate 80 stage5 they still deviate from CPU ORT and are not adopted.
+Diagnostic: IN_VAR_SCALE=s>1 scales cent before squaring in the centered decomposition
+to test fp16 variance-sum overflow; on Mate 80 UNet shapes it does NOT fix the error
+(the device mis-executes the avgpool/balanced-reshape reduction), see MATE80_PORTING.md.
 """
 import sys, math, os
 import numpy as np
@@ -329,11 +332,22 @@ for n in g.node:
     # Only the reductions accumulate in fp32; the large feature-map arithmetic
     # stays fp16 so the segment still fits the Mate 80 NPU memory budget.
     nn += reducemean(xin, mean, axes_list, p, work, in_dtype)
-    nn += [
-        helper.make_node("Sub", [xin, mean], [cent]),
-        helper.make_node("Mul", [cent, cent], [sq]),
-    ]
-    nn += reducemean(sq, var, axes_list, p, work, in_dtype, is_var=True)
+    nn += [helper.make_node("Sub", [xin, mean], [cent])]
+    # IN_VAR_SCALE=s>1 scales cent by 1/s before squaring so the fp16 variance sum
+    # cannot overflow on large feature maps, then restores var*s^2. The final
+    # normalize still uses the unscaled cent, preserving accuracy. Stays on NPU
+    # (avgpool/MatMul reductions), unlike native LayerNorm which fe_lib rejects.
+    var_scale = float(os.environ.get("IN_VAR_SCALE", "0") or 0)
+    if var_scale > 1:
+        cs = p + "cent_s"
+        nn.append(helper.make_node("Mul", [cent, const(p + "inv_s", np.array(1.0 / var_scale, np_dtype))], [cs]))
+        nn.append(helper.make_node("Mul", [cs, cs], [sq]))
+        vs = p + "var_s"
+        nn += reducemean(sq, vs, axes_list, p, work, in_dtype, is_var=True)
+        nn.append(helper.make_node("Mul", [vs, const(p + "s2", np.array(var_scale * var_scale, np_dtype))], [var]))
+    else:
+        nn.append(helper.make_node("Mul", [cent, cent], [sq]))
+        nn += reducemean(sq, var, axes_list, p, work, in_dtype, is_var=True)
     nn += [
         helper.make_node("Add", [var, eps_c], [ve]),
         helper.make_node("Sqrt", [ve], [std]),
