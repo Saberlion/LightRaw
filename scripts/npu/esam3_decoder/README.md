@@ -92,6 +92,11 @@ layout 时间约 103.7→53.8ms。完整链约 1.72s，最终四输出保持逐�
 `NPU_ESAM3_STAGE5=stage5_inrw.om` 回退。stage1 的同类单链改写只快约 0.9ms，
 未扩散到其它小段。
 
+后续否决项：3×3 大卷积的 H2/H4 halo 分行（`split_conv_h.py`）虽 ORT 逐位一致，
+但分支卷积只省约 4ms，被新增 Concat 抵消；`IN_OP=layernorm` 虽再降节点和耗时，
+却使掩码 meanabs=1.8777、动态范围明显改变，数值不合格。默认不要采用这两种变体，
+仍以 `build_mate80_stage5.sh` 生成的 `stage5_layout2.om` 为准。
+
 ## 步骤说明
 
 | 步骤 | 做什么 |

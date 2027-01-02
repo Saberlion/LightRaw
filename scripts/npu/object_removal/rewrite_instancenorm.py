@@ -9,6 +9,8 @@ we reshape to balanced rank-4, normalize over [2,3], reshape back.
 Numerically stable centered form: var = E[(x-mean)^2]; y=(x-mean)/sqrt(var+eps)*s+b.
 ReduceMean axes is an attribute for opset<18, a second input for opset>=18.
 usage: rewrite_instancenorm.py <in.onnx> <out.onnx> [check]
+Experimental: IN_OP=layernorm uses native LayerNormalization over balanced H,W.
+Mate 80 stage5 rejects this path numerically (large mask error); see MATE80_PORTING.md.
 """
 import sys, math, os
 import numpy as np
@@ -254,6 +256,24 @@ for n in g.node:
     shp = const(p+"shp", np.array(shp_values, np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
     norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"; y4=p+"y4"
+    if os.environ.get("IN_OP") == "layernorm":
+        # Experimental native-LN path: normalize the balanced H,W view directly,
+        # then apply the original per-channel affine parameters. This avoids the
+        # explicit mean/variance reductions and the large broadcast Sub/Mul/Div.
+        ones = const(p+"ln_ones", np.ones(work[2:], np_dtype))
+        zeros = const(p+"ln_zeros", np.zeros(work[2:], np_dtype))
+        out_name = y4 if post else y
+        nn = [
+            helper.make_node("LayerNormalization", [xin, ones, zeros], [norm], axis=2, epsilon=eps),
+            helper.make_node("Reshape", [s, shp], [sb]),
+            helper.make_node("Reshape", [b, shp], [bb]),
+            helper.make_node("Mul", [norm, sb], [sc]),
+            helper.make_node("Add", [sc, bb], [out_name]),
+        ]
+        new_nodes.extend(pre + nn + post)
+        info[f"rank{rank}_layernorm"] = info.get(f"rank{rank}_layernorm", 0) + 1
+        cnt += 1
+        continue
     nn = []
     # Only the reductions accumulate in fp32; the large feature-map arithmetic
     # stays fp16 so the segment still fits the Mate 80 NPU memory budget.
