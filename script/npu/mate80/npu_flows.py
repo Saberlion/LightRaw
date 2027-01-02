@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sys
 from pathlib import Path, PurePosixPath
@@ -149,8 +150,9 @@ def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_fil
 
 def run_unet(target: str, *, iters: int = 1) -> None:
     dev = "/data/local/tmp/osor_unet_npu"
-    work_posix = WORK_ROOT / "osor" / "unet_npu_segs"
-    work = host_work_path("osor", "unet_npu_segs")
+    seg_dir = os.environ.get("NPU_UNET_SEG_DIR", "unet_npu_segs")
+    work_posix = WORK_ROOT / "osor" / seg_dir
+    work = host_work_path("osor", seg_dir)
     wsl_python(REPO_ROOT / "scripts" / "npu" / "object_removal" / "make_unet_plan.py",
                [work_posix, work_posix / "unet_plan.txt"], check=True)
     mkdir(target, dev)
