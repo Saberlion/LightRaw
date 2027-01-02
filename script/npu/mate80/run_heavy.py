@@ -14,11 +14,14 @@ def main() -> int:
     ap.add_argument("--target", default="62U0125625000003")
     ap.add_argument("--iters", type=int, default=1)
     ap.add_argument("--optimized-shake", action="store_true")
+    ap.add_argument("--shake-original", action="store_true",
+                    help="use the original shake seg5 instead of the default LN-unshared swap")
     args = ap.parse_args()
     if args.chain in ("unet", "all"):
         run_unet(args.target, iters=args.iters)
     if args.chain in ("shake", "all"):
-        run_shake(args.target, iters=args.iters, optimized=args.optimized_shake)
+        run_shake(args.target, iters=args.iters, optimized=args.optimized_shake,
+                  seg5_lnu=not args.shake_original)
     if args.chain in ("decoder", "all"):
         run_decoder(args.target, iters=args.iters)
     return 0

@@ -123,7 +123,8 @@ def run_decoder(target: str, *, iters: int = 1, cpu_seg3: bool = False) -> None:
          r"LOADED|RUN|step|failed|missing")
 
 
-def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_file: str = "") -> None:
+def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_file: str = "",
+              seg5_lnu: bool = True) -> None:
     dev = "/data/local/tmp/shake_npu"
     work_posix = WORK_ROOT / "shake" / "shake_segs"
     work = host_work_path("shake", "shake_segs")
@@ -138,12 +139,23 @@ def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_fil
         mixed = [re.sub(r"^shake_opt4\.om ", "shake_seg4.om ", line) for line in lines]
         with open(work / "shake_mix_plan.txt", "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(mixed) + "\n")
+    elif seg5_lnu:
+        # Default: swap only seg5 for the validated LN-unshared variant (device-correct,
+        # cos 0.9999647 vs original seg5, ~1.8s vs ~7.7s). All other segs stay original.
+        # The full-chain output stays faithful to the original chain (cos ~0.9957).
+        lines = (work / "shake_plan.txt").read_text(encoding="utf-8").splitlines()
+        swapped = [re.sub(r"^shake_seg5\.om ", "shake_seg5_lnu.om ", line) for line in lines]
+        plan_name = "shake_seg5lnu_plan.txt"
+        with open(work / plan_name, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(swapped) + "\n")
     mkdir(target, dev)
     push(target, DEVBIN / "om_run_birefnet_hybrid", f"{dev}/om_run_birefnet_hybrid")
     push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
     _push_all(target, sorted(work.glob(f"{prefix}*.om")), dev)
     if optimized:
         push(target, work / "shake_seg4.om", f"{dev}/shake_seg4.om")
+    elif seg5_lnu:
+        push(target, work / "shake_seg5_lnu.om", f"{dev}/shake_seg5_lnu.om")
     push(target, work / plan_name, f"{dev}/{plan_name}")
     sync = ""
     if input_file:
