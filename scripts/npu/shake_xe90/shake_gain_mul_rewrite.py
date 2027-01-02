@@ -19,6 +19,10 @@ def main():
     ap.add_argument("src")
     ap.add_argument("dst")
     ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--dynamic", action="store_true",
+                    help="make gain data-dependent (x input-derived scalar 1.0) so OMG cannot "
+                         "constant-fold the Tile into a huge weight; keeps the model small")
+    ap.add_argument("--input", default="input", help="graph input name for the dynamic scalar")
     a = ap.parse_args()
     m = shape_inference.infer_shapes(onnx.load(a.src), check_type=False, strict_mode=False)
     g = m.graph
@@ -29,6 +33,21 @@ def main():
         shapes.setdefault(i.name, list(i.dims))
     new_nodes = []
     count = 0
+    dyn_one = None
+    if a.dynamic:
+        opset = max((o.version for o in m.opset_import if o.domain in ("", "ai.onnx")), default=13)
+        mean = "/npu_rw/dyn_mean"
+        zero = "/npu_rw/dyn_zero"
+        dyn_one = "/npu_rw/dyn_one"
+        if opset >= 18:
+            g.initializer.append(numpy_helper.from_array(np.array([0, 1, 2, 3], np.int64), "/npu_rw/dyn_axes"))
+            new_nodes.append(helper.make_node("ReduceMean", [a.input, "/npu_rw/dyn_axes"], [mean], keepdims=0))
+        else:
+            new_nodes.append(helper.make_node("ReduceMean", [a.input], [mean], axes=[0, 1, 2, 3], keepdims=0))
+        g.initializer.append(numpy_helper.from_array(np.array(0.0, np.float32), "/npu_rw/dyn_c0"))
+        g.initializer.append(numpy_helper.from_array(np.array(1.0, np.float32), "/npu_rw/dyn_c1"))
+        new_nodes.append(helper.make_node("Mul", [mean, "/npu_rw/dyn_c0"], [zero]))
+        new_nodes.append(helper.make_node("Add", [zero, "/npu_rw/dyn_c1"], [dyn_one]))
     for n in g.node:
         if n.op_type == "Mul" and n.name.endswith("/ffn/Mul_1_gain") and len(n.input) == 2:
             x, gain = n.input
@@ -37,7 +56,12 @@ def main():
                 reps_name = f"/npu_rw/gain_reps_{count}"
                 tile_out = f"/npu_rw/gain_tile_{count}"
                 g.initializer.append(numpy_helper.from_array(np.array([1, sx[1], 1], np.int64), reps_name))
-                new_nodes.append(helper.make_node("Tile", [gain, reps_name], [tile_out], name=f"/npu_rw/gain_tile_{count}"))
+                tile_in = gain
+                if dyn_one is not None:
+                    gain_dyn = f"/npu_rw/gain_dyn_{count}"
+                    new_nodes.append(helper.make_node("Mul", [gain, dyn_one], [gain_dyn], name=f"/npu_rw/gain_dyn_{count}"))
+                    tile_in = gain_dyn
+                new_nodes.append(helper.make_node("Tile", [tile_in, reps_name], [tile_out], name=f"/npu_rw/gain_tile_{count}"))
                 new_nodes.append(helper.make_node("Mul", [x, tile_out], [n.output[0]], name=n.name + "_same"))
                 count += 1
                 continue
