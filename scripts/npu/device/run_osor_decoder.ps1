@@ -1,6 +1,7 @@
 # Deploy + run the OSOR decoder end-to-end on the phone via executable (no HAP).
-# Default: all four segments on NPU (.om, HIAI), including the rank-3 pooled seg3.
-# -CpuSeg3 keeps the former CPU ORT fallback for the 768x768 segment.
+# Default: four .om segments; seg0-2 use NPU, while seg3 currently rolls back to
+# CPUCL because its AvgPoolV2 partitions exceed the device limit. This is still the
+# fastest verified decoder path (~19.1s), not an all-NPU claim. -CpuSeg3 uses ORT instead.
 # Prereqs (WSL work/osor): dec_segs/osor_dec_seg{0..2}.om and osor_dec_seg3_1d.om.
 # usage: run_osor_decoder.ps1 [-Target <id>] [-Iters 1] [-CpuSeg3]
 param([string]$Target = '62U0125625000003', [int]$Iters = 1, [switch]$CpuSeg3)

@@ -152,6 +152,8 @@ def standalone(
             zero_file(target, f"{dev}/{leaf}", size)
             files.append(leaf)
     print(f"=== {name} on {target} ({len(sizes)} inputs, {runs} runs):")
+    # Never let a failed run pull outputs left by an earlier model.
+    shell(target, f"cd {q(dev)} && rm -f out.*.bin")
     lib = f"export LD_LIBRARY_PATH={SYSTEM_LIBS}:{dev}"
     last_ms = None
     for run_index in range(1, runs + 1):

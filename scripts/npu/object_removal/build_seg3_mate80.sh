@@ -17,7 +17,7 @@ onnx.utils.extract_model('/home/w/cann92/work/osor/osor_decoder_fp32.onnx',
     '/home/w/cann92/work/osor/dec_segs/osor_dec_seg3_orig.onnx', ['add_11'], ['output'])
 PY
 fi
-export IN_MEAN_OP=avgpool1d IN_VAR_OP=avgpool1d
+export IN_MEAN_OP=${IN_MEAN_OP:-avgpool1d} IN_VAR_OP=${IN_VAR_OP:-avgpool1d}
 "$PY" "$O/rewrite_instancenorm.py" "$D/osor_dec_seg3_orig.onnx" "$D/osor_dec_seg3_1d.onnx" || exit 1
 bash "$E" "$D/osor_dec_seg3_1d.onnx" osor_dec_seg3_1d om > "$D/seg3_1d_compile.log" 2>&1 || { tail -20 "$D/osor_dec_seg3_1d.log"; exit 1; }
 grep -E 'omg rc|not supported in npucl store' "$D/seg3_1d_compile.log" | head -2

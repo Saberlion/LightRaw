@@ -43,6 +43,44 @@ def reducemean(inp, out, axes_list, p, work, in_dtype, is_var=False):
     # reshape [N,C,1,1], divide by h*w. Only 2 MatMuls (no split-K node explosion).
     N, C, h, w = work
     mode = os.environ.get("IN_VAR_OP") if is_var else os.environ.get("IN_MEAN_OP")
+    if mode == "matmul_split":
+        # Direct rank-3 reduction without spatial reshape. Split K below the
+        # Mate 80 cube's 9000 limit, sum partials, and divide by L. This avoids
+        # both the broken rank-3->4 reshape and unsupported AvgPoolV2 partitions.
+        nodes = []
+        reduce_in = inp
+        if in_dtype == 10:
+            reduce_in = p + out + "_in32"
+            nodes.append(helper.make_node("Cast", [inp], [reduce_in], to=1))
+        length = h * w
+        NC = N * C
+        flat = p + out + "_flat"
+        nodes.append(helper.make_node("Reshape", [reduce_in, const(p + out + "_flat_shape", np.array([NC, length], np.int64))], [flat]))
+        partials = []
+        for idx, start in enumerate(range(0, length, 8000)):
+            end = min(length, start + 8000)
+            sl, mm = f"{p}{out}_s{idx}", f"{p}{out}_mm{idx}"
+            nodes.append(helper.make_node("Slice", [flat,
+                const(f"{p}{out}_b{idx}", np.array([start], np.int64)),
+                const(f"{p}{out}_e{idx}", np.array([end], np.int64)),
+                const(f"{p}{out}_a{idx}", np.array([1], np.int64))], [sl]))
+            nodes.append(helper.make_node("MatMul", [sl,
+                const(f"{p}{out}_ones{idx}", np.ones((end - start, 1), np.float32))], [mm]))
+            partials.append(mm)
+        acc = partials[0]
+        for j, part in enumerate(partials[1:]):
+            nxt = f"{p}{out}_acc{j}"
+            nodes.append(helper.make_node("Add", [acc, part], [nxt]))
+            acc = nxt
+        total = p + out + "_total"
+        nodes.append(helper.make_node("Div", [acc, const(p + out + "_invL", np.array(float(length), np.float32))], [total]))
+        result = p + out + "_result"
+        nodes.append(helper.make_node("Reshape", [total, const(p + out + "_out_shape", np.array([N, C, 1, 1], np.int64))], [result]))
+        if in_dtype == 10:
+            nodes.append(helper.make_node("Cast", [result], [out], to=10))
+        else:
+            nodes.append(helper.make_node("Identity", [result], [out]))
+        return nodes
     if mode == "avgpool1d":
         nodes = []
         pool_in, pool_out = inp, out
@@ -211,7 +249,8 @@ for n in g.node:
     in_dtype = dtypes.get(x)
     np_dtype = np.float16 if in_dtype == 10 else np.float32
     eps_c = const(p+"eps", np.array(eps, np_dtype))
-    shp_values = [1, -1, 1] if (os.environ.get("IN_MEAN_OP") == "avgpool1d" and os.environ.get("IN_VAR_OP") == "avgpool1d") else [1, -1, 1, 1]
+    rank3_direct = os.environ.get("IN_MEAN_OP") == "avgpool1d" and os.environ.get("IN_VAR_OP") == "avgpool1d"
+    shp_values = [1, -1, 1] if rank3_direct else [1, -1, 1, 1]
     shp = const(p+"shp", np.array(shp_values, np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
     norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"; y4=p+"y4"

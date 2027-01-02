@@ -43,6 +43,6 @@ python script/npu/mate80/build_heavy.py --model seg3
 |---|---:|---|
 | OSOR UNet | 42.95s | 0 NaN/Inf；对 CPU golden cos=0.991441，近似精度，未做真实图像目视验证 |
 | shake 原始分段链 | 39.86s | 0 NaN/Inf；对 CPU 零输入 golden cos=0.998209 |
-| OSOR decoder 全 NPU | 19.1s | 0 NaN/Inf；seg3 对原始 ORT cos=0.99999988 |
+| OSOR decoder（seg3 为 CPUCL 回退） | 19.1s | 0 NaN/Inf；seg3 对原始 ORT cos=0.99999988；不是全 NPU |
 
 完整模型清单、提速记录和限制见 `docs/npu/MATE80_PORTING.md`。
