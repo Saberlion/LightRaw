@@ -14,7 +14,7 @@ MODEL=$1
 OUT=$2
 TARGET=${3:-omc}
 EXTRA=""
-if [ "$TARGET" = "om" ]; then EXTRA="--weight_data_type=FP32"; fi
+if [ "$TARGET" = "om" ]; then EXTRA="--weight_data_type=${OM_WEIGHT_DTYPE:-FP32}"; fi
 cd "$(dirname "$MODEL")"
 HAD_CUSTOM=0
 if [ -f "$PLAT/libcustom_op.so" ]; then
