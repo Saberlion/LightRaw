@@ -59,3 +59,6 @@ shake seg5 默认 LN-拆共用权重版 `shake_seg5_lnu.om`；一键重建见
 `scripts/npu/shake_xe90/build_mate80_seg5lnu.sh`。
 shake seg3 默认 gain-Mul 改写版 `shake_seg3_gain.om`（CPUCL→NPU）；一键重建见
 `scripts/npu/shake_xe90/build_mate80_seggain.sh`（默认 seg 3）。
+LaMa 默认 Mate 80 混合版 `lama_m80.om`（原生 ConvTranspose + Pad 改写，~1046ms vs
+lama_x90 ~1119ms）；一键重建见 `scripts/npu/lama_npu/build_m80_hybrid.sh`。HAP 与
+X90/XE90 仍用 lama_x90.om。

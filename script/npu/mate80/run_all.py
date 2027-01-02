@@ -11,7 +11,7 @@ from mate80.npu_flows import (  # noqa: E402
 )
 
 SINGLE = [
-    "nind_v2.om", "lama_x90.om", "2xBHI_small_span_rapidraw.om",
+    "nind_v2.om", "lama_m80.om", "2xBHI_small_span_rapidraw.om",
     "depth_anything_v2_vits.om", "depth_anything_3_mono_large_q8.om",
     "efficientsam3_ev_m_image_encoder.om", "efficientsam3_ev_m_text_encoder.om",
     "clip_vision_om.om", "clip_text_mi2.om", "mediapipe_selfie_multiclass.om",
