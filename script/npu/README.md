@@ -1,23 +1,24 @@
 # NPU 可执行文件交付脚本
 
-本目录提供按芯片型号分类的独立运行入口，均直接在设备上执行，不集成进 HAP。
+本目录提供按芯片型号分类的 **Python 跨平台入口**，均直接在设备上执行，不集成进 HAP，
+不依赖 PowerShell。
 实际模型改写、编译和设备运行实现仍统一放在 `scripts/npu/`，这里只提供稳定的
 交付入口，避免同一算法出现两份实现。
 
 | 芯片 | 目录 | 默认设备序列号 | 主要入口 |
 |---|---|---|---|
-| Mate 80 / Kirin9030 | `mate80/` | `62U0125625000003` | `run_all.ps1`、`run_heavy.ps1`、`build_heavy.ps1` |
-| Kirin X90 | `x90/` | `3QC0124C03000184` | `run_model.ps1`、`run_birefnet.ps1` |
-| Kirin XE90 | `xe90/` | `7QB0126509000017` | `run_model.ps1`、`run_shake.ps1` |
+| Mate 80 / Kirin9030 | `mate80/` | `62U0125625000003` | `run_all.py`、`run_heavy.py`、`build_heavy.py` |
+| Kirin X90 | `x90/` | `3QC0124C03000184` | `run_model.py`、`run_birefnet.py` |
+| Kirin XE90 | `xe90/` | `7QB0126509000017` | `run_model.py`、`run_shake.py` |
 
 ## 准备
 
-1. Windows 主机安装 OHOS NDK，WSL 为 `Ubuntu-24.04`，`hdc` 在 PATH。
+1. 主机安装 Python 3.10+ 与 OHOS NDK；Windows 的 WSL 为 `Ubuntu-24.04`，`hdc` 在 PATH。
 2. 设备通过 `hdc list targets` 可见；序列号与上表不同时，用 `-Target` 覆盖。
 3. 首次或清理缓存后，在仓库根目录构建运行器：
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File script\npu\common\build_runners.ps1
+   python script/npu/common/build_runners.py
    ```
 
    产物写入 `tmp-npu/devbin/`；这是可重建缓存，不是需要手工维护的源码。

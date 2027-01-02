@@ -2,12 +2,12 @@
 
 默认设备序列号 `3QC0124C03000184`，可用 `-Target` 覆盖。
 
-```powershell
+```bash
 # 运行一个已适配的 .om/.omc
-.\script\npu\x90\run_model.ps1 -Model <模型路径> [-Runs 2] [-PullOut]
+python script/npu/x90/run_model.py <模型路径> [--runs 2] [--pull-out]
 
 # 运行 BiRefNet X90 链并对拍参考输出
-.\script\npu\x90\run_birefnet.ps1 [-Iterations 3] [-SingleProcess]
+python script/npu/x90/run_birefnet.py [--iterations 3] [--single-process]
 ```
 
 BiRefNet 入口复用 `scripts/npu/birefnet/run_birefnet_chain_x90.ps1`，需要

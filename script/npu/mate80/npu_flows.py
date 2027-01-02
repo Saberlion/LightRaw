@@ -1,0 +1,167 @@
+"""Mate 80 standalone NPU chains, implemented with the common Python device layer."""
+from __future__ import annotations
+
+import hashlib
+import re
+import sys
+from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from common.device import (  # noqa: E402
+    DEVBIN, MODELS, ORT_LIB, REPO_ROOT, WORK_ROOT, filter_print, host_work_path,
+    mkdir, pull, push, shell, standalone, wsl_python, zero_file,
+)
+
+
+def _push_all(target: str, files, dev: str) -> None:
+    for file in files:
+        file = Path(file)
+        push(target, file, f"{dev}/{file.name}")
+
+
+def _run(target: str, dev: str, command: str, pattern: str) -> str:
+    output = shell(target, f"cd {dev}; export LD_LIBRARY_PATH={dev}:/system/lib64/platformsdk:/system/lib64/ndk:/system/lib64:/vendor/lib64; {command}")
+    filter_print(output, pattern)
+    if not re.search(pattern, output):
+        raise RuntimeError(f"no expected output from {command}\n{output[-3000:]}")
+    return output
+
+
+def _verify_md5(target: str, local: Path, remote: str) -> None:
+    local_md5 = hashlib.md5(local.read_bytes()).hexdigest()
+    remote_out = shell(target, f"md5sum {remote}").strip()
+    if not remote_out.startswith(local_md5):
+        raise RuntimeError(f"input MD5 mismatch: local={local_md5}, remote={remote_out}")
+
+
+def run_sam(target: str, *, input_file: str = "", iters: int = 1, pull_out: bool = False) -> None:
+    dev = "/data/local/tmp/samchain"
+    mkdir(target, dev)
+    push(target, DEVBIN / "om_run_sam_chain", f"{dev}/om_run_sam_chain")
+    segments = sorted(MODELS.glob("sam_vit_b_chain_*.om"))
+    if not segments:
+        raise FileNotFoundError("no SAM chain segments")
+    _push_all(target, segments, dev)
+    print(f"pushed {len(segments)} segments")
+    if input_file:
+        push(target, input_file, f"{dev}/sam_in.bin")
+        _verify_md5(target, Path(input_file), f"{dev}/sam_in.bin")
+    else:
+        zero_file(target, f"{dev}/sam_in.bin", 3145728)
+    _run(target, dev, f"chmod 755 om_run_sam_chain; ./om_run_sam_chain sam_out sam_in.bin {iters} {dev} 2>&1",
+         r"iter|wrote|failed|loaded")
+    if pull_out:
+        pull(target, f"{dev}/sam_out.0.bin", REPO_ROOT / "tmp-npu" / "standalone_out" / "sam_embed.bin")
+
+
+def run_esam3(target: str, *, iters: int = 1) -> None:
+    dev = "/data/local/tmp/esam3staged"
+    mkdir(target, dev)
+    push(target, DEVBIN / "om_run_esam3_staged", f"{dev}/om_run_esam3_staged")
+    push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
+    stage0 = host_work_path("esam3dec", "stages", "stage0_nopadv.om")
+    stage5 = host_work_path("esam3dec", "stages", "stage5_inrw.om")
+    push(target, stage0, f"{dev}/efficientsam3_ev_m_decoder_stage0.om")
+    for i in range(1, 5):
+        push(target, MODELS / f"efficientsam3_ev_m_decoder_stage{i}.om",
+             f"{dev}/efficientsam3_ev_m_decoder_stage{i}.om")
+    push(target, stage5, f"{dev}/efficientsam3_ev_m_decoder_stage5.om")
+    push(target, MODELS / "efficientsam3_ev_m_decoder_geo.onnx", f"{dev}/efficientsam3_ev_m_decoder_geo.onnx")
+    for i in range(1, 6):
+        push(target, MODELS / f"efficientsam3_ev_m_decoder_glue{i}.onnx",
+             f"{dev}/efficientsam3_ev_m_decoder_glue{i}.onnx")
+    _run(target, dev,
+         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_esam3_staged; ./om_run_esam3_staged esam3_out {iters} {dev} 2>&1",
+         r"loaded|stage\d|iter|wrote|failed|Invalid|exit")
+
+
+def run_birefnet(target: str, *, iters: int = 1) -> None:
+    dev = "/data/local/tmp/birefnet_m80"
+    work = host_work_path("birefnet")
+    mkdir(target, dev)
+    push(target, DEVBIN / "om_run_birefnet_hybrid", f"{dev}/om_run_birefnet_hybrid")
+    push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
+    push(target, REPO_ROOT / "tmp-npu" / "birefnet" / "natural1024.f32", f"{dev}/input.bin")
+    for i in range(6):
+        push(target, work / "chain_xe90" / f"phase_{i}.om", f"{dev}/phase_{i}.om")
+    push(target, work / "chain" / "chain_plan_m80_deform.txt", f"{dev}/chain_plan_m80_deform.txt")
+    _run(target, dev,
+         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ./om_run_birefnet_hybrid chain_plan_m80_deform.txt input.bin biref_out.bin {iters} 2>&1",
+         r"LOADED|RUN|step|failed|missing|DEFORM|exit")
+
+
+def run_decoder(target: str, *, iters: int = 1, cpu_seg3: bool = False) -> None:
+    dev = "/data/local/tmp/osor_dec"
+    work = host_work_path("osor", "dec_segs")
+    mkdir(target, dev)
+    push(target, DEVBIN / "om_run_birefnet_hybrid", f"{dev}/om_run_birefnet_hybrid")
+    push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
+    for i in range(3):
+        push(target, work / f"osor_dec_seg{i}.om", f"{dev}/osor_dec_seg{i}.om")
+    seg3 = "osor_dec_seg3.onnx" if cpu_seg3 else "osor_dec_seg3_1d.om"
+    push(target, work / seg3, f"{dev}/{seg3}")
+    plan = (f"osor_dec_seg0.om in s0\nosor_dec_seg1.om s0 s1\n"
+            f"osor_dec_seg2.om s1 s2\n{seg3} s2 final\n")
+    plan_path = REPO_ROOT / "tmp-npu" / "dec_plan.txt"
+    plan_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(plan_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(plan)
+    push(target, plan_path, f"{dev}/dec_plan.txt")
+    zero_file(target, f"{dev}/dec_in.bin", 147456)
+    _run(target, dev,
+         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ./om_run_birefnet_hybrid dec_plan.txt dec_in.bin dec_out.bin {iters} 2>&1",
+         r"LOADED|RUN|step|failed|missing")
+
+
+def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_file: str = "") -> None:
+    dev = "/data/local/tmp/shake_npu"
+    work_posix = WORK_ROOT / "shake" / "shake_segs"
+    work = host_work_path("shake", "shake_segs")
+    prefix = "shake_opt" if optimized else "shake_seg"
+    plan_name = "shake_mix_plan.txt" if optimized else "shake_plan.txt"
+    generated = "shake_opt_plan.txt" if optimized else "shake_plan.txt"
+    wsl_python(REPO_ROOT / "scripts" / "npu" / "object_removal" / "make_unet_plan.py",
+               [work_posix, work_posix / generated, prefix], check=True)
+    if optimized:
+        # seg4 failed numeric validation after the LN rewrite; keep its original model.
+        lines = (work / "shake_opt_plan.txt").read_text(encoding="utf-8").splitlines()
+        mixed = [re.sub(r"^shake_opt4\.om ", "shake_seg4.om ", line) for line in lines]
+        with open(work / "shake_mix_plan.txt", "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(mixed) + "\n")
+    mkdir(target, dev)
+    push(target, DEVBIN / "om_run_birefnet_hybrid", f"{dev}/om_run_birefnet_hybrid")
+    push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
+    _push_all(target, sorted(work.glob(f"{prefix}*.om")), dev)
+    if optimized:
+        push(target, work / "shake_seg4.om", f"{dev}/shake_seg4.om")
+    push(target, work / plan_name, f"{dev}/{plan_name}")
+    sync = ""
+    if input_file:
+        push(target, input_file, f"{dev}/shake_in.bin")
+        _verify_md5(target, Path(input_file), f"{dev}/shake_in.bin")
+        sync = "SYNC_INPUTS=1"
+    else:
+        zero_file(target, f"{dev}/shake_in.bin", 1769472)
+    _run(target, dev,
+         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; STREAM_MODELS=1 {sync} ./om_run_birefnet_hybrid {plan_name} shake_in.bin shake_npu_out.bin {iters} 2>&1",
+         r"LOADED|RUN|step|failed|missing|wrote")
+
+
+def run_unet(target: str, *, iters: int = 1) -> None:
+    dev = "/data/local/tmp/osor_unet_npu"
+    work_posix = WORK_ROOT / "osor" / "unet_npu_segs"
+    work = host_work_path("osor", "unet_npu_segs")
+    wsl_python(REPO_ROOT / "scripts" / "npu" / "object_removal" / "make_unet_plan.py",
+               [work_posix, work_posix / "unet_plan.txt"], check=True)
+    mkdir(target, dev)
+    push(target, DEVBIN / "om_run_birefnet_hybrid", f"{dev}/om_run_birefnet_hybrid")
+    push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
+    _push_all(target, sorted(work.glob("unet_seg*.om")), dev)
+    push(target, work / "unet_plan.txt", f"{dev}/unet_plan.txt")
+    zero_file(target, f"{dev}/unet_in.bin", 331776)
+    _run(target, dev,
+         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ZERO_ROOT_INPUTS=1 STREAM_MODELS=1 ./om_run_birefnet_hybrid unet_plan.txt unet_in.bin unet_npu_out.bin {iters} 2>&1",
+         r"LOADED|RUN|step|failed|missing|zero root|wrote")
+
+
+__all__ = ["standalone", "run_sam", "run_esam3", "run_birefnet", "run_decoder", "run_shake", "run_unet"]

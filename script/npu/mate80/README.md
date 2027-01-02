@@ -5,32 +5,32 @@
 
 ## 运行已适配模型
 
-```powershell
+```bash
 # 单文件模型 + SAM/ESAM3/BiRefNet 链
-.\script\npu\mate80\run_all.ps1
+python script/npu/mate80/run_all.py
 
 # 同时运行 OSOR decoder、shake、OSOR UNet 重型 NPU 链
-.\script\npu\mate80\run_all.ps1 -IncludeHeavy
+python script/npu/mate80/run_all.py --include-heavy
 
 # 只跑一个重型链
-.\script\npu\mate80\run_heavy.ps1 -Chain unet
-.\script\npu\mate80\run_heavy.ps1 -Chain shake
-.\script\npu\mate80\run_heavy.ps1 -Chain decoder
+python script/npu/mate80/run_heavy.py --chain unet
+python script/npu/mate80/run_heavy.py --chain shake
+python script/npu/mate80/run_heavy.py --chain decoder
 ```
 
-shake 默认使用原始分段基线；`-OptimizedShake` 才启用 LayerNorm 优化混合链。
+shake 默认使用原始分段基线；`--optimized-shake` 才启用 LayerNorm 优化混合链。
 优化链的 seg4 保持原始模型，因为该段的改写版数值对拍失败。
 
 ## 重建重型模型
 
-```powershell
+```bash
 # 全部；复用 WSL work 目录里已有的中间图
-.\script\npu\mate80\build_heavy.ps1
+python script/npu/mate80/build_heavy.py
 
 # 单独重建
-.\script\npu\mate80\build_heavy.ps1 -Model unet
-.\script\npu\mate80\build_heavy.ps1 -Model shake
-.\script\npu\mate80\build_heavy.ps1 -Model seg3
+python script/npu/mate80/build_heavy.py --model unet
+python script/npu/mate80/build_heavy.py --model shake
+python script/npu/mate80/build_heavy.py --model seg3
 ```
 
 需要 WSL `Ubuntu-24.04`、CANN 9.2.0 和 `/home/w/cann92/work/{osor,shake}` 中的源模型。
