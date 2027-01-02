@@ -22,13 +22,15 @@ typedef int (*DescDim)(void *, unsigned);
 typedef void *(*CreateObject)(void);
 typedef int (*InitModel)(void *, const void *, const void *, void *);
 typedef int (*RunModel)(const void *, void **, unsigned, void **, unsigned);
+typedef int (*OneArg)(void *);
+typedef int (*FreeHandle)(void **);
 typedef int (*SetInt)(void *, int);
 typedef void *(*CreateBuffer)(const void *);
 typedef size_t (*BufferSize)(const void *);
 typedef void *(*BufferData)(const void *);
 
-enum { MAX_T = 64, MAX_B = 256, MAX_ID = 32, MAX_NAME = 512, MAX_STEPS = 256, MAX_M = 64, MAX_LINE = 4096 };
-typedef struct { char id[MAX_ID]; unsigned char *data; size_t size; int64_t shape[8]; int ndim; int consumers; } Blob;
+enum { MAX_T = 64, MAX_B = 256, MAX_ID = 128, MAX_NAME = 512, MAX_STEPS = 256, MAX_M = 64, MAX_LINE = 4096 };
+typedef struct { char id[MAX_ID]; unsigned char *data; size_t size; int64_t shape[8]; int ndim; int consumers; int produced; } Blob;
 typedef struct {
     char path[MAX_NAME]; int is_ort; int is_deform; int d_hp, d_k; int ni, no;
     void *model, *mgr, *opt; void *inbuf[MAX_T], *outbuf[MAX_T]; size_t insz[MAX_T], outsz[MAX_T];
@@ -70,6 +72,7 @@ int main(int argc,char**argv){
   }
   fclose(pf);
   for(int s=0;s<nsteps;s++) for(int i=0;i<steps[s].n_in;i++) blob_get(steps[s].in[i])->consumers++;
+  for(int s=0;s<nsteps;s++) for(int i=0;i<steps[s].n_out;i++) blob_get(steps[s].out[i])->produced=1;
   /* HIAI */
   void*lib=dlopen("libhiai.so",RTLD_NOW|RTLD_GLOBAL); if(!lib){fprintf(stderr,"dlopen: %s\n",dlerror());return 1;}
   RestoreModel restore=(RestoreModel)dlsym(lib,"HIAI_MR_BuiltModel_RestoreFromFile");
@@ -87,6 +90,12 @@ int main(int argc,char**argv){
   CreateBuffer bcreate=(CreateBuffer)dlsym(lib,"HIAI_MR_NDTensorBuffer_CreateFromNDTensorDesc");
   BufferSize bsize=(BufferSize)dlsym(lib,"HIAI_MR_NDTensorBuffer_GetSize");
   BufferData bdata=(BufferData)dlsym(lib,"HIAI_MR_NDTensorBuffer_GetData");
+  FreeHandle bfree=(FreeHandle)dlsym(lib,"HIAI_MR_NDTensorBuffer_Destroy");
+  OneArg deinit=(OneArg)dlsym(lib,"HIAI_MR_ModelManager_Deinit");
+  FreeHandle mgrd=(FreeHandle)dlsym(lib,"HIAI_MR_ModelManager_Destroy");
+  FreeHandle optd=(FreeHandle)dlsym(lib,"HIAI_MR_ModelInitOptions_Destroy");
+  FreeHandle bmod=(FreeHandle)dlsym(lib,"HIAI_MR_BuiltModel_Destroy");
+  int stream=getenv("STREAM_MODELS")!=NULL;
   /* ORT */
   g=OrtGetApiBase()->GetApi(ORT_API_VERSION);
   OrtEnv*env=NULL; g->CreateEnv(ORT_LOGGING_LEVEL_FATAL,"biref",&env);
@@ -96,6 +105,9 @@ int main(int argc,char**argv){
   Blob*bin=blob_get("in");
   { FILE*f=fopen(inpath,"rb"); if(!f) die("open input",inpath); fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET);
     bin->data=malloc(n); if(fread(bin->data,1,n,f)!=(size_t)n) die("read input",inpath); bin->size=n; fclose(f); }
+  /* UNet plans name the initial image tensor "input" rather than "in". */
+  Blob*binput=blob_find("input");
+  if(binput&&!binput->data){ binput->data=malloc(bin->size); memcpy(binput->data,bin->data,bin->size); binput->size=bin->size; binput->ndim=bin->ndim; for(int j=0;j<bin->ndim&&j<8;j++) binput->shape[j]=bin->shape[j]; }
   /* load models */
   double t0=now_ms();
   for(int i=0;i<nmodels;i++){
@@ -111,6 +123,9 @@ int main(int argc,char**argv){
       for(int k=0;k<no;k++){ OrtTypeInfo*ti=NULL; g->SessionGetOutputTypeInfo(m->sess,k,&ti); const OrtTensorTypeAndShapeInfo*ts=NULL; g->CastTypeInfoToTensorInfo(ti,&ts);
         size_t nd=0; g->GetDimensionsCount(ts,&nd); m->onnd[k]=nd; g->GetDimensions(ts,m->oshape[k],nd<8?nd:8);
         ONNXTensorElementDataType dt; g->GetTensorElementType(ts,&dt); m->odt[k]=dt; g->ReleaseTypeInfo(ti); }
+    } else if(stream){
+      fprintf(stderr,"stream %-26s NPU (restore per step)\n",strrchr(m->path,'/')?strrchr(m->path,'/')+1:m->path);
+      continue;
     } else {
       m->model=restore(m->path); if(!m->model){fprintf(stderr,"restore failed: %s\n",m->path);return 3;}
       m->ni=ni_fn(m->model); m->no=no_fn(m->model); m->opt=optc(); m->mgr=mgrc(); if(setperf)setperf(m->opt,4);
@@ -129,7 +144,7 @@ int main(int argc,char**argv){
     double r0=now_ms();
     for(int s=0;s<nsteps;s++){
       Step*st=&steps[s]; Model*m=st->m;
-      if(st->n_in!=m->ni||st->n_out!=m->no){fprintf(stderr,"step %d plan %d/%d model %d/%d\n",s,st->n_in,st->n_out,m->ni,m->no);return 6;}
+      if(!stream&&(st->n_in!=m->ni||st->n_out!=m->no)){fprintf(stderr,"step %d plan %d/%d model %d/%d\n",s,st->n_in,st->n_out,m->ni,m->no);return 6;}
       double a=now_ms();
       if(m->is_deform){
         Blob*bf=blob_find(st->in[0]); Blob*bl=blob_find(st->in[1]); Blob*bm=blob_find(st->in[2]);
@@ -157,16 +172,38 @@ int main(int argc,char**argv){
         for(int k=0;k<st->n_in;k++) if(iv[k]) g->ReleaseValue(iv[k]);
         for(int k=0;k<st->n_out;k++) if(ov[k]) g->ReleaseValue(ov[k]);
       } else {
-        for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]); if(!b||!b->data){fprintf(stderr,"step %d input %s missing\n",s,st->in[k]);return 6;}
+        if(stream){
+          m->model=restore(m->path); if(!m->model){fprintf(stderr,"stream restore failed %s\n",m->path);return 3;}
+          m->ni=ni_fn(m->model); m->no=no_fn(m->model);
+          if(st->n_in!=m->ni||st->n_out!=m->no){fprintf(stderr,"stream step %d plan %d/%d model %d/%d\n",s,st->n_in,st->n_out,m->ni,m->no);return 6;}
+          m->opt=optc(); m->mgr=mgrc(); if(setperf)setperf(m->opt,4);
+          int ist=init(m->mgr,m->opt,m->model,NULL); if(ist){fprintf(stderr,"stream init failed %s: %d\n",m->path,ist);return 4;}
+          for(int k=0;k<m->ni;k++){ const void*d=idesc(m->model,k); m->inbuf[k]=bcreate(d); m->insz[k]=bsize(m->inbuf[k]);
+            m->innd[k]=dnum?dnum((void*)d):0; for(int j=0;j<m->innd[k]&&j<8;j++) m->inshape[k][j]=ddim((void*)d,j); }
+          for(int k=0;k<m->no;k++){ const void*d=odesc(m->model,k); m->outbuf[k]=bcreate(d); m->outsz[k]=bsize(m->outbuf[k]); }
+        }
+        for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]);
+          if((!b||!b->data)&&getenv("ZERO_ROOT_INPUTS")&&b&&!b->produced){
+            b->data=calloc(1,m->insz[k]); if(!b->data){fprintf(stderr,"oom zero input %s\n",st->in[k]);return 6;}
+            b->size=m->insz[k]; b->ndim=m->innd[k]; for(int j=0;j<b->ndim&&j<8;j++) b->shape[j]=m->inshape[k][j];
+            fprintf(stderr,"zero root input %s (%zu bytes)\n",st->in[k],b->size);
+          }
+          if(!b||!b->data){fprintf(stderr,"step %d input %s missing\n",s,st->in[k]);return 6;}
           if(b->size!=m->insz[k]){fprintf(stderr,"step %d input %s size %zu != %zu\n",s,st->in[k],b->size,m->insz[k]);return 6;}
           memcpy(bdata(m->inbuf[k]),b->data,b->size); }
         int rc=run(m->mgr,m->inbuf,(unsigned)m->ni,m->outbuf,(unsigned)m->no);
         if(rc){fprintf(stderr,"NPU run step %d rc=%d\n",s,rc);return 7;}
         for(int k=0;k<st->n_out;k++){ Blob*b=blob_get(st->out[k]); free(b->data); b->data=malloc(m->outsz[k]); memcpy(b->data,bdata(m->outbuf[k]),m->outsz[k]); b->size=m->outsz[k];
           const void*d=odesc(m->model,k); b->ndim=dnum?dnum((void*)d):0; for(int j=0;j<b->ndim&&j<8;j++) b->shape[j]=ddim((void*)d,j); }
+        if(stream){
+          for(int k=0;k<m->ni;k++) if(bfree)bfree(&m->inbuf[k]);
+          for(int k=0;k<m->no;k++) if(bfree)bfree(&m->outbuf[k]);
+          if(deinit)deinit(m->mgr); if(bmod)bmod(&m->model); if(mgrd)mgrd(&m->mgr); if(optd)optd(&m->opt);
+          m->model=NULL; m->mgr=NULL; m->opt=NULL;
+        }
       }
       printf("  step %2d %-24s %8.1f ms\n",s,strrchr(m->path,'/')?strrchr(m->path,'/')+1:m->path,now_ms()-a);
-      for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]); if(b&&strcmp(b->id,"in")){ b->consumers--; if(b->consumers==0){free(b->data);b->data=NULL;b->size=0;} } }
+      for(int k=0;k<st->n_in;k++){ Blob*b=blob_find(st->in[k]); if(b&&b->produced&&strcmp(b->id,"in")){ b->consumers--; if(b->consumers==0){free(b->data);b->data=NULL;b->size=0;} } }
     }
     Blob*fin=blob_find("final");
     if(fin&&fin->data){ FILE*f=fopen(outpath,"wb"); if(f){fwrite(fin->data,1,fin->size,f);fclose(f);} }
