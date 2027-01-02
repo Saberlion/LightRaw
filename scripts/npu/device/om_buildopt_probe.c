@@ -17,17 +17,20 @@ int main(void) {
     GetInt getf = (GetInt)dlsym(lib, "HIAI_MR_ModelBuildOptions_GetFormatModeOption");
     SetInt setp = (SetInt)dlsym(lib, "HIAI_MR_ModelBuildOptions_SetPrecisionModeOption");
     SetInt setf = (SetInt)dlsym(lib, "HIAI_MR_ModelBuildOptions_SetFormatModeOption");
+    void *hcl = dlopen("libai_fmk_hcl_model_runtime.so", RTLD_NOW | RTLD_GLOBAL);
+    GetInt getts = (GetInt)dlsym(hcl, "HIAI_HCL_ModelBuildOptions_GetTuningStrategy");
+    SetInt setts = (SetInt)dlsym(hcl, "HIAI_HCL_ModelBuildOptions_SetTuningStrategy");
     FreeHandle destroy = (FreeHandle)dlsym(lib, "HIAI_MR_ModelBuildOptions_Destroy");
-    if (!create || !getp || !getf || !setp || !setf) {
+    if (!create || !getp || !getf || !setp || !setf || !getts || !setts) {
         fprintf(stderr, "build option symbols incomplete\n");
         return 2;
     }
     void *o = create();
-    printf("defaults precision=%d format=%d\n", getp(o), getf(o));
+    printf("defaults precision=%d format=%d tuning_strategy=%d\n", getp(o), getf(o), getts(o));
     for (int i = 0; i <= 6; i++) {
-        int rp = setp(o, i), rf = setf(o, i);
-        printf("mode %d: set precision rc=%d get=%d; set format rc=%d get=%d\n",
-               i, rp, getp(o), rf, getf(o));
+        int rp = setp(o, i), rf = setf(o, i), rt = setts(o, i);
+        printf("mode %d: set precision rc=%d get=%d; set format rc=%d get=%d; set tuning strategy rc=%d get=%d\n",
+               i, rp, getp(o), rf, getf(o), rt, getts(o));
     }
     if (destroy) destroy(&o);
     return 0;

@@ -7,6 +7,7 @@
  *                         ModelBuildOptions on the init options.
  *        PRECISION_MODE=0|1 -> ModelBuildOptions.SetPrecisionModeOption
  *        FORMAT_MODE=n     -> ModelBuildOptions.SetFormatModeOption
+ *        TUNING_STRATEGY=n -> ModelBuildOptions.SetTuningStrategy
  *        PERF=m        -> perf mode (default 4)
  * The HCL setters are resolved by name at runtime; a missing symbol is reported
  * and skipped. Their signatures were inferred from the naming convention and
@@ -71,7 +72,8 @@ int main(int argc,char**argv){
     } else fprintf(stderr,"ReusePlan symbols incomplete\n");
   }
   int precision=env_int("PRECISION_MODE",-1), format=env_int("FORMAT_MODE",-1);
-  if(precision>=0||format>=0){
+  int tuning=env_int("TUNING_STRATEGY",-1);
+  if(precision>=0||format>=0||tuning>=0){
     SetInt setprec=(SetInt)sym(hcl,"HIAI_HCL_ModelBuildOptions_SetPrecisionModeOption");
     SetInt setfmt=(SetInt)sym(hcl,"HIAI_HCL_ModelBuildOptions_SetFormatModeOption");
     GetOne getprec=(GetOne)sym(hcl,"HIAI_HCL_ModelBuildOptions_GetPrecisionModeOption");
@@ -80,6 +82,11 @@ int main(int argc,char**argv){
       void*b=buildc();
       if(precision>=0){int rc=setprec?setprec(b,precision):-999;fprintf(stderr,"PrecisionMode(%d) rc=%d get=%d\n",precision,rc,getprec?getprec(b):-999);}
       if(format>=0){int rc=setfmt?setfmt(b,format):-999;fprintf(stderr,"FormatMode(%d) rc=%d get=%d\n",format,rc,getfmt?getfmt(b):-999);}
+      if(tuning>=0){
+        SetInt setts=(SetInt)sym(hcl,"HIAI_HCL_ModelBuildOptions_SetTuningStrategy");
+        GetOne getts=(GetOne)sym(hcl,"HIAI_HCL_ModelBuildOptions_GetTuningStrategy");
+        int rc=setts?setts(b,tuning):-999;fprintf(stderr,"TuningStrategy(%d) rc=%d get=%d\n",tuning,rc,getts?getts(b):-999);
+      }
       int rc=setbuild(opt,b); fprintf(stderr,"attach build options rc=%d\n",rc);
     } else fprintf(stderr,"build option symbols incomplete\n");
   }

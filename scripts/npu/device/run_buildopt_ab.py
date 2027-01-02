@@ -36,7 +36,14 @@ def main():
         inputs.append(leaf)
     baseline = None
     for mode in a.modes.split(","):
-        env = "" if mode == "default" else f"PRECISION_MODE={mode} FORMAT_MODE={mode}"
+        if mode == "default":
+            env = ""
+        elif mode.startswith("tuning"):
+            env = f"TUNING_STRATEGY={mode[6:]}"
+        elif mode.startswith("format"):
+            env = f"FORMAT_MODE={mode[6:]}"
+        else:
+            env = f"PRECISION_MODE={mode} FORMAT_MODE={mode}"
         shell(a.target, f"cd {dev} && rm -f out.*.bin")
         cmd = (f"cd {dev}; export LD_LIBRARY_PATH=/system/lib64/platformsdk:/system/lib64/ndk:"
                f"/system/lib64:/vendor/lib64:{dev}; {env} ./om_run_optout {a.model.name} out {' '.join(inputs)} 2>&1")
