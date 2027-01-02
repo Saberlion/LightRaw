@@ -126,12 +126,14 @@ def run_decoder(target: str, *, iters: int = 1, cpu_seg3: bool = False) -> None:
     if cpu_seg3:
         attempt("osor_dec_seg3.onnx")
     else:
-        # seg3_1d (avgpool1d) can fail NPUCL compile on memory (~1.2GB subgraph);
-        # fall back to the reliable CPU ORT seg3 so the default chain always runs.
-        out = attempt("osor_dec_seg3_1d.om")
-        if "restore failed" in out:
-            print("decoder seg3_1d restore failed; falling back to CPU ORT seg3")
-            attempt("osor_dec_seg3.onnx")
+        # Try progressively safer seg3 variants. seg3_1d (avgpool1d) can fail NPUCL
+        # compile on memory (~1.2GB subgraph); seg3_ap (AveragePool, ~6.7MB) restores
+        # and runs ~13s (CPUCL); CPU ORT seg3 (~23s) is the final reliable fallback.
+        for seg3 in ("osor_dec_seg3_1d.om", "osor_dec_seg3_ap.om", "osor_dec_seg3.onnx"):
+            out = attempt(seg3)
+            if "restore failed" not in out:
+                break
+            print(f"decoder {seg3} restore failed; trying next seg3 variant")
 
 
 def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_file: str = "",
