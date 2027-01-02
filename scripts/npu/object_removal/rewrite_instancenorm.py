@@ -10,7 +10,13 @@ Numerically stable centered form: var = E[(x-mean)^2]; y=(x-mean)/sqrt(var+eps)*
 ReduceMean axes is an attribute for opset<18, a second input for opset>=18.
 usage: rewrite_instancenorm.py <in.onnx> <out.onnx> [check]
 Experimental: IN_OP=layernorm uses native LayerNormalization over balanced H,W.
-Mate 80 stage5 rejects this path numerically (large mask error); see MATE80_PORTING.md.
+On Mate 80 ESAM3 stage5 this is the CORRECT and faster path: the default ReduceMean
+decomposition overflows fp16 on the large variance reduction and yields a wrong
+mask, while native LN matches CPU ORT (see MATE80_PORTING.md).
+Experimental: IN_OP=affine uses E[x^2]-mean^2 and folds normalization into y=x*a+c.
+IN_OP=affine_scaled scales x by 1/256 before squaring to avoid FP16 overflow.
+These change accumulation order and must pass device and full-chain golden tests;
+on Mate 80 stage5 they still deviate from CPU ORT and are not adopted.
 """
 import sys, math, os
 import numpy as np
@@ -256,6 +262,51 @@ for n in g.node:
     shp = const(p+"shp", np.array(shp_values, np.int64))
     mean=p+"mean"; cent=p+"cent"; sq=p+"sq"; var=p+"var"; ve=p+"ve"; std=p+"std"
     norm=p+"norm"; sb=p+"sb"; bb=p+"bb"; sc=p+"sc"; y4=p+"y4"
+    if os.environ.get("IN_OP") in ("affine", "affine_scaled"):
+        # Experimental E[x^2]-mean(x)^2 variance plus output-affine folding:
+        # y = x * (s/std) + (b - mean*s/std). Only x^2 and the final Mul/Add
+        # touch the large feature map; all variance/scale arithmetic is per-channel.
+        nn = []
+        nn += reducemean(xin, mean, axes_list, p, work, in_dtype)
+        scaled = os.environ.get("IN_OP") == "affine_scaled"
+        scale_c = const(p+"xscale", np.array(1.0 / 256.0, np_dtype)) if scaled else None
+        square_in = p + "square_in"
+        if scaled:
+            nn.append(helper.make_node("Mul", [xin, scale_c], [square_in]))
+            nn.append(helper.make_node("Mul", [square_in, square_in], [sq]))
+        else:
+            nn.append(helper.make_node("Mul", [xin, xin], [sq]))
+        ex2 = p + "ex2"
+        nn += reducemean(sq, ex2, axes_list, p, work, in_dtype, is_var=True)
+        mean2, shift = p + "mean2", p + "shift"
+        out_name = y4 if post else y
+        mean_for_var = mean
+        if scaled:
+            mean_for_var = p + "mean_scaled"
+            nn.append(helper.make_node("Mul", [mean, scale_c], [mean_for_var]))
+        nn += [
+            helper.make_node("Mul", [mean_for_var, mean_for_var], [mean2]),
+            helper.make_node("Sub", [ex2, mean2], [p + "var_scaled" if scaled else var]),
+            helper.make_node("Add", [var, eps_c], [ve]),
+            helper.make_node("Sqrt", [ve], [std]),
+            helper.make_node("Reshape", [s, shp], [sb]),
+            helper.make_node("Reshape", [b, shp], [bb]),
+            helper.make_node("Div", [sb, std], [norm]),
+            helper.make_node("Mul", [mean, norm], [cent]),
+            helper.make_node("Sub", [bb, cent], [shift]),
+            helper.make_node("Mul", [xin, norm], [sc]),
+            helper.make_node("Add", [sc, shift], [out_name]),
+        ]
+        if scaled:
+            # Insert before the epsilon addition: restore the original variance scale.
+            var_node = next(node for node in nn if node.op_type == "Add" and node.output[0] == ve)
+            restore = helper.make_node("Mul", [p + "var_scaled", const(p+"var_restore", np.array(65536.0, np_dtype))], [var])
+            nn.insert(nn.index(var_node), restore)
+        new_nodes.extend(pre + nn + post)
+        mode = "affine_scaled" if scaled else "affine"
+        info[f"rank{rank}_{mode}"] = info.get(f"rank{rank}_{mode}", 0) + 1
+        cnt += 1
+        continue
     if os.environ.get("IN_OP") == "layernorm":
         # Experimental native-LN path: normalize the balanced H,W view directly,
         # then apply the original per-channel affine parameters. This avoids the

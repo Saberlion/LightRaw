@@ -15,6 +15,11 @@ shapes = {v.name: [d.dim_value if d.HasField("dim_value") else None for d in v.t
 inits = {i.name: i for i in g.initializer}
 for i in g.initializer:
     shapes.setdefault(i.name, list(i.dims))
+types = {v.name: v.type.tensor_type.elem_type for v in values}
+print("InstanceNormalization inputs:")
+for n in g.node:
+    if n.op_type == "InstanceNormalization":
+        print(n.name, shapes.get(n.input[0]), "elem_type", types.get(n.input[0]))
 print("Convolutions:")
 for n in g.node:
     if n.op_type != "Conv" or n.input[1] not in inits:

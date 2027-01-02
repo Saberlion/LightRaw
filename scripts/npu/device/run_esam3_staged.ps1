@@ -1,7 +1,10 @@
 # Deploy + run the ESAM3 staged decoder end-to-end on the phone via executable (no HAP).
 # 6 NPU stages (HIAI) + geometry & 5 glue (CPU ORT), name-based tensor dataflow.
-# stage5 uses the layout2 build: rank-4 InstanceNorm rewrite, explicit 4D head
-# view, and consecutive-Reshape folding. Regenerate with build_mate80_stage5.sh.
+# stage5 uses the ln_layout build: the two InstanceNorm ops become native
+# LayerNormalization over balanced H,W, then head-view + consecutive-Reshape folds.
+# The older ReduceMean decomposition (stage5_layout2.om) overflows fp16 on the large
+# variance reduction and yields a wrong mask; do not use it. Regenerate with
+# build_mate80_stage5.sh (default mode ln).
 # stage0 uses the Mate 80 head4d build: XE90-only V-padding is reverted and 52
 # token/head reshape-transpose-reshape chains become explicit 4D views.
 # Regenerate with scripts/npu/esam3_decoder/build_mate80_stage0.sh.
@@ -12,7 +15,7 @@ $repo = 'C:\workspace\LightRaw'
 $Dev = '/data/local/tmp/esam3staged'
 $models = "$repo\src-tauri\libs\ohos\models"
 $stage0 = '\\wsl.localhost\Ubuntu-24.04\home\w\cann92\work\esam3dec\stages\stage0_head4d.om'
-$stage5 = '\\wsl.localhost\Ubuntu-24.04\home\w\cann92\work\esam3dec\stages\stage5_layout2.om'
+$stage5 = '\\wsl.localhost\Ubuntu-24.04\home\w\cann92\work\esam3dec\stages\stage5_ln_layout.om'
 hdc -t $Target shell "mkdir -p $Dev" 2>$null | Out-Null
 hdc -t $Target file send "$repo\tmp-npu\devbin\om_run_esam3_staged" "$Dev/om_run_esam3_staged" 2>&1 | Out-Null
 hdc -t $Target file send "$repo\src-tauri\libs\ohos\arm64-v8a\libonnxruntime.so" "$Dev/libonnxruntime.so" 2>&1 | Out-Null
