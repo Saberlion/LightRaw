@@ -14,6 +14,7 @@ p.add_argument("model")
 p.add_argument("--limit", type=int, default=24)
 p.add_argument("--contains", default="", help="only print MatMul node names containing this text")
 p.add_argument("--names-only", action="store_true")
+p.add_argument("--min-rank", type=int, default=4)
 a = p.parse_args()
 m = onnx.load(a.model)
 inf = shape_inference.infer_shapes(m, check_type=False, strict_mode=False)
@@ -37,7 +38,7 @@ for node_index, node in enumerate(m.graph.node):
         continue
     shape = tuple(shapes.get(node.output[0]) or ())
     counts[shape] += 1
-    if node.name.endswith("padv_mm") or len(shape) < 4 or a.contains not in node.name:
+    if node.name.endswith("padv_mm") or len(shape) < a.min_rank or a.contains not in node.name:
         continue
     if a.limit <= 0:
         continue

@@ -1,11 +1,11 @@
-"""Extract one SAM global query chunk from the preserved chunked full graph.
+"""Extract one SAM global query chunk or whole window block from the full graph.
 
 The dynamic-one chain used to influence whole-graph partitioning is replaced by
 its exact constant value 1, leaving only the block activation as graph input.
 usage: extract_global_chunk.py <sam_chunk.onnx> <out.onnx> [--block 2] [--chunk 0]
-       [--verify-full]
---verify-full exposes the block input/chunk output on the full graph, runs it on
-a zero image, then requires the extracted graph to reproduce that chunk bitwise.
+       [--whole-block] [--verify-full]
+--verify-full exposes the block input/selected output on the full graph, runs it
+on a zero image, then requires the extracted graph to reproduce it bitwise.
 """
 import argparse
 
@@ -22,7 +22,10 @@ def main():
     ap.add_argument("--chunk", type=int, default=0)
     ap.add_argument("--verify-full", action="store_true")
     ap.add_argument("--chain-output", action="store_true", help="emit the chain's [1,12,1024,64] head-first output")
+    ap.add_argument("--whole-block", action="store_true", help="extract a whole window block instead of one global chunk")
     a = ap.parse_args()
+    if a.whole_block and a.chain_output:
+        ap.error("--whole-block cannot be combined with --chain-output")
     model = shape_inference.infer_shapes(onnx.load(a.src), check_type=False, strict_mode=False)
     g = model.graph
     nodes = list(g.node)
@@ -35,8 +38,13 @@ def main():
         types.setdefault(init.name, init.data_type)
     inits = {i.name: i for i in g.initializer}
     prefix = f"/image_encoder/blocks.{a.block}/attn/"
-    concat = next(n for n in nodes if n.name == prefix + "chunk_concat")
-    full_output = concat.input[a.chunk]
+    if a.whole_block:
+        full_output = f"/image_encoder/blocks.{a.block}/Add_3_output_0"
+        if full_output not in producers:
+            raise RuntimeError(f"whole-block output not found: {full_output}")
+    else:
+        concat = next(n for n in nodes if n.name == prefix + "chunk_concat")
+        full_output = concat.input[a.chunk]
     output = full_output
     source_output = full_output
     if a.chain_output:
@@ -80,15 +88,17 @@ def main():
     produced = {o for n in kept for o in n.output}
     required = sorted({i for n in kept for i in n.input if i and i not in produced and i not in used_inits and i != dynamic_name})
     if required != [block_input]:
-        raise RuntimeError(f"unexpected chunk boundary: {required}")
+        raise RuntimeError(f"unexpected extracted graph boundary: {required}")
     vi = lambda name: helper.make_tensor_value_info(name, types.get(name, TensorProto.FLOAT), shapes.get(name))
-    graph = helper.make_graph(kept, f"sam_blk{a.block}_chunk{a.chunk}", [vi(block_input)], [vi(output)], graph_inits)
+    graph_name = f"sam_block{a.block}" if a.whole_block else f"sam_blk{a.block}_chunk{a.chunk}"
+    graph = helper.make_graph(kept, graph_name, [vi(block_input)], [vi(output)], graph_inits)
     result = helper.make_model(graph, opset_imports=list(model.opset_import))
     result.ir_version = model.ir_version
     onnx.checker.check_model(result)
     onnx.save(result, a.dst)
     from collections import Counter
-    print(f"extracted block={a.block} chunk={a.chunk}: {len(ordered)} -> {len(kept)} nodes, input={block_input}, output={output}")
+    kind = "whole block" if a.whole_block else f"chunk={a.chunk}"
+    print(f"extracted block={a.block} {kind}: {len(ordered)} -> {len(kept)} nodes, input={block_input}, output={output}")
     print("ops:", dict(Counter(n.op_type for n in kept)))
     if a.verify_full:
         verify_full(onnx.load(a.src), result, block_input, full_output, a.chain_output)
@@ -111,7 +121,7 @@ def verify_full(full, extracted, block_input, full_output, chain_output):
         expected = expected.reshape(1, 16, 64, 12, 64).transpose(0, 3, 1, 2, 4).reshape(1, 12, 1024, 64)
     if not np.array_equal(expected, actual):
         raise RuntimeError(f"extracted chunk mismatch: maxdiff={np.abs(expected - actual).max()}")
-    print(f"full-graph ORT verify: chunk bit-identical, NaN/Inf={np.count_nonzero(~np.isfinite(actual))}")
+    print(f"full-graph ORT verify: extracted output bit-identical, NaN/Inf={np.count_nonzero(~np.isfinite(actual))}")
 
 
 if __name__ == "__main__":
