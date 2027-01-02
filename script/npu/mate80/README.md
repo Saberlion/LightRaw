@@ -1,0 +1,48 @@
+# Mate 80（Kirin9030 / NpuArch 3113）
+
+默认设备序列号 `62U0125625000003`，可用 `-Target` 覆盖。所有入口均使用设备上的
+可执行文件，不进入 HAP。
+
+## 运行已适配模型
+
+```powershell
+# 单文件模型 + SAM/ESAM3/BiRefNet 链
+.\script\npu\mate80\run_all.ps1
+
+# 同时运行 OSOR decoder、shake、OSOR UNet 重型 NPU 链
+.\script\npu\mate80\run_all.ps1 -IncludeHeavy
+
+# 只跑一个重型链
+.\script\npu\mate80\run_heavy.ps1 -Chain unet
+.\script\npu\mate80\run_heavy.ps1 -Chain shake
+.\script\npu\mate80\run_heavy.ps1 -Chain decoder
+```
+
+shake 默认使用原始分段基线；`-OptimizedShake` 才启用 LayerNorm 优化混合链。
+优化链的 seg4 保持原始模型，因为该段的改写版数值对拍失败。
+
+## 重建重型模型
+
+```powershell
+# 全部；复用 WSL work 目录里已有的中间图
+.\script\npu\mate80\build_heavy.ps1
+
+# 单独重建
+.\script\npu\mate80\build_heavy.ps1 -Model unet
+.\script\npu\mate80\build_heavy.ps1 -Model shake
+.\script\npu\mate80\build_heavy.ps1 -Model seg3
+```
+
+需要 WSL `Ubuntu-24.04`、CANN 9.2.0 和 `/home/w/cann92/work/{osor,shake}` 中的源模型。
+脚本对应 `scripts/npu/object_removal/build_unet_npu.sh`、`build_seg3_mate80.sh` 和
+`scripts/npu/shake_xe90/build_mate80*.sh`。
+
+## 已验证结果摘要
+
+| 模型 | 实测 | 验证说明 |
+|---|---:|---|
+| OSOR UNet | 42.95s | 0 NaN/Inf；对 CPU golden cos=0.991441，近似精度，未做真实图像目视验证 |
+| shake 原始分段链 | 39.86s | 0 NaN/Inf；对 CPU 零输入 golden cos=0.998209 |
+| OSOR decoder 全 NPU | 19.1s | 0 NaN/Inf；seg3 对原始 ORT cos=0.99999988 |
+
+完整模型清单、提速记录和限制见 `docs/npu/MATE80_PORTING.md`。

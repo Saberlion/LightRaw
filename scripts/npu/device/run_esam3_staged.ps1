@@ -5,7 +5,7 @@
 # scripts/npu/object_removal/rewrite_instancenorm.py on the 9_split_stages.py stage5.onnx.
 # stage0 must be the V-pad-reverted build (work/esam3dec/stages/stage0_nopadv.om): the
 # stock stage0 carries the XE90-only V-pad-128 attn@V which is ~2.6x slower on Mate 80
-# (~X90, plain N=32 is faster). Regenerate via tmp-npu/revert_padv.py on stages/stage0.onnx.
+# (~X90, plain N=32 is faster). Regenerate via scripts/npu/esam3_decoder/revert_padv.py on stages/stage0.onnx.
 # usage: run_esam3_staged.ps1 [-Target <id>] [-Iters 1]
 param([string]$Target = '62U0125625000003', [int]$Iters = 1)
 $ErrorActionPreference = 'Continue'
