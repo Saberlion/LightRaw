@@ -61,6 +61,23 @@ XE90 的单个 `.om` 里，每个解码器层由预测框派生的「框相对�
 - 在 XE90 上，常量在右边的 `MatMul`（`[1608, 144] × [144, 5184]`，2 维、3 维、补齐到 16 的倍数、按列拆成两半都不行）运行时返回 `0x560C0808`；常量转置后放在左边可以运行（47 ms），广播 Add 最快。微测脚本见 `docs/npu/ESAM3_DECODER_CANN92.md` 的对应小节。
 - 主机 ORT 校验：`9_split_stages.py` 结束时把 6 段 + 5 个 glue 串联运行，与整图比较 4 个输出（只差浮点舍入，余弦 1.0）。
 
+## Mate 80 stage0：显式 4D 头布局（2027-01-02）
+
+Mate 80 在撤销 XE90 专属 V-pad-128 后，再把 52 条
+`Reshape[T,H,D] → Transpose[1,0,2] → Reshape[1,H,T,D]` 折叠为
+`Reshape[1,T,H,D] → Transpose[0,2,1,3]`。该改写只改变视图，节点数 647→595，
+主机 ORT 的 31 个输出逐位相同、0 NaN/Inf。
+
+```bash
+bash scripts/npu/esam3_decoder/build_mate80_stage0.sh
+# 输入 work/esam3dec/stages/stage0.onnx，输出同目录 stage0_head4d.om；
+# 构建内自动执行 revert_padv.py、fold_head_transpose.py --verify 和 OMG 编译。
+```
+
+Mate 80 上 stage0 从约 997ms 降到 945–958ms，layout 从约 296ms 降到 185ms；
+6 段链约 1.82s（原约 1.86–1.93s），最终 4 个输出与 `stage0_nopadv` 链逐位相同。
+Python 运行入口默认使用该文件，可用环境变量 `NPU_ESAM3_STAGE0=stage0_nopadv.om` 回退做 A/B。
+
 ## 步骤说明
 
 | 步骤 | 做什么 |
@@ -74,6 +91,7 @@ XE90 的单个 `.om` 里，每个解码器层由预测框派生的「框相对�
 | `7_install_models.sh` | 把 `esam3_dec_geo.onnx`、`tf_npu_u.omc`、`tf_om.om` 复制为 app 使用的文件名 |
 | `9_split_stages.py` | XE90 分段版：按层切分 + 生成层间的 glue ONNX，并做主机 ORT 串联校验（见上） |
 | `build_stages.sh` | 编译 6 段（`om` + FP32 权重）并复制为 `efficientsam3_ev_m_decoder_stage{0..5}.om` / `…_glue{1..5}.onnx` |
+| `fold_head_transpose.py` / `build_mate80_stage0.sh` | Mate 80 的显式 4D 头布局改写与可复现 stage0 构建（含 ORT 逐位验证） |
 
 编译后只剩 3 个很小的节点留在 CPU 分区（第 0 层的一个注意力 MatMul 和 `dot_prod_scoring` 的两个 MatMul），
 所以分区是 `NPU:2, CPU:1`。

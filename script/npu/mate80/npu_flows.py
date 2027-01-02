@@ -60,7 +60,8 @@ def run_esam3(target: str, *, iters: int = 1) -> None:
     mkdir(target, dev)
     push(target, DEVBIN / "om_run_esam3_staged", f"{dev}/om_run_esam3_staged")
     push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
-    stage0 = host_work_path("esam3dec", "stages", "stage0_nopadv.om")
+    stage0_name = os.environ.get("NPU_ESAM3_STAGE0", "stage0_head4d.om")
+    stage0 = host_work_path("esam3dec", "stages", stage0_name)
     stage5 = host_work_path("esam3dec", "stages", "stage5_inrw.om")
     push(target, stage0, f"{dev}/efficientsam3_ev_m_decoder_stage0.om")
     for i in range(1, 5):
