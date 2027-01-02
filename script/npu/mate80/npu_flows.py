@@ -108,19 +108,30 @@ def run_decoder(target: str, *, iters: int = 1, cpu_seg3: bool = False) -> None:
     push(target, ORT_LIB, f"{dev}/libonnxruntime.so")
     for i in range(3):
         push(target, work / f"osor_dec_seg{i}.om", f"{dev}/osor_dec_seg{i}.om")
-    seg3 = "osor_dec_seg3.onnx" if cpu_seg3 else "osor_dec_seg3_1d.om"
-    push(target, work / seg3, f"{dev}/{seg3}")
-    plan = (f"osor_dec_seg0.om in s0\nosor_dec_seg1.om s0 s1\n"
-            f"osor_dec_seg2.om s1 s2\n{seg3} s2 final\n")
-    plan_path = REPO_ROOT / "tmp-npu" / "dec_plan.txt"
-    plan_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(plan_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(plan)
-    push(target, plan_path, f"{dev}/dec_plan.txt")
     zero_file(target, f"{dev}/dec_in.bin", 147456)
-    _run(target, dev,
-         f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ./om_run_birefnet_hybrid dec_plan.txt dec_in.bin dec_out.bin {iters} 2>&1",
-         r"LOADED|RUN|step|failed|missing")
+
+    def attempt(seg3: str) -> str:
+        push(target, work / seg3, f"{dev}/{seg3}")
+        plan = (f"osor_dec_seg0.om in s0\nosor_dec_seg1.om s0 s1\n"
+                f"osor_dec_seg2.om s1 s2\n{seg3} s2 final\n")
+        plan_path = REPO_ROOT / "tmp-npu" / "dec_plan.txt"
+        plan_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(plan_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(plan)
+        push(target, plan_path, f"{dev}/dec_plan.txt")
+        return _run(target, dev,
+                    f"ln -sf libonnxruntime.so libonnxruntime.so.1; chmod 755 om_run_birefnet_hybrid; ./om_run_birefnet_hybrid dec_plan.txt dec_in.bin dec_out.bin {iters} 2>&1",
+                    r"LOADED|RUN|step|failed|missing")
+
+    if cpu_seg3:
+        attempt("osor_dec_seg3.onnx")
+    else:
+        # seg3_1d (avgpool1d) can fail NPUCL compile on memory (~1.2GB subgraph);
+        # fall back to the reliable CPU ORT seg3 so the default chain always runs.
+        out = attempt("osor_dec_seg3_1d.om")
+        if "restore failed" in out:
+            print("decoder seg3_1d restore failed; falling back to CPU ORT seg3")
+            attempt("osor_dec_seg3.onnx")
 
 
 def run_shake(target: str, *, iters: int = 1, optimized: bool = False, input_file: str = "",

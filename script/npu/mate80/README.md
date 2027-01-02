@@ -45,7 +45,7 @@ python script/npu/mate80/build_heavy.py --model seg3
 | ESAM3 6 段链 | 约 1.65–1.80s | 对 CPU ORT 整解码器 golden 掩码 cos=0.99995、0 NaN/Inf；默认 `stage0_head4d.om` + `stage5_ln_layout.om`（原生 LN，修复旧分解 fp16 溢出） |
 | OSOR UNet | 42.95s | 0 NaN/Inf；对 CPU golden cos=0.991441，近似精度，未做真实图像目视验证 |
 | shake 分段链（默认 seg3 gain-Mul + seg5 LN-拆共用） | 约 30s | 0 NaN/Inf；对 CPU 零输入 golden cos=0.99510、meanabs=1.5e-5；seg3 CPUCL→NPU、seg5 ~1.8s；`--shake-original` 回退纯原始（约 44s） |
-| OSOR decoder（seg3 为 CPUCL 回退） | 19.1s | 0 NaN/Inf；seg3 对原始 ORT cos=0.99999988；不是全 NPU |
+| OSOR decoder（seg0–2 NPU + seg3 自动回退 CPU ORT） | 约 28s | 0 NaN/Inf；seg3_1d 若 NPUCL 编译内存超限 restore 失败则自动回退 CPU ORT seg3；对原始 ORT cos=0.99999988；不是全 NPU |
 
 完整模型清单、提速记录和限制见 `docs/npu/MATE80_PORTING.md`。
 ESAM3 stage0 可用 `NPU_ESAM3_STAGE0=stage0_nopadv.om` 选择旧版做 A/B；重建命令见
